@@ -1,0 +1,16 @@
+chip=2 output=0 writes=0 after=0
+chip=2 output=1 writes=0 after=1
+chip=3 output=0 writes=0 after=0
+chip=3 output=1 writes=0 after=1
+chip=4 output=0 writes=0 after=0
+chip=4 output=1 writes=0 after=1
+chip=5 output=0 writes=0 after=0
+chip=5 output=1 writes=0 after=1
+chip=6 output=0 writes=0 after=0
+chip=6 output=1 writes=0 after=1
+chip=0 output=0 writes=0 after=0
+chip=0 output=1 writes=0 after=1
+chip=1 output=0 writes=0 after=0
+chip=1 output=1 writes=0 after=1
+PASS: 14 chip/direction cases; repeated disable, enable, invalid request and SPI-error paths; no hardware
+PASS: 100 actual-function runtime runs <TEST_ROOT>/linux sja

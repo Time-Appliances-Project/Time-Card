@@ -1,0 +1,6 @@
+Generated fixtures: <TEMP_ROOT>/timecard-regression-djlcp65x
+X1 SMA1 direction-set input: raw=0x8000 disabled=0 getter=0
+X1 SMA2 direction-set input: raw=0x8000 disabled=0 getter=0
+X1 SMA3 direction-set input: raw=0x8000 disabled=0 getter=0
+X1 SMA4 direction-set input: raw=0x8000 disabled=0 getter=0
+PASS: all four X1 pins, actual direction callback -> zero-frequency read -> DPLL core PPS recovery

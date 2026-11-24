@@ -1,0 +1,7 @@
+PASS: rejected skip-last-channel with a runtime assertion
+PASS: rejected skip-pps with a runtime assertion
+PASS: rejected cleanup-before-interface with a runtime assertion
+PASS: rejected missing-irq-drain with a runtime assertion
+PASS: rejected missing-readback with a runtime assertion
+PASS: rejected pps-drop-other-user with a runtime assertion
+PASS: rejected skip-empty-map-drain with a runtime assertion

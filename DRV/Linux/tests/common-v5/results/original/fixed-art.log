@@ -1,0 +1,2 @@
+Generated fixtures: <TEMP_ROOT>/timecard-regression-xea0zili
+PASS: actual ART setters/readback and fixed-pin default use 10000000 Hz, not 1000000

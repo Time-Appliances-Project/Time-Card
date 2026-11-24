@@ -1,0 +1,9 @@
+PASS: rejected table-index-instead-of-selector with a runtime assertion
+PASS: rejected unmasked-direction-bit with a runtime assertion
+PASS: rejected disabled-input-reports-ten-mhz with a runtime assertion
+PASS: rejected incorrect-dcf-frequency with a runtime assertion
+PASS: rejected reject-combined-inputs with a runtime assertion
+PASS: rejected guess-conflicting-frequency with a runtime assertion
+PASS: rejected forget-disabled-on-rebind with a runtime assertion
+PASS: rejected misclassify-disconnected-direction with a runtime assertion
+PASS: rejected art-one-mhz with a runtime assertion

@@ -1,0 +1,29 @@
+patching file drivers/ptp/Makefile
+Hunk #1 succeeded at 5 with fuzz 1.
+[20:24:49] Configuring KUnit Kernel ...
+Generating .config ...
+Populating config with:
+$ make ARCH=x86_64 O=<TEST_ROOT>/build/kunit olddefconfig CROSS_COMPILE=x86_64-linux-gnu-
+[20:24:51] Building KUnit Kernel ...
+Populating config with:
+$ make ARCH=x86_64 O=<TEST_ROOT>/build/kunit olddefconfig CROSS_COMPILE=x86_64-linux-gnu-
+Building with:
+$ make all compile_commands.json scripts_gdb ARCH=x86_64 O=<TEST_ROOT>/build/kunit --jobs=8 CROSS_COMPILE=x86_64-linux-gnu-
+[20:25:55] Starting KUnit Kernel (1/1)...
+[20:25:55] ============================================================
+Running tests with:
+$ qemu-system-x86_64 -nodefaults -m 1024 -kernel <TEST_ROOT>/build/kunit/arch/x86/boot/bzImage -append 'kunit.filter_glob=ptp-cleanup-review* kunit.enable=1 console=ttyS0 kunit_shutdown=reboot' -no-reboot -nographic -accel kvm -accel hvf -accel tcg -serial stdio -bios qboot.rom -nic none
+[20:25:58] ============= ptp-cleanup-review (8 subtests) ==============
+[20:25:58] [PASSED] cleanup_unassigned_test
+[20:25:58] [PASSED] cleanup_four_pins_test
+[20:25:58] [PASSED] cleanup_zero_pins_test
+[20:25:59] [PASSED] cleanup_absent_channel_test
+[20:25:59] [PASSED] cleanup_inflight_test
+[20:25:59] [PASSED] cleanup_extts_sysfs_test
+[20:25:59] [PASSED] cleanup_pps_sysfs_test
+[20:25:59] [PASSED] cleanup_period_sysfs_test
+[20:25:59] =============== [PASSED] ptp-cleanup-review ================
+[20:25:59] ============================================================
+[20:25:59] Testing complete. Ran 8 tests: passed: 8
+[20:25:59] Elapsed time: 69.708s total, 1.731s configuring, 64.677s building, 3.256s running
+

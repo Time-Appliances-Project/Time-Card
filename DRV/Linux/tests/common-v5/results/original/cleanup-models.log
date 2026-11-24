@@ -1,0 +1,6 @@
+PASS: shared PPS/EXTTS, both subscription orders, duplicates, last-user drain
+PASS: six late-arm cases; active enable/disable serialized; active IRQ drained before release
+PASS: all six channels; unassigned/zero pins; pin state unchanged; absent channels; no-capability clock
+PASS: cleanup suite board mode legacy
+PASS: 100 fixed cleanup/shared-PPS runs; source: <TEST_ROOT>/linux
+Fixtures and binary: <TEMP_ROOT>/ptp-cleanup-q6ajcr1h

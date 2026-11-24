@@ -1,0 +1,24 @@
+PASS: public package SHA256SUMS, 49 files
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: is subject to change. To configure the initial branch name to use in all
+hint: of your new repositories, which will suppress this warning, call:
+hint: 
+hint: 	git config --global init.defaultBranch <name>
+hint: 
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint: 
+hint: 	git branch -m <name>
+Initialized empty Git repository in <TEST_ROOT>/work/linux/.git/
+From https://git.kernel.org/pub/scm/linux/kernel/git/netdev/net
+ * branch                4392bb809812ac79449cd0cf1f5e00469ee102d1 -> FETCH_HEAD
+HEAD is now at 4392bb809 Merge branch 'ionic-fix-tx-stalls-on-tso-skbs-larger-than-the-tx-ring'
+Applying: ptp: serialize sysfs requests with the ioctl paths
+Applying: net: dsa: sja1105: leave the pin function unchanged on EXTTS disable
+Applying: ptp: disable all timestamp channels after removing the user interfaces
+Applying: ptp: ocp: handle hardware selectors and combined DPLL input routes
+Applying: ptp: ocp: recover disabled SMA inputs when binding the driver
+Applying: ptp: ocp: report zero frequency for disabled SMA inputs
+Applying: ptp: ocp: correct the DCF output frequency
+Applying: ptp: ocp: correct the ART 10 MHz input frequency
+PASS: exact submitted v5 tree 6d0446d9812f3fa4207160d5a63086938cb757f8, eight patches on pinned net base

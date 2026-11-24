@@ -1,0 +1,83 @@
+From 72687af87698f7d7afb5e439af0dcfad0289cdfc Mon Sep 17 00:00:00 2001
+From: Ahmad Byagowi <ahmadexp@gmail.com>
+Date: Mon, 23 Nov 2026 20:27:15 -0800
+Subject: [PATCH net v5 1/8] ptp: serialize sysfs requests with the ioctl paths
+
+The extts_enable, pps_enable and period sysfs stores call the driver's
+enable callback without taking pincfg_mux. The corresponding ioctls and
+pin configuration changes take that mutex, so sysfs requests can race
+with them and with requests through the other sysfs attributes.
+
+On ptp_ocp, PPS and EXTTS channel 5 share pps_req_map and a hardware
+source. Concurrent read-modify-write updates can lose a subscription,
+and an enable can overlap the register writes and IRQ drain of a
+disable. The software subscription state can then disagree with the
+hardware state even though both requests succeeded.
+
+Take pincfg_mux around all three sysfs enable callbacks, just as the
+ioctl paths do. Keep permission checks and request validation outside
+the critical section, propagate callback errors, and return -ERESTARTSYS
+if acquiring the mutex is interrupted. A mutex permits callbacks that
+sleep, including ptp_ocp's synchronize_irq() on disable.
+
+The Sashiko review identified the EXTTS/sysfs race while reviewing the
+timestamp teardown fix. Inspection found the same missing serialization
+in pps_enable and period. Codex assisted with the correction, tests and
+changelog. Source-derived tests with controlled scheduling reproduce the
+reported shared-PPS failure on the previous series and pass with this
+fix. Local KUnit tests call the real sysfs stores under mutex contention
+in QEMU with KASAN and lockdep. No physical hardware was tested.
+
+Fixes: d94ba80ebbea ("ptp: Added a brand new class driver for ptp clocks.")
+Link: https://lore.kernel.org/r/179548551283.3135.17206659598806657887@kernel.org
+Signed-off-by: Ahmad Byagowi <ahmadexp@gmail.com>
+---
+Changes in v5:
+ - New prerequisite from the runtime-race review of v4 patch 1.
+ - Serialize EXTTS, PPS and PEROUT sysfs stores, not only EXTTS.
+
+Testing: 100 controlled runtime suites with four interleavings each;
+real-store mutex-contention KUnit cases under QEMU KASAN/lockdep; permission,
+error and interrupted-lock model cases. Removing each lock independently
+causes a runtime assertion failure. No physical hardware was used.
+
+ drivers/ptp/ptp_sysfs.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/drivers/ptp/ptp_sysfs.c b/drivers/ptp/ptp_sysfs.c
+index 8e0e0aa09981..90fdddc1e6a7 100644
+--- a/drivers/ptp/ptp_sysfs.c
++++ b/drivers/ptp/ptp_sysfs.c
+@@ -60,7 +60,10 @@ static ssize_t extts_enable_store(struct device *dev,
+ 	if (req.extts.index >= ops->n_ext_ts)
+ 		goto out;
+ 
++	if (mutex_lock_interruptible(&ptp->pincfg_mux))
++		return -ERESTARTSYS;
+ 	err = ops->enable(ops, &req, enable ? 1 : 0);
++	mutex_unlock(&ptp->pincfg_mux);
+ 	if (err)
+ 		goto out;
+ 
+@@ -130,7 +133,10 @@ static ssize_t period_store(struct device *dev,
+ 		goto out;
+ 
+ 	enable = req.perout.period.sec || req.perout.period.nsec;
++	if (mutex_lock_interruptible(&ptp->pincfg_mux))
++		return -ERESTARTSYS;
+ 	err = ops->enable(ops, &req, enable);
++	mutex_unlock(&ptp->pincfg_mux);
+ 	if (err)
+ 		goto out;
+ 
+@@ -157,7 +163,10 @@ static ssize_t pps_enable_store(struct device *dev,
+ 	if (cnt != 1)
+ 		goto out;
+ 
++	if (mutex_lock_interruptible(&ptp->pincfg_mux))
++		return -ERESTARTSYS;
+ 	err = ops->enable(ops, &req, enable ? 1 : 0);
++	mutex_unlock(&ptp->pincfg_mux);
+ 	if (err)
+ 		goto out;
+ 

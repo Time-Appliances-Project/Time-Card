@@ -1,0 +1,3 @@
+Generated fixtures: <TEMP_ROOT>/timecard-regression-xen2tjgf
+PASS: DPLL writes hardware values for FB and ART input/output tables
+PASS: enabled readback, disabled 0 Hz, 10 MHz re-enable, DCF77 77500 Hz

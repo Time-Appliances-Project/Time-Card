@@ -1,0 +1,6 @@
+diff --git a/drivers/ptp/Makefile b/drivers/ptp/Makefile
+--- a/drivers/ptp/Makefile
++++ b/drivers/ptp/Makefile
+@@ -5,1 +5,2 @@
+ 
++obj-$(CONFIG_KUNIT) += ptp_cleanup_review_test.o

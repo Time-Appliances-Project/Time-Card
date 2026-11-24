@@ -1,0 +1,4 @@
+PASS: rejected extts-lock with a runtime assertion
+PASS: rejected pps-lock with a runtime assertion
+PASS: rejected period-lock with a runtime assertion
+PASS: rejected sja-disable with a runtime assertion

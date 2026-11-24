@@ -1,0 +1,6 @@
+map=2 hardware=1 interrupt-mask=1
+map=2 hardware=1 interrupt-mask=1
+map=1 hardware=1 interrupt-mask=1
+map=2 hardware=1 interrupt-mask=1
+PASS: four controlled runtime interleavings; all three sysfs callbacks locked; error/permission/interruption paths
+PASS: 100 actual-function runtime runs <TEST_ROOT>/linux fixed

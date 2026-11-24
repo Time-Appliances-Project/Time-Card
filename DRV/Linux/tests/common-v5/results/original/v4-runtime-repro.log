@@ -1,0 +1,8 @@
+map=2 hardware=0 interrupt-mask=0
+Assertion failed: (bp.pps_req_map && regs.enable && regs.intr_mask), function run_race, file runtime.c, line 169.
+Traceback (most recent call last):
+  File "<TEST_ROOT>/package/tests/run-runtime-tests.py", line 48, in <module>
+    sp.run([str(binary), mode], check=True, timeout=60)
+  File "/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['<TEMP_ROOT>/ptp-v5-runtime-yftsv88k/test', 'old']' died with <Signals.SIGABRT: 6>.

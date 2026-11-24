@@ -1,0 +1,80 @@
+PASS: public package SHA256SUMS, 49 files
+PASS: shared PPS/EXTTS, both subscription orders, duplicates, last-user drain
+PASS: six late-arm cases; active enable/disable serialized; active IRQ drained before release
+PASS: all six channels; unassigned/zero pins; pin state unchanged; absent channels; no-capability clock
+PASS: cleanup suite board mode legacy
+PASS: 100 fixed cleanup/shared-PPS runs; source: <TEST_ROOT>/work/linux
+Fixtures and binary: /tmp/ptp-cleanup-q75uuelf
+map=2 hardware=1 interrupt-mask=1
+map=2 hardware=1 interrupt-mask=1
+map=1 hardware=1 interrupt-mask=1
+map=2 hardware=1 interrupt-mask=1
+PASS: four controlled runtime interleavings; all three sysfs callbacks locked; error/permission/interruption paths
+PASS: 100 actual-function runtime runs <TEST_ROOT>/work/linux fixed
+chip=2 output=0 writes=0 after=0
+chip=2 output=1 writes=0 after=1
+chip=3 output=0 writes=0 after=0
+chip=3 output=1 writes=0 after=1
+chip=4 output=0 writes=0 after=0
+chip=4 output=1 writes=0 after=1
+chip=5 output=0 writes=0 after=0
+chip=5 output=1 writes=0 after=1
+chip=6 output=0 writes=0 after=0
+chip=6 output=1 writes=0 after=1
+chip=0 output=0 writes=0 after=0
+chip=0 output=1 writes=0 after=1
+chip=1 output=0 writes=0 after=0
+chip=1 output=1 writes=0 after=1
+PASS: 14 chip/direction cases; repeated disable, enable, invalid request and SPI-error paths; no hardware
+PASS: 100 actual-function runtime runs <TEST_ROOT>/work/linux sja
+Generated fixtures: /tmp/timecard-regression-ap5jl8uz
+PASS: DPLL writes hardware values for FB and ART input/output tables
+PASS: enabled readback, disabled 0 Hz, 10 MHz re-enable, DCF77 77500 Hz
+Generated fixtures: /tmp/timecard-regression-yaq84nhs
+PASS: 4669 FB/ADVA/X1 input masks; mixed frequencies, unknown bits, recovery, strict outputs
+Generated fixtures: /tmp/timecard-regression-jebc8ato
+PASS: 243 FB/ADVA/X1 rebind states, all four connectors, zero writes, legacy fixed directions; DPLL checks passed
+Generated fixtures: /tmp/timecard-regression-0xxkqgry
+PASS: actual ART setters/readback and fixed-pin default use 10000000 Hz, not 1000000
+Generated fixtures: /tmp/timecard-regression-y277xlub
+PASS: disabled X1 reads 0 Hz and DPLL re-enables PPS on all four pins
+Generated fixtures: /tmp/timecard-regression-w9avuzku
+X1 SMA1 direction-set input: raw=0x8000 disabled=0 getter=0
+X1 SMA2 direction-set input: raw=0x8000 disabled=0 getter=0
+X1 SMA3 direction-set input: raw=0x8000 disabled=0 getter=0
+X1 SMA4 direction-set input: raw=0x8000 disabled=0 getter=0
+PASS: all four X1 pins, actual direction callback -> zero-frequency read -> DPLL core PPS recovery
+Generated fixtures: /tmp/timecard-regression-_i3hyad4
+PASS: disabled X1 reads 0 Hz and DPLL re-enables PPS on all four pins
+Generated fixtures: /tmp/timecard-regression-8mveg3_g
+X1 SMA1 direction-set input: raw=0x8000 disabled=0 getter=0
+X1 SMA2 direction-set input: raw=0x8000 disabled=0 getter=0
+X1 SMA3 direction-set input: raw=0x8000 disabled=0 getter=0
+X1 SMA4 direction-set input: raw=0x8000 disabled=0 getter=0
+PASS: all four X1 pins, actual direction callback -> zero-frequency read -> DPLL core PPS recovery
+PASS: X1 zero-selector recovery already works before patches 5 and 6
+PASS: unmodified net base reproduces lost rebind state at runtime
+Generated fixtures: /tmp/timecard-regression-x3amu4wg
+PASS: 243 FB/ADVA/X1 rebind states, all four connectors, zero writes, legacy fixed directions; DPLL checks not used
+PASS: patch 5 applies and fixes rebind without any other v5 patch or DPLL test calls
+PASS: rejected skip-last-channel with a runtime assertion
+PASS: rejected skip-pps with a runtime assertion
+PASS: rejected cleanup-before-interface with a runtime assertion
+PASS: rejected missing-irq-drain with a runtime assertion
+PASS: rejected missing-readback with a runtime assertion
+PASS: rejected pps-drop-other-user with a runtime assertion
+PASS: rejected skip-empty-map-drain with a runtime assertion
+PASS: rejected table-index-instead-of-selector with a runtime assertion
+PASS: rejected unmasked-direction-bit with a runtime assertion
+PASS: rejected disabled-input-reports-ten-mhz with a runtime assertion
+PASS: rejected incorrect-dcf-frequency with a runtime assertion
+PASS: rejected reject-combined-inputs with a runtime assertion
+PASS: rejected guess-conflicting-frequency with a runtime assertion
+PASS: rejected forget-disabled-on-rebind with a runtime assertion
+PASS: rejected misclassify-disconnected-direction with a runtime assertion
+PASS: rejected art-one-mhz with a runtime assertion
+PASS: rejected extts-lock with a runtime assertion
+PASS: rejected pps-lock with a runtime assertion
+PASS: rejected period-lock with a runtime assertion
+PASS: rejected sja-disable with a runtime assertion
+PASS: published v5 model and mutation suites (REPEAT=100)

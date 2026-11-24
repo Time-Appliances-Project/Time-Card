@@ -1,0 +1,9 @@
+chip=2 output=0 writes=0 after=0
+chip=2 output=1 writes=1 after=0
+Assertion failed: (avb.cas_master == output && !writes && !armed), function main, file sja-runtime.c, line 54.
+Traceback (most recent call last):
+  File "<TEST_ROOT>/package/tests/run-runtime-tests.py", line 48, in <module>
+    sp.run([str(binary), mode], check=True, timeout=60)
+  File "/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['<TEMP_ROOT>/ptp-v5-runtime-skt13wbg/test', 'sja']' died with <Signals.SIGABRT: 6>.
