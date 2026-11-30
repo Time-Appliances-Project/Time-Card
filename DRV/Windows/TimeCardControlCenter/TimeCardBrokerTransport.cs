@@ -226,12 +226,19 @@ namespace TimeCardControlCenter
         private static extern int GetCurrentPackageFamilyName(ref uint length, StringBuilder family);
     }
 
-    internal sealed class BrokerConnection : IDisposable
+    internal interface ITimeCardTransport : IDisposable
+    {
+        BrokerAccess Access { get; }
+        byte[] Call(uint code, byte[] input, int outputSize);
+        byte[] Request(int operation, byte[] input);
+    }
+
+    internal sealed class BrokerConnection : ITimeCardTransport
     {
         private NamedPipeClientStream pipe;
         private int sequence;
         private readonly object requestGate = new object();
-        internal BrokerAccess Access { get; private set; }
+        public BrokerAccess Access { get; private set; }
         internal BrokerConnection()
         {
             try { pipe = BrokerNative.ConnectVerified(BrokerProtocol.PipeName, BrokerProtocol.ServiceName); }
@@ -262,7 +269,7 @@ namespace TimeCardControlCenter
                 return devices;
             }
         }
-        internal byte[] Call(uint code, byte[] input, int outputSize)
+        public byte[] Call(uint code, byte[] input, int outputSize)
         {
             BrokerOperation operation = BrokerProtocol.FindCode(code);
             if (operation.OutputSize != outputSize)
@@ -275,7 +282,7 @@ namespace TimeCardControlCenter
                 throw new InvalidDataException("Hardware broker response exceeded its schema.");
             return response;
         }
-        internal byte[] Request(int operation, byte[] input)
+        public byte[] Request(int operation, byte[] input)
         {
             lock (requestGate) return RequestLocked(operation, input);
         }

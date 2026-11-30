@@ -51,6 +51,7 @@ namespace TimeCardControlCenter
                 try { BrokerProtocol.ReadAsync(shortInput, 3, System.Threading.CancellationToken.None).GetAwaiter().GetResult(); throw new Exception("partial frame accepted"); }
                 catch (EndOfStreamException) { count++; }
             }
+            CheckClientSchemas();
             string sid = WindowsIdentity.GetCurrent().User.Value;
             const string policy = @"SOFTWARE\TimeCard\HardwareBroker";
             try
@@ -90,6 +91,76 @@ namespace TimeCardControlCenter
             try { using (var spoof = BrokerNative.CreateServer(BrokerProtocol.PipeName, true)) { throw new Exception("namespace takeover"); } }
             catch (Win32Exception ex) { Check(ex.NativeErrorCode == 5, "first pipe instance protected"); }
             Console.WriteLine("PASS: " + count + " broker protocol and service checks");
+        }
+        private sealed class Recorded : Exception { }
+        private sealed class RecordingTransport : ITimeCardTransport
+        {
+            internal int Expected;
+            internal BrokerAccess Required;
+            public BrokerAccess Access { get { return BrokerAccess.Read | BrokerAccess.Configure | BrokerAccess.Maintain; } }
+            public byte[] Call(uint code, byte[] input, int size)
+            {
+                BrokerOperation operation = BrokerProtocol.FindCode(code);
+                Check(operation.Id == Expected, "client operation identity");
+                Check(operation.OutputSize == size, "client response schema " + operation.Name);
+                Check(operation.Validate(input) == Required, "client request schema " + operation.Name);
+                throw new Recorded();
+            }
+            public byte[] Request(int id, byte[] input) { throw new NotSupportedException(); }
+            public void Dispose() { }
+        }
+        private static void CheckClientSchemas()
+        {
+            var transport = new RecordingTransport();
+            using (var client = new TimeCardClient("schema-test", transport))
+            {
+                Action<int, BrokerAccess, Action> verify = (id, required, call) => {
+                    transport.Expected = id; transport.Required = required;
+                    try { call(); } catch (Recorded) { return; }
+                    throw new Exception("Client did not use typed transport: " + id);
+                };
+                BrokerAccess read = BrokerAccess.Read, configure = BrokerAccess.Configure, maintain = BrokerAccess.Maintain;
+                verify(1, configure, () => client.SetClockUtc(1700000000, 0));
+                verify(2, read, () => client.GetSnapshot());
+                verify(3, read, () => client.GetEstimatedClockTimeUtc());
+                verify(4, configure, () => client.ConfigureUart(0, 115200));
+                verify(5, configure, () => client.ReadUart(0, 32, 100));
+                verify(6, configure, () => client.WriteUart(0, new byte[] { 1, 2, 3 }, 100));
+                verify(7, configure, () => client.ControlHierarchy(1, false));
+                verify(8, read, () => client.GetSmaConnector(1));
+                verify(9, configure, () => client.SetSmaConnector(1, SmaDirection.Input, 0));
+                verify(14, read, () => client.GetNmeaOutput());
+                verify(15, configure, () => client.SetNmeaOutput(true, 115200, false));
+                verify(16, read, () => client.GetIdentity());
+                verify(17, read, () => client.GetSignalGenerator(1));
+                verify(18, configure, () => client.SetSignalGenerator(1, false, 1000000000, 1000000, 0, false));
+                verify(19, read, () => client.GetFrequencyCounter(1));
+                verify(20, configure, () => client.SetFrequencyCounter(1, 1));
+                verify(21, read, () => client.GetFlashStatus());
+                verify(22, maintain, () => client.ReadFlash(0, 16));
+                verify(23, maintain, () => client.EraseFlashSector(0, 4096));
+                verify(24, maintain, () => client.ProgramFlashPage(0, new byte[] { 1, 2, 3 }));
+                verify(25, read, () => client.ObserveUart(0, 100));
+                verify(28, read, () => client.GetBoardLed(5));
+                verify(31, read, () => client.GetMro50Status());
+                verify(32, configure, () => client.SetMro50FineAdjustment(2400));
+                verify(32, maintain, () => client.SaveMro50CoarseAdjustment());
+                verify(33, read, () => client.GetCapabilities());
+                verify(39, read, () => client.GetFpgaCapabilities());
+                verify(40, read, () => client.GetClockTelemetry());
+                verify(41, read, () => client.GetPpsEngine(1));
+                verify(43, read, () => client.GetTimecodeEngine(1, 2));
+                verify(45, read, () => client.GetTodParser());
+                verify(47, read, () => client.GetFpgaImageInfo());
+                verify(49, read, () => client.GetTimestampChannel(5));
+                verify(51, configure, () => client.ReadTimestampEvents(0, 1));
+                verify(52, read, () => client.GetClockAdjustment());
+                verify(54, read, () => client.GetCoreInventory());
+                verify(55, configure, () => client.ReadSignalCompletionEvents(1, 1));
+                verify(56, read, () => client.GetFpgaImageContract());
+                verify(58, read, () => client.GetNmeaUtc());
+                verify(60, read, () => client.GetClockAdvanced());
+            }
         }
         private static void Limited(string user, string password)
         {

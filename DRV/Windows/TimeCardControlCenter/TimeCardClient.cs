@@ -113,7 +113,7 @@ namespace TimeCardControlCenter
         private readonly object gate = new object();
         private readonly string devicePath;
         private SafeFileHandle handle;
-        private BrokerConnection broker;
+        private ITimeCardTransport broker;
         public static bool UsesHardwareBroker { get { return BrokerProtocol.UseBroker; } }
         public bool IsBrokered { get { return broker != null; } }
         public BrokerAccess HardwareAccess { get { return broker == null ?
@@ -133,6 +133,12 @@ namespace TimeCardControlCenter
 
         public TimeCardClient(string selectedDevicePath)
             : this(selectedDevicePath, UsesHardwareBroker) { }
+
+        internal TimeCardClient(string selectedDevicePath, ITimeCardTransport transport)
+        {
+            devicePath = selectedDevicePath;
+            broker = transport ?? throw new ArgumentNullException("transport");
+        }
 
         private TimeCardClient(string selectedDevicePath, bool useBroker)
         {
