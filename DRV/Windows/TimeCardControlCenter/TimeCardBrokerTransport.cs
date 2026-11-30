@@ -336,12 +336,15 @@ namespace TimeCardControlCenter
             if (pipeName.IndexOfAny(new[] { '\\', '/', ':' }) >= 0)
                 throw new ArgumentException("Invalid local pipe name.");
             string path = @"\\.\pipe\" + pipeName;
-            SafePipeHandle handle = CreateFile(path, 0x00100003, 0, IntPtr.Zero, 3,
-                0x40000000 | 0x00100000 | 0x00010000, IntPtr.Zero);
-            if (handle.IsInvalid)
+            SafePipeHandle handle = null;
+            for (int attempt = 0; attempt < 3; attempt++)
             {
+                handle = CreateFile(path, 0x00100003, 0, IntPtr.Zero, 3,
+                    0x40000000 | 0x00100000 | 0x00010000, IntPtr.Zero);
+                if (!handle.IsInvalid) break;
                 int error = Marshal.GetLastWin32Error(); handle.Dispose();
-                throw new Win32Exception(error);
+                if (error != 231 || attempt == 2) throw new Win32Exception(error);
+                if (!WaitNamedPipe(path, 3000)) throw new Win32Exception(Marshal.GetLastWin32Error());
             }
             try
             {
@@ -424,6 +427,10 @@ namespace TimeCardControlCenter
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         private static extern SafePipeHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern bool WaitNamedPipe(string name, uint timeout);
+
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         private static extern SafePipeHandle CreateNamedPipe(string name, uint mode, uint pipeMode, uint max, uint output, uint input, uint timeout, ref SecurityAttributes attributes);

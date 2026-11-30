@@ -19,12 +19,12 @@ an administrator-assigned permission under
 
 - `Operators`: named DWORD value `<user SID> = 1` permits configuration.
 - `Maintainers`: the same format permits configuration and sensitive maintenance.
-  This includes SPI flash, discipline EEPROM, FPGA image contracts, and setting
+  This includes SPI flash, discipline EEPROM writes, FPGA image contracts, and setting
   the Windows clock from the card.
 
 Setup grants configuration to the explicitly selected Windows user. Maintenance
-is opt-in. Rerunning setup with that account and maintenance unchecked revokes
-its maintenance permission. An administrator can revoke either role by removing
+is opt-in. Rerunning setup for that account with Configuration revokes its
+maintenance permission. Choosing Read only revokes both write permissions. An administrator can revoke either role by removing
 that account's registry value. Policy changes take effect on new connections;
 restart the service to terminate existing authorized sessions immediately.
 Elevated administrators retain full access. Unelevated portable clients receive
