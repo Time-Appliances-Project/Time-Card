@@ -66,7 +66,10 @@ $oldService = Get-CimInstance Win32_Service -Filter "Name='$service'"
 $oldPath = if ($oldService) { $oldService.PathName } else { $null }
 $wasRunning = $oldService -and $oldService.State -eq 'Running'
 $hadPolicy = Test-Path $policy
+$hadRegistration = Test-Path $registration
 $policyBackup = Join-Path $base ('.policy-' + [guid]::NewGuid().ToString('N') + '.reg')
+$registrationBackup = Join-Path $base ('.registration-' + [guid]::NewGuid().ToString('N') + '.reg')
+$registrationTouched = $false
 $created = $false
 $promoted = $false
 $policyTouched = $false
@@ -74,6 +77,10 @@ try {
     if ($hadPolicy) {
         & "$env:SystemRoot\System32\reg.exe" export 'HKLM\SOFTWARE\TimeCard\HardwareBroker' $policyBackup /y | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Unable to save existing broker permissions' }
+    }
+    if ($hadRegistration) {
+        & "$env:SystemRoot\System32\reg.exe" export 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\TimeCardHardwareBroker' $registrationBackup /y | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Unable to save existing setup registration' }
     }
     Protect-Directory $stage
     Copy-Item -LiteralPath $broker -Destination $stage
@@ -120,8 +127,9 @@ try {
     (Get-Service $service).WaitForStatus('Running',[TimeSpan]::FromSeconds(30))
     # Keep the standalone, signed setup for repair/removal through Installed Apps.
     $setup = Join-Path $payload 'TimeCardHardwareSetup.exe'
-    $installedSetup = Join-Path $base 'TimeCardHardwareSetup.exe'
+    $installedSetup = Join-Path $target 'TimeCardHardwareSetup.exe'
     Copy-Item -LiteralPath $setup -Destination $installedSetup -Force
+    $registrationTouched = $true
     $null = New-Item $registration -Force
     $values = @{DisplayName='Time Card Hardware Setup';DisplayVersion='1.53.0.0';Publisher='Ahmad Byagowi';
         HelpLink='mailto:clk@wiwistamp.com';InstallLocation=$target;
@@ -170,9 +178,13 @@ public static class TimeCardDriverSetup {
         Remove-Item $policy -Recurse -Force -ErrorAction SilentlyContinue
         if ($hadPolicy) { & "$env:SystemRoot\System32\reg.exe" import $policyBackup | Out-Null }
     }
+    if ($registrationTouched) {
+        Remove-Item $registration -Recurse -Force -ErrorAction SilentlyContinue
+        if ($hadRegistration) { & "$env:SystemRoot\System32\reg.exe" import $registrationBackup | Out-Null }
+    }
     if ($wasRunning) { Start-Service $service -ErrorAction SilentlyContinue }
     throw $failure
 } finally {
     $lock.Dispose()
-    Remove-Item -LiteralPath $stage,$backup,$policyBackup -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $stage,$backup,$policyBackup,$registrationBackup -Recurse -Force -ErrorAction SilentlyContinue
 }
