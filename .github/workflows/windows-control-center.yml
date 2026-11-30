@@ -50,6 +50,10 @@ jobs:
         shell: powershell
         working-directory: DRV/Windows
         run: .\package-hardware-setup.ps1 -QualificationBuild
+      - name: Test hardware setup lifecycle
+        shell: powershell
+        working-directory: DRV/Windows
+        run: .\tools\test-hardware-setup.ps1
       - name: Upload Control Center package
         uses: actions/upload-artifact@v4
         with:

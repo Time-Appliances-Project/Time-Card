@@ -118,6 +118,31 @@ try {
     }
     Start-Service $service
     (Get-Service $service).WaitForStatus('Running',[TimeSpan]::FromSeconds(30))
+    # Keep the standalone, signed setup for repair/removal through Installed Apps.
+    $setup = Join-Path $payload 'TimeCardHardwareSetup.exe'
+    $installedSetup = Join-Path $base 'TimeCardHardwareSetup.exe'
+    Copy-Item -LiteralPath $setup -Destination $installedSetup -Force
+    $null = New-Item $registration -Force
+    $values = @{DisplayName='Time Card Hardware Setup';DisplayVersion='1.53.0.0';Publisher='Ahmad Byagowi';
+        HelpLink='mailto:clk@wiwistamp.com';InstallLocation=$target;
+        UninstallString=('"'+$installedSetup+'" /uninstall');ModifyPath=('"'+$installedSetup+'"');NoModify=0;NoRepair=0}
+    foreach ($key in $values.Keys) { Set-ItemProperty $registration $key $values[$key] }
+    $alreadyInstalled = $false
+    $driverMembers = @($manifest.Files | Where-Object { $_.Path.StartsWith('Driver\') })
+    foreach ($stored in @(Get-ChildItem -Path (Join-Path $env:SystemRoot 'System32\DriverStore\FileRepository\timecard.inf_amd64_*') -Directory)) {
+        $matches = $true
+        foreach ($file in $driverMembers) {
+            $path = Join-Path $stored.FullName $file.Path.Substring(7)
+            if (-not (Test-Path -LiteralPath $path) -or (Get-FileHash -LiteralPath $path).Hash -ne $file.SHA256) { $matches = $false; break }
+        }
+        if ($matches) { $alreadyInstalled = $true; break }
+    }
+    $controllers = @(Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match '^PCI\\VEN_(1D9B&DEV_0400|18D4&DEV_1008|2163&DEV_1008|1AD7&DEV_A000)' })
+    $healthy = @($controllers | Where-Object Status -ne 'OK').Count -eq 0
+    $reboot = $false
+    if ($alreadyInstalled -and $healthy) {
+        Write-Output 'The identical signed driver package is already installed. Driver rebinding is unnecessary.'
+    } else {
     # DiInstallDriver selects the best matching package and does not force a downgrade.
     Add-Type @'
 using System;
@@ -128,19 +153,10 @@ public static class TimeCardDriverSetup {
     public static extern bool DiInstallDriver(IntPtr parent, string inf, uint flags, out bool reboot);
 }
 '@
-    $reboot = $false
     if (-not [TimeCardDriverSetup]::DiInstallDriver([IntPtr]::Zero,(Join-Path $payload 'Driver\timecard.inf'),0,[ref]$reboot)) {
         throw (New-Object ComponentModel.Win32Exception([Runtime.InteropServices.Marshal]::GetLastWin32Error()))
     }
-    # Keep the standalone, signed setup for repair/removal through Installed Apps.
-    $setup = Join-Path $payload 'TimeCardHardwareSetup.exe'
-    $installedSetup = Join-Path $base 'TimeCardHardwareSetup.exe'
-    Copy-Item -LiteralPath $setup -Destination $installedSetup -Force
-    $null = New-Item $registration -Force
-    $values = @{DisplayName='Time Card Hardware Setup';DisplayVersion='1.53.0.0';Publisher='Ahmad Byagowi';
-        HelpLink='mailto:clk@wiwistamp.com';InstallLocation=$target;
-        UninstallString=('"'+$installedSetup+'" /uninstall');ModifyPath=('"'+$installedSetup+'"');NoModify=0;NoRepair=0}
-    foreach ($key in $values.Keys) { Set-ItemProperty $registration $key $values[$key] }
+    }
     Write-Output ('Time Card hardware setup completed. Restart required: ' + $reboot)
     if ($reboot) { exit 3010 }
 } catch {
