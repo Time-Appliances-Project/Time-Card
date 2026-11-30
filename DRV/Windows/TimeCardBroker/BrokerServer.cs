@@ -205,7 +205,12 @@ namespace TimeCardControlCenter
                 }
             });
             authenticatedSid = sid;
-            return EvaluateAccess(administrator, administrator ? null : BrokerNative.ClientPackage(pipe), sid);
+            if (administrator) return EvaluateAccess(true, null, sid);
+            string package = null;
+            try { package = BrokerNative.ClientPackage(pipe); }
+            catch (Win32Exception) { } // Identity lookup failures never grant delegated writes.
+            catch (UnauthorizedAccessException) { }
+            return EvaluateAccess(false, package, sid);
         }
         internal static BrokerAccess EvaluateAccess(bool administrator, string package, string sid)
         {

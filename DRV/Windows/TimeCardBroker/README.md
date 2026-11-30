@@ -13,7 +13,7 @@ The app declares `runFullTrust` and does not declare `allowElevation`.
 
 Authenticated local accounts can read status. A non-elevated client can change
 hardware only when its process has package family
-`AhmadByagowi.TimeCardControlCenter_s2byz2h66brw4` and is the installed UI executable from a staged, non-development package,
+`AhmadByagowi.TimeCardControlCenter_s2byz2h66brw4` and is the installed UI executable from a signed, machine-staged package protected by SYSTEM or TrustedInstaller,
 and its Windows user SID has
 an administrator-assigned permission under
 `HKLM\SOFTWARE\TimeCard\HardwareBroker`:

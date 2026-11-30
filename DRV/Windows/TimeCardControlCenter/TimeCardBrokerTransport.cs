@@ -425,30 +425,24 @@ namespace TimeCardControlCenter
                 StringBuilder fullName = new StringBuilder(checked((int)size));
                 result = GetPackageFullName(handle, ref size, fullName);
                 if (result != 0) throw new Win32Exception(result);
-                IntPtr reference;
-                result = OpenPackageInfoByFullName(fullName.ToString(), 0, out reference);
-                if (result != 0) throw new Win32Exception(result);
-                try
-                {
-                    uint bytes = 0, count;
-                    result = GetPackageInfo(reference, 0x10, ref bytes, IntPtr.Zero, out count);
-                    if (result != 122 || bytes < 16 || bytes > 65536) return string.Empty;
-                    IntPtr info = Marshal.AllocHGlobal(checked((int)bytes));
-                    try
-                    {
-                        result = GetPackageInfo(reference, 0x10, ref bytes, info, out count);
-                        if (result != 0) throw new Win32Exception(result);
-                        if (count != 1 || (Marshal.ReadInt32(info, 4) & 0x10000) != 0) return string.Empty;
-                        string root = Marshal.PtrToStringUni(Marshal.ReadIntPtr(info, 8));
-                        uint length = 32768;
-                        StringBuilder image = new StringBuilder(checked((int)length));
-                        if (!QueryFullProcessImageName(handle, 0, image, ref length))
-                            throw new Win32Exception(Marshal.GetLastWin32Error());
-                        return IsInstalledAppImage(root, image.ToString()) ? family.ToString() : string.Empty;
-                    }
-                    finally { Marshal.FreeHGlobal(info); }
-                }
-                finally { ClosePackageInfo(reference); }
+                // Resolve machine staging, independent of the service account's package registrations.
+                size = 0;
+                result = GetStagedPackagePathByFullName(fullName.ToString(), ref size, null);
+                if (result != 122) return string.Empty;
+                StringBuilder root = new StringBuilder(checked((int)size));
+                result = GetStagedPackagePathByFullName(fullName.ToString(), ref size, root);
+                if (result != 0) return string.Empty;
+                int origin;
+                if (GetStagedPackageOrigin(fullName.ToString(), out origin) != 0 ||
+                    (origin != 3 && origin != 5 && origin != 6)) return string.Empty;
+                string owner = Directory.GetAccessControl(root.ToString()).GetOwner(typeof(SecurityIdentifier)).Value;
+                if (owner != "S-1-5-18" && owner !=
+                    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464") return string.Empty;
+                uint length = 32768;
+                StringBuilder image = new StringBuilder(checked((int)length));
+                if (!QueryFullProcessImageName(handle, 0, image, ref length))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                return IsInstalledAppImage(root.ToString(), image.ToString()) ? family.ToString() : string.Empty;
             }
             finally { CloseHandle(handle); }
         }
@@ -462,13 +456,10 @@ namespace TimeCardControlCenter
         private static extern int GetPackageFullName(IntPtr process, ref uint length, StringBuilder name);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        private static extern int OpenPackageInfoByFullName(string name, uint reserved, out IntPtr reference);
-        [DllImport("kernel32.dll")]
+        private static extern int GetStagedPackagePathByFullName(string name, ref uint length, StringBuilder path);
+        [DllImport("kernelbase.dll", CharSet = CharSet.Unicode)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        private static extern int GetPackageInfo(IntPtr reference, uint flags, ref uint length, IntPtr buffer, out uint count);
-        [DllImport("kernel32.dll")]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        private static extern int ClosePackageInfo(IntPtr reference);
+        private static extern int GetStagedPackageOrigin(string name, out int origin);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder image, ref uint length);
