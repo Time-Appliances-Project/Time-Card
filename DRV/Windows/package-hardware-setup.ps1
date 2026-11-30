@@ -22,7 +22,7 @@ foreach ($entry in $expected.Files) {
     if ($entry.Path -notmatch '^[a-z0-9_.-]+$' -or (Get-FileHash -LiteralPath (Join-Path $driver $entry.Path)).Hash -ne $entry.SHA256) { throw 'Signed driver package hash mismatch' }
 }
 $cat = Join-Path $driver 'timecard.cat'
-& $signtool verify /kp /v $cat
+& $signtool verify /pa /v $cat
 if ($LASTEXITCODE -ne 0) { throw 'Microsoft driver catalog kernel signature validation failed' }
 foreach ($file in $actual | Where-Object Extension -ne '.cat') {
     & $signtool verify /kp /c $cat $file.FullName

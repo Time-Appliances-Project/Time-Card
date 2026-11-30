@@ -32,7 +32,7 @@ function Protect-Directory([string]$Path) {
 if ($Uninstall) {
     if (Get-Service $service -ErrorAction SilentlyContinue) {
         Stop-Service $service -Force
-        Invoke-SC @('delete',$service)
+        Invoke-SC -Arguments @('delete',$service)
     }
     Remove-Item $policy,$registration -Recurse -Force -ErrorAction SilentlyContinue
     # The certified driver and other Time Card services remain installed.
@@ -68,6 +68,7 @@ $hadPolicy = Test-Path $policy
 $policyBackup = Join-Path $base ('.policy-' + [guid]::NewGuid().ToString('N') + '.reg')
 $created = $false
 $promoted = $false
+$policyTouched = $false
 try {
     if ($hadPolicy) {
         & "$env:SystemRoot\System32\reg.exe" export 'HKLM\SOFTWARE\TimeCard\HardwareBroker' $policyBackup /y | Out-Null
@@ -82,14 +83,15 @@ try {
     Move-Item -LiteralPath $stage -Destination $target
     $promoted = $true
     $image = '"' + (Join-Path $target 'TimeCardBroker.exe') + '"'
-    if ($oldService) { Invoke-SC @('config',$service,'binPath=',$image,'start=','auto','obj=','LocalSystem') }
+    if ($oldService) { Invoke-SC -Arguments @('config',$service,'binPath=',$image,'start=','auto','obj=','LocalSystem') }
     else {
-        Invoke-SC @('create',$service,'binPath=',$image,'start=','auto','obj=','LocalSystem','DisplayName=','Time Card Hardware Broker')
+        Invoke-SC -Arguments @('create',$service,'binPath=',$image,'start=','auto','obj=','LocalSystem','DisplayName=','Time Card Hardware Broker')
         $created = $true
     }
-    Invoke-SC @('description',$service,'Local authorized access to Time Card hardware for Time Card Control Center.')
-    Invoke-SC @('failure',$service,'reset=','86400','actions=','restart/5000/restart/15000/restart/60000')
+    Invoke-SC -Arguments @('description',$service,'Local authorized access to Time Card hardware for Time Card Control Center.')
+    Invoke-SC -Arguments @('failure',$service,'reset=','86400','actions=','restart/5000/restart/15000/restart/60000')
     # Only SYSTEM and administrators can alter policy; users can inspect their permissions.
+    $policyTouched = $true
     $null = New-Item $policy -Force
     $acl = New-Object Security.AccessControl.RegistrySecurity
     $acl.SetAccessRuleProtection($true,$false)
@@ -145,8 +147,10 @@ public static class TimeCardDriverSetup {
     elseif ($oldPath) { & "$env:SystemRoot\System32\sc.exe" config $service binPath= $oldPath | Out-Null }
     if ($promoted -and (Test-Path $target)) { Remove-Item -LiteralPath $target -Recurse -Force }
     if (Test-Path $backup) { Move-Item -LiteralPath $backup -Destination $target }
-    Remove-Item $policy -Recurse -Force -ErrorAction SilentlyContinue
-    if ($hadPolicy) { & "$env:SystemRoot\System32\reg.exe" import $policyBackup | Out-Null }
+    if ($policyTouched) {
+        Remove-Item $policy -Recurse -Force -ErrorAction SilentlyContinue
+        if ($hadPolicy) { & "$env:SystemRoot\System32\reg.exe" import $policyBackup | Out-Null }
+    }
     if ($wasRunning) { Start-Service $service -ErrorAction SilentlyContinue }
     throw $failure
 } finally {

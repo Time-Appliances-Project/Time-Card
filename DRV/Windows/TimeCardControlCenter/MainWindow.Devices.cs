@@ -46,12 +46,9 @@ namespace TimeCardControlCenter
                 if (target == null)
                 {
                     bool hasPreference = HasPersistedDevicePreference();
-                    bool needsAdministrator = false;
-                    SetConnectionState(false, needsAdministrator ?
-                        "Hardware setup required" : hasPreference ?
+                    SetConnectionState(false, hasPreference ?
                         "Selected card unavailable" : "No Time Card found", false);
-                    SidebarDriverText.Text = needsAdministrator ?
-                        "Install Time Card Hardware Setup or use demo mode" : hasPreference ?
+                    SidebarDriverText.Text = hasPreference ?
                         "Waiting for the selected Time Card" :
                         "No supported Time Card is present";
                     return;

@@ -42,6 +42,7 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="BrokerServer.cs" />
+    <Compile Include="..\TimeCardControlCenter\CelesticaSensorMath.cs"><Link>Shared\CelesticaSensorMath.cs</Link></Compile>
     <Compile Include="..\TimeCardControlCenter\Models.cs"><Link>Shared\Models.cs</Link></Compile>
     <Compile Include="..\TimeCardControlCenter\TimeCardClient.cs"><Link>Shared\TimeCardClient.cs</Link></Compile>
     <Compile Include="..\TimeCardControlCenter\TimeCardDeviceSelection.cs"><Link>Shared\TimeCardDeviceSelection.cs</Link></Compile>

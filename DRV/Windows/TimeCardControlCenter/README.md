@@ -2,11 +2,11 @@
 
 Windows application author: Ahmad Byagowi
 
-Release 1.52.7 supports the Microsoft-signed Time Card 1.52 driver (ABI 15), including WiWi revision 02. Install the driver separately before connecting to hardware. Hardware access is available through an explicit administrator button; opening the app does not prompt for elevation. Microsoft Store publication is pending.
+Version 1.53.0 is a qualification candidate for broker-based hardware access. It supports the unchanged Microsoft-signed Time Card 1.52 driver (ABI 15), including WiWi revision 02. Install the separate Time Card Hardware Setup package before using live hardware. The Store app runs as the normal Windows user and does not request elevation. Microsoft Store publication is pending. See [hardware broker and setup](../TimeCardBroker/README.md) for deployment, authorization, and qualification requirements.
 
 
 The Time Card Control Center is a dependency-free Windows desktop dashboard
-for the Time Card driver. It uses the public versioned IOCTL ABI directly;
+for the Time Card driver. The Store build reaches the public versioned IOCTL ABI through the local hardware broker;
 it does not shell out to `timecardctl` or scrape Device Manager.
 
 Driver 1.43 / ABI 15 recognizes the Meta/Facebook, Celestica, and Orolia/Safran

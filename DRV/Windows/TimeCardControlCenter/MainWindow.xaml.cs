@@ -707,7 +707,7 @@ namespace TimeCardControlCenter
         {
             ConnectionText.Text = text;
             ConnectionDot.Fill = (Brush)FindResource(connected ? "AccentBrush" : "DangerBrush");
-            bool canRequestHardwareAccess = !connected &&
+            bool canRequestHardwareAccess = (!connected || !HasHardwareAccess(BrokerAccess.Configure)) &&
                 (productSettings == null || !productSettings.DemoMode) &&
                 TimeCardClient.UsesHardwareBroker;
             ElevateButton.Visibility = showElevation || canRequestHardwareAccess ?
