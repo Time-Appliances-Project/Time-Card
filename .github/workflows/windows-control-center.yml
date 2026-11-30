@@ -46,11 +46,17 @@ jobs:
         shell: powershell
         working-directory: DRV/Windows
         run: .\package-control-center-store.ps1 -SkipBuild -IdentityName AhmadByagowi.TimeCardControlCenter -Publisher 'CN=7C3D5816-939C-4628-A3C7-1CD2D2957E6E' -PublisherDisplayName 'Ahmad Byagowi'
+      - name: Build separate hardware setup
+        shell: powershell
+        working-directory: DRV/Windows
+        run: .\package-hardware-setup.ps1 -QualificationBuild
       - name: Upload Control Center package
         uses: actions/upload-artifact@v4
         with:
           name: TimeCardControlCenter-x64
           path: |
+            DRV/Windows/out/TimeCardHardwareSetup-*.exe
+            DRV/Windows/out/TimeCardHardwareSetup-*.exe.json
             DRV/Windows/TimeCardBroker/bin/Release/TimeCardBroker.exe
             DRV/Windows/out/TimeCardControlCenter-*-x64.zip
             DRV/Windows/out/TimeCardControlCenter-*-store-unsigned.msix

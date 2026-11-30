@@ -20,6 +20,7 @@ namespace TimeCardControlCenter
         private readonly object gate = new object();
         private readonly HashSet<NamedPipeServerStream> clients = new HashSet<NamedPipeServerStream>();
         private readonly List<Task> workers = new List<Task>();
+        private readonly Dictionary<string, int> sessions = new Dictionary<string, int>(StringComparer.Ordinal);
         private NamedPipeServerStream listener;
         private Task accept;
 
@@ -38,7 +39,8 @@ namespace TimeCardControlCenter
                     await connected.WaitForConnectionAsync(cancellation.Token).ConfigureAwait(false);
                     await slots.WaitAsync(cancellation.Token).ConfigureAwait(false);
                     // Keep an instance present while sessions disconnect, preventing name takeover.
-                    listener = BrokerNative.CreateServer(BrokerProtocol.PipeName, false);
+                    try { listener = BrokerNative.CreateServer(BrokerProtocol.PipeName, false); }
+                    catch { connected.Dispose(); slots.Release(); throw; }
                     lock (gate) clients.Add(connected);
                     Task worker = HandleAsync(connected);
                     lock (gate)
@@ -55,16 +57,18 @@ namespace TimeCardControlCenter
                     System.Diagnostics.EventLog.WriteEntry(BrokerProtocol.ServiceName,
                         "Hardware broker listener stopped: " + ex.Message,
                         System.Diagnostics.EventLogEntryType.Error);
-                    cancellation.Cancel();
+                    // A broken listener must not leave SCM reporting a healthy service.
+                    Environment.Exit(1);
                 }
             }
         }
         private async Task HandleAsync(NamedPipeServerStream pipe)
         {
             TimeCardClient device = null;
+            string sessionSid = null;
             try
             {
-                BrokerAccess access = Authorize(pipe);
+                BrokerAccess access = 0;
                 int sequence = 0;
                 while (!cancellation.IsCancellationRequested)
                 {
@@ -72,11 +76,24 @@ namespace TimeCardControlCenter
                     byte[] input;
                     using (CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token))
                     {
-                        timeout.CancelAfter(TimeSpan.FromMinutes(3));
+                        timeout.CancelAfter(sequence == 0 ? TimeSpan.FromSeconds(10) : TimeSpan.FromMinutes(3));
                         header = BrokerProtocol.DecodeHeader(await BrokerProtocol.ReadAsync(pipe, 24, timeout.Token).ConfigureAwait(false));
                         if (header[5] != 0 || header[3] != ++sequence)
                             throw new InvalidDataException("Invalid broker request sequence.");
                         input = await BrokerProtocol.ReadAsync(pipe, header[4], timeout.Token).ConfigureAwait(false);
+                    }
+                    if (sequence == 1)
+                    {
+                        string sid;
+                        access = Authorize(pipe, out sid);
+                        lock (gate)
+                        {
+                            int used;
+                            sessions.TryGetValue(sid, out used);
+                            if (used >= 8) throw new IOException("Too many hardware sessions for this account.");
+                            sessions[sid] = used + 1;
+                            sessionSid = sid;
+                        }
                     }
                     byte[] output;
                     int error = 0;
@@ -156,7 +173,16 @@ namespace TimeCardControlCenter
             finally
             {
                 if (device != null) device.Dispose();
-                lock (gate) clients.Remove(pipe);
+                lock (gate)
+                {
+                    clients.Remove(pipe);
+                    if (sessionSid != null)
+                    {
+                        int remaining = sessions[sessionSid] - 1;
+                        if (remaining == 0) sessions.Remove(sessionSid);
+                        else sessions[sessionSid] = remaining;
+                    }
+                }
                 pipe.Dispose(); slots.Release();
             }
         }
@@ -164,7 +190,7 @@ namespace TimeCardControlCenter
         {
             if ((granted & required) != required) throw new UnauthorizedAccessException();
         }
-        private static BrokerAccess Authorize(NamedPipeServerStream pipe)
+        private static BrokerAccess Authorize(NamedPipeServerStream pipe, out string authenticatedSid)
         {
             string sid = null;
             bool administrator = false;
@@ -178,6 +204,7 @@ namespace TimeCardControlCenter
                     administrator = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
                 }
             });
+            authenticatedSid = sid;
             if (administrator) return BrokerAccess.Read | BrokerAccess.Configure | BrokerAccess.Maintain;
             BrokerAccess access = BrokerAccess.Read;
             // Only the registered Store package can use delegated write permissions.

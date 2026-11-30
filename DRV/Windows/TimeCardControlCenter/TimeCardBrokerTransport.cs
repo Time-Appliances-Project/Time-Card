@@ -101,7 +101,7 @@ namespace TimeCardControlCenter
             new BrokerOperation(9, "SmaSet", 3, Marshal.SizeOf(typeof(TimeCardSmaControlRaw)), Marshal.SizeOf(typeof(TimeCardSmaControlRaw)), BrokerAccess.Configure, true),
             new BrokerOperation(10, "I2cGetStatus", 1, 0, Marshal.SizeOf(typeof(TimeCardI2cStatusRaw)), BrokerAccess.Read, false),
             new BrokerOperation(11, "I2cProbe", 3, Marshal.SizeOf(typeof(TimeCardI2cProbeRaw)), Marshal.SizeOf(typeof(TimeCardI2cProbeRaw)), BrokerAccess.Configure, true),
-            new BrokerOperation(12, "I2cRead", 3, Marshal.SizeOf(typeof(TimeCardI2cReadRaw)), 276, BrokerAccess.Configure, true),
+            new BrokerOperation(12, "I2cRead", 3, Marshal.SizeOf(typeof(TimeCardI2cReadRequestRaw)), 276, BrokerAccess.Configure, true),
             new BrokerOperation(13, "ClockSourceSet", 3, Marshal.SizeOf(typeof(TimeCardClockSourceRaw)), Marshal.SizeOf(typeof(TimeCardClockSourceRaw)), BrokerAccess.Configure, true),
             new BrokerOperation(14, "NmeaQuery", 3, 0, Marshal.SizeOf(typeof(TimeCardNmeaControlRaw)), BrokerAccess.Read, false),
             new BrokerOperation(15, "NmeaSet", 3, Marshal.SizeOf(typeof(TimeCardNmeaControlRaw)), Marshal.SizeOf(typeof(TimeCardNmeaControlRaw)), BrokerAccess.Configure, true),
