@@ -415,10 +415,63 @@ namespace TimeCardControlCenter
                 StringBuilder family = new StringBuilder(checked((int)size));
                 result = GetPackageFamilyName(handle, ref size, family);
                 if (result != 0) throw new Win32Exception(result);
-                return family.ToString();
+                if (!string.Equals(family.ToString(), BrokerProtocol.PackageFamily, StringComparison.Ordinal))
+                    return string.Empty;
+                // Package context alone is insufficient: debugging tools can inherit it.
+                // Require the installed UI executable in a staged, non-development package.
+                size = 0;
+                result = GetPackageFullName(handle, ref size, null);
+                if (result != 122) throw new Win32Exception(result);
+                StringBuilder fullName = new StringBuilder(checked((int)size));
+                result = GetPackageFullName(handle, ref size, fullName);
+                if (result != 0) throw new Win32Exception(result);
+                IntPtr reference;
+                result = OpenPackageInfoByFullName(fullName.ToString(), 0, out reference);
+                if (result != 0) throw new Win32Exception(result);
+                try
+                {
+                    uint bytes = 0, count;
+                    result = GetPackageInfo(reference, 0x10, ref bytes, IntPtr.Zero, out count);
+                    if (result != 122 || bytes < 16 || bytes > 65536) return string.Empty;
+                    IntPtr info = Marshal.AllocHGlobal(checked((int)bytes));
+                    try
+                    {
+                        result = GetPackageInfo(reference, 0x10, ref bytes, info, out count);
+                        if (result != 0) throw new Win32Exception(result);
+                        if (count != 1 || (Marshal.ReadInt32(info, 4) & 0x10000) != 0) return string.Empty;
+                        string root = Marshal.PtrToStringUni(Marshal.ReadIntPtr(info, 8));
+                        uint length = 32768;
+                        StringBuilder image = new StringBuilder(checked((int)length));
+                        if (!QueryFullProcessImageName(handle, 0, image, ref length))
+                            throw new Win32Exception(Marshal.GetLastWin32Error());
+                        return IsInstalledAppImage(root, image.ToString()) ? family.ToString() : string.Empty;
+                    }
+                    finally { Marshal.FreeHGlobal(info); }
+                }
+                finally { ClosePackageInfo(reference); }
             }
             finally { CloseHandle(handle); }
         }
+        internal static bool IsInstalledAppImage(string packageRoot, string image)
+        {
+            return !string.IsNullOrEmpty(packageRoot) && !string.IsNullOrEmpty(image) &&
+                string.Equals(Path.Combine(packageRoot, "TimeCardControlCenter.exe"), image, StringComparison.OrdinalIgnoreCase);
+        }
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern int GetPackageFullName(IntPtr process, ref uint length, StringBuilder name);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern int OpenPackageInfoByFullName(string name, uint reserved, out IntPtr reference);
+        [DllImport("kernel32.dll")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern int GetPackageInfo(IntPtr reference, uint flags, ref uint length, IntPtr buffer, out uint count);
+        [DllImport("kernel32.dll")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern int ClosePackageInfo(IntPtr reference);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder image, ref uint length);
         [StructLayout(LayoutKind.Sequential)]
         private struct SecurityAttributes { internal int Length; internal IntPtr Descriptor; internal int Inherit; }
         [StructLayout(LayoutKind.Sequential)]

@@ -51,6 +51,9 @@ namespace TimeCardControlCenter
                 try { BrokerProtocol.ReadAsync(shortInput, 3, System.Threading.CancellationToken.None).GetAwaiter().GetResult(); throw new Exception("partial frame accepted"); }
                 catch (EndOfStreamException) { count++; }
             }
+            Check(BrokerNative.IsInstalledAppImage(@"D:\WindowsApps\Package", @"D:\WindowsApps\Package\TimeCardControlCenter.exe"), "installed app image on another volume");
+            Check(!BrokerNative.IsInstalledAppImage(@"C:\WindowsApps\Package", @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"), "inherited package identity is insufficient");
+            Check(!BrokerNative.IsInstalledAppImage(@"C:\WindowsApps\Package", @"C:\Users\User\TimeCardControlCenter.exe"), "copied executable rejected");
             CheckClientSchemas();
             string sid = WindowsIdentity.GetCurrent().User.Value;
             const string policy = @"SOFTWARE\TimeCard\HardwareBroker";
