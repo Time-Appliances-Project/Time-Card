@@ -10,6 +10,6 @@ Recording, capture, diagnostic exports, and support bundles create files only wh
 
 The optional oscillatord client connects to the service endpoint you configure. Requests can include a service authentication token and requested control operations. Service responses can include hardware and timing information. Choose a trusted endpoint and network. This connection is separate from any Microsoft Store services.
 
-No application account is required. Microsoft may process installation, Store, or Windows diagnostic information under Microsoft's own privacy terms. This policy covers TimeCardControlCenter, not Windows, Microsoft Store, device firmware, or separately installed services.
+No application account is required. Microsoft may process installation, Store, or Windows diagnostic information under Microsoft's own privacy terms. This policy covers TimeCardControlCenter and its Time Card Hardware Broker. It does not cover Windows, Microsoft Store, device firmware, or third-party service endpoints.
 
 Questions or privacy requests can be sent to clk@wiwistamp.com. Changes to this policy will be dated in future releases.

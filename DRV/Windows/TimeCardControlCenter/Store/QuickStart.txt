@@ -4,7 +4,8 @@ Author: Ahmad Byagowi
 Open the app normally. Settings > Demo shows clearly labeled synthetic data
 without hardware or administrator access.
 
-For live hardware, install a supported PCIe Time Card and the separate Time
+Live hardware requires Windows 11 x64. Install a supported PCIe Time Card and
+the separate Time
 Card Hardware Setup package from your hardware supplier. An administrator
 runs that installer once. It contains the Microsoft-signed Time Card 1.52
 kernel driver (ABI 15) and the Time Card Hardware Broker service. Neither the
