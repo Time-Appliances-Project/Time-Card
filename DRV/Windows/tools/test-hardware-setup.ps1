@@ -8,6 +8,13 @@ $policy = 'HKLM:\SOFTWARE\TimeCard\HardwareBroker'
 $name = 'TimeCardHardwareBroker'
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 if (Get-Service $name -ErrorAction SilentlyContinue) { throw 'Setup tests require an isolated machine without the production broker.' }
+# Exercise a genuinely fresh registry parent after protocol tests.
+$parent = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\TimeCard')
+if ($parent) {
+    $empty = $parent.SubKeyCount -eq 0 -and $parent.ValueCount -eq 0
+    $parent.Dispose()
+    if ($empty) { Remove-Item 'HKLM:\SOFTWARE\TimeCard' }
+}
 Copy-Item $setup (Join-Path $payload 'TimeCardHardwareSetup.exe')
 function Run-Setup([string[]]$Options) {
     & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script -PayloadDirectory $payload @Options
