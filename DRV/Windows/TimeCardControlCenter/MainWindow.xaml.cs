@@ -707,9 +707,9 @@ namespace TimeCardControlCenter
         {
             ConnectionText.Text = text;
             ConnectionDot.Fill = (Brush)FindResource(connected ? "AccentBrush" : "DangerBrush");
-            bool canRequestHardwareAccess = !connected &&
+            bool canRequestHardwareAccess = (!connected || !HasHardwareAccess(BrokerAccess.Configure)) &&
                 (productSettings == null || !productSettings.DemoMode) &&
-                !HasAdministratorAccess();
+                TimeCardClient.UsesHardwareBroker;
             ElevateButton.Visibility = showElevation || canRequestHardwareAccess ?
                 Visibility.Visible : Visibility.Collapsed;
             if (!connected)
@@ -6671,7 +6671,7 @@ namespace TimeCardControlCenter
         {
             if (FlashStartButton == null)
                 return;
-            FlashStartButton.IsEnabled = !flashUpdating && client != null &&
+            FlashStartButton.IsEnabled = !flashUpdating && HasHardwareAccess(BrokerAccess.Maintain) &&
                 lastSnapshot != null && lastSnapshot.AbiVersion >= 6 &&
                 lastFlashStatus != null && lastFlashStatus.IsSupported &&
                 selectedFlashImage != null && selectedFlashImage.Length != 0 &&
@@ -7594,68 +7594,18 @@ namespace TimeCardControlCenter
 
         private void Elevate_Click(object sender, RoutedEventArgs e)
         {
-            RestartAsAdministrator();
+            MessageBox.Show(this,
+                "Install or repair Time Card Hardware Setup using an administrator account, then choose Rescan cards. " +
+                "The setup installs the Microsoft-signed Time Card driver and the local hardware service. " +
+                "Your administrator can authorize this Windows account for configuration or maintenance. " +
+                "The Store app runs with your normal Windows permissions. Support: clk@wiwistamp.com.",
+                "Time Card hardware access", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
-        private bool RestartAsAdministrator()
+        private bool HasHardwareAccess(BrokerAccess required)
         {
-            try
-            {
-                ProcessStartInfo startInfo = new ProcessStartInfo
-                {
-                    FileName = GetAdministratorLaunchPath(),
-                    WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
-                    UseShellExecute = true,
-                    Verb = "runas",
-                    Arguments = string.Join(" ", startupArguments.Skip(1).Select(QuoteProcessArgument))
-                };
-                using (Process restarted = Process.Start(startInfo))
-                {
-                    if (restarted == null)
-                        throw new Win32Exception(2,
-                            "Windows did not start the administrator session.");
-                }
-                Application.Current.Shutdown();
-                return true;
-            }
-            catch (Win32Exception ex)
-            {
-                Log("Elevation was not completed: " + ex.Message);
-                return false;
-            }
+            return client != null && (client.HardwareAccess & required) == required;
         }
-
-        // Packaged apps must activate through their registered launch contract.
-        // Launching the WindowsApps payload directly can create an elevated
-        // process with an incomplete activation context and stall DLL loading.
-        private static string GetAdministratorLaunchPath()
-        {
-            uint length = 0;
-            int result = GetCurrentPackageFamilyName(ref length, null);
-            if (result == 15700) // APPMODEL_ERROR_NO_PACKAGE: portable build.
-                return Assembly.GetEntryAssembly().Location;
-            if (result != 122) // ERROR_INSUFFICIENT_BUFFER
-                throw new Win32Exception(result);
-            StringBuilder family = new StringBuilder(checked((int)length));
-            result = GetCurrentPackageFamilyName(ref length, family);
-            if (result != 0)
-                throw new Win32Exception(result);
-            // Use the package-specific alias, independent of PATH, other apps'
-            // aliases, and the user's choice of default command-line alias.
-            string alias = Path.Combine(Environment.GetFolderPath(
-                Environment.SpecialFolder.LocalApplicationData), "Microsoft",
-                "WindowsApps", family.ToString(), "TimeCardControlCenter.exe");
-            if (!File.Exists(alias))
-                throw new Win32Exception(2,
-                    "The app's Windows launch entry is missing. Reinstall " +
-                    "TimeCardControlCenter and try again.");
-            return alias;
-        }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        private static extern int GetCurrentPackageFamilyName(
-            ref uint packageFamilyNameLength, StringBuilder packageFamilyName);
 
         private static bool HasAdministratorAccess()
         {
@@ -7671,40 +7621,6 @@ namespace TimeCardControlCenter
             {
                 return false;
             }
-        }
-
-        private static string QuoteProcessArgument(string argument)
-        {
-            if (string.IsNullOrEmpty(argument))
-                return "\"\"";
-            if (!argument.Any(character => char.IsWhiteSpace(character) || character == '\"'))
-                return argument;
-
-            StringBuilder quoted = new StringBuilder("\"");
-            int backslashes = 0;
-            foreach (char character in argument)
-            {
-                if (character == '\\')
-                {
-                    backslashes++;
-                    continue;
-                }
-
-                if (character == '\"')
-                {
-                    quoted.Append('\\', (backslashes * 2) + 1);
-                    quoted.Append('\"');
-                    backslashes = 0;
-                    continue;
-                }
-
-                quoted.Append('\\', backslashes);
-                backslashes = 0;
-                quoted.Append(character);
-            }
-            quoted.Append('\\', backslashes * 2);
-            quoted.Append('\"');
-            return quoted.ToString();
         }
 
         private void ConnectionChip_Click(object sender, RoutedEventArgs e)

@@ -1,30 +1,35 @@
-TimeCardControlCenter
+Time Card Control Center
 Author: Ahmad Byagowi
 
-Open the app normally to explore its interface and diagnostics. Open Settings
-from the sidebar and enable Demo to view clearly labeled synthetic data
-without timing hardware.
+Open the app normally. Settings > Demo shows clearly labeled synthetic data
+without hardware or administrator access.
 
-For live hardware, install a supported PCIe Time Card and its compatible
-Microsoft-signed Time Card driver separately. The app requires driver ABI 15.
-Select Restart as administrator and approve Windows User Account Control,
-then select a detected card. Each card has its own workspace. Supported
-features depend on the board, firmware, peripherals, and driver capabilities.
+Live hardware requires Windows 11 x64. Install a supported PCIe Time Card and
+the separate Time
+Card Hardware Setup package from your hardware supplier. An administrator
+runs that installer once. It contains the Microsoft-signed Time Card 1.52
+kernel driver (ABI 15) and the Time Card Hardware Broker service. Neither the
+driver nor its installer is included in this Store app.
 
-The app initially reads status. Clock adjustments, output routing, GNSS
-configuration, and firmware operations change hardware state. Review the
-selected card and the operation before applying a change. Firmware operations
-require their own explicit confirmation. A GNSS antenna and suitable reception
-are required for satellite synchronization.
+The Store app uses a local authenticated service connection and stays
+unelevated. Setup can authorize a Windows account for configuration. Firmware,
+EEPROM, FPGA image contracts, and Windows host clock changes require the
+separate maintenance permission. Other accounts receive read-only hardware
+status. Ask your administrator to rerun setup to change permissions.
 
-Diagnostic reports are exported only when requested. The default destination
-is Documents. Reports may contain device identifiers or GNSS position data;
-review them before sharing. PrivacyPolicy.txt describes local data handling
-and the optional user-configured oscillatord service connection.
+Choose Rescan cards and select a card. Each card has its own workspace.
+Features depend on the board, firmware and peripherals. Configuration changes
+and firmware updates require care and the existing confirmations. A GNSS
+antenna and reception are required for satellite synchronization.
+
+Diagnostic exports are created only on request, normally in Documents. They
+may contain device identifiers and GNSS positions; review before sharing.
+PrivacyPolicy.txt describes local data handling and optional oscillatord TCP
+connections. The hardware broker accepts local connections only.
 
 Support: clk@wiwistamp.com
 Documentation and source:
-https://github.com/Time-Appliances-Project/Time-Card/tree/windows/control-center-store/DRV/Windows/TimeCardControlCenter
+https://github.com/Time-Appliances-Project/Time-Card/tree/windows/control-center-broker/DRV/Windows/TimeCardControlCenter
 Issues: https://github.com/Time-Appliances-Project/Time-Card/issues
 
 Third-party notices and license files are included with the app.

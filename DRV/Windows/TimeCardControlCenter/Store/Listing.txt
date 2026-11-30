@@ -17,6 +17,8 @@ Requirements
 Windows 10 version 2004 or later, x64; a supported Time Card PCIe device and a separately installed compatible driver for live hardware use. Administrator approval is required to access the hardware driver. GNSS reception requires an appropriate antenna and reception conditions. Demo mode does not require a card.
 
 Release notes
-Version 1.52.7 adds per-monitor display scaling, explicit hardware-access elevation, clear disconnected status, Time Card product naming and Ahmad Byagowi author metadata, retains WiWi ABI 15 support, and corrects capability and identity presentation for installed boards.
+Version 1.53.0 uses the separate Time Card Hardware Broker for live hardware access while the app runs with normal user permissions. Configuration and maintenance permissions are assigned by an administrator.
 
 Do not publish until the actual Partner Center identity, privacy-policy URL, support URL, screenshots, age rating, availability, and elevation-capability approval have been completed and the packaged application has passed installation, update, removal, standard-user, elevation, and Windows App Certification Kit checks.
+
+Hardware requirements: live operation requires Windows 11 x64, a supported PCIe Time Card and the separate Time Card Hardware Setup package from your hardware supplier. The administrator-run setup installs the Microsoft-signed Time Card 1.52 driver and local hardware service. These components are not installed by the Store app. Hardware-free demo mode is included. Support: clk@wiwistamp.com.

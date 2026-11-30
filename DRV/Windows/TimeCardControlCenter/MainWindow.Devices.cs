@@ -46,12 +46,9 @@ namespace TimeCardControlCenter
                 if (target == null)
                 {
                     bool hasPreference = HasPersistedDevicePreference();
-                    bool needsAdministrator = !HasAdministratorAccess();
-                    SetConnectionState(false, needsAdministrator ?
-                        "Administrator required for hardware" : hasPreference ?
+                    SetConnectionState(false, hasPreference ?
                         "Selected card unavailable" : "No Time Card found", false);
-                    SidebarDriverText.Text = needsAdministrator ?
-                        "Use administrator access or demo mode" : hasPreference ?
+                    SidebarDriverText.Text = hasPreference ?
                         "Waiting for the selected Time Card" :
                         "No supported Time Card is present";
                     return;
@@ -68,7 +65,10 @@ namespace TimeCardControlCenter
                     activeDevice = target;
                     Interlocked.Increment(ref deviceSessionGeneration);
                     PersistDeviceSelection(target);
-                    SetConnectionState(true, "Time Card Connected", false);
+                    SetConnectionState(true, candidate.IsBrokered ?
+                        "Time Card Connected · " + (HasHardwareAccess(BrokerAccess.Maintain) ? "Maintenance" :
+                            HasHardwareAccess(BrokerAccess.Configure) ? "Operator" : "Read only") :
+                        "Time Card Connected", false);
                     Log("Connected to " + target.DisplayName + " at " +
                         target.DevicePath + ".");
                 }
@@ -90,10 +90,10 @@ namespace TimeCardControlCenter
             {
                 bool accessDenied = ex.NativeErrorCode == 5;
                 SetConnectionState(false, accessDenied ?
-                    "Administrator required" : "Driver unavailable",
+                    "Hardware access unavailable" : "Driver unavailable",
                     accessDenied);
                 SidebarDriverText.Text = accessDenied ?
-                    "Elevate to access hardware" :
+                    "Check hardware setup and permissions" :
                     "Selected Time Card is not available";
                 Log(string.Format("Connection to {0} failed: {1} (Windows error {2}).",
                     SelectedDeviceLogName(), ex.Message, ex.NativeErrorCode));
@@ -179,12 +179,12 @@ namespace TimeCardControlCenter
                 if (target == null)
                 {
                     CardSelector.SelectedIndex = -1;
-                    CardSelector.Text = !HasAdministratorAccess() ?
-                        "Elevate to discover hardware" : hasPreference ?
+                    CardSelector.Text = TimeCardClient.UsesHardwareBroker ?
+                        "No Time Cards found" : hasPreference ?
                         "Selected card is not present" :
                         "No Time Cards found";
-                    CardSelector.ToolTip = !HasAdministratorAccess() ?
-                        "Use the administrator button for hardware access, or enable demo mode in Profiles & Self-Test." : hasPreference ?
+                    CardSelector.ToolTip = TimeCardClient.UsesHardwareBroker ?
+                        "Install Time Card Hardware Setup, then rescan. Demo mode is available in Profiles & Self-Test." : hasPreference ?
                         "Reconnect the previously selected card, or select another present card." :
                         "No controller published the Time Card device interface.";
                 }
@@ -281,7 +281,10 @@ namespace TimeCardControlCenter
                 activeDevice = target;
                 Interlocked.Increment(ref deviceSessionGeneration);
                 opened = true;
-                SetConnectionState(true, "Time Card Connected", false);
+                SetConnectionState(true, candidate.IsBrokered ?
+                        "Time Card Connected · " + (HasHardwareAccess(BrokerAccess.Maintain) ? "Maintenance" :
+                            HasHardwareAccess(BrokerAccess.Configure) ? "Operator" : "Read only") :
+                        "Time Card Connected", false);
                 Log("Switched to " + target.DisplayName + " at " +
                     target.DevicePath + ".");
             }

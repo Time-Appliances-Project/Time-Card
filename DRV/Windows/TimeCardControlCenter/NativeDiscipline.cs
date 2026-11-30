@@ -746,7 +746,8 @@ namespace TimeCardControlCenter
             cardKey = ResolveCardKey();
             options.FineTableOutputPath = Path.Combine(
                 Environment.GetFolderPath(
-                    Environment.SpecialFolder.CommonApplicationData),
+                    BrokerProtocol.IsAdministrator ? Environment.SpecialFolder.CommonApplicationData :
+                    Environment.SpecialFolder.LocalApplicationData),
                 "OCP Time Card", "Oscillatord", "Cards", cardKey);
             Directory.CreateDirectory(options.FineTableOutputPath);
         }
@@ -1623,7 +1624,8 @@ namespace TimeCardControlCenter
         private string ParameterPath()
         {
             return Path.Combine(Environment.GetFolderPath(
-                Environment.SpecialFolder.CommonApplicationData),
+                BrokerProtocol.IsAdministrator ? Environment.SpecialFolder.CommonApplicationData :
+                    Environment.SpecialFolder.LocalApplicationData),
                 "OCP Time Card", "Oscillatord", "Cards", cardKey,
                 "discipline.bin");
         }

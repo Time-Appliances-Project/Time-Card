@@ -388,16 +388,15 @@ namespace TimeCardControlCenter
                 }
                 else
                 {
-                    string transport = oscillatordClient.LastRequestUsedLocalPipe ?
+                    string transport = TimeCardClient.UsesHardwareBroker ? "the hardware broker" : oscillatordClient.LastRequestUsedLocalPipe ?
                         "the protected named pipe" :
                         "the automatic read-only local fallback";
                     OscillatordResultText.Text = string.Format(CultureInfo.InvariantCulture,
                         "{0:u}  Local Windows service responded over {1}. Protocol {2}; {3}.",
                         DateTime.UtcNow, transport, snapshot.ProtocolVersion,
-                        oscillatordClient.LastRequestUsedLocalPipe &&
-                        HasAdministratorAccess() ?
-                            "administrator control available" :
-                            "telemetry is read-only until the protected pipe is available to an elevated app");
+                        HasHardwareAccess(BrokerAccess.Configure) ?
+                            "authorized hardware control available" :
+                            "telemetry is read-only for this account");
                     Log(string.Format(CultureInfo.InvariantCulture,
                         "oscillatord {0} responded through {1}.",
                         snapshot.Version ?? "unknown", transport));
@@ -510,6 +509,13 @@ namespace TimeCardControlCenter
             {
                 host = string.Empty;
                 port = 0;
+                if (TimeCardClient.UsesHardwareBroker)
+                    return Task.Run(() =>
+                    {
+                        using (BrokerConnection broker = new BrokerConnection())
+                            return OscillatordClient.ParseResponse(System.Text.Encoding.UTF8.GetString(
+                                broker.Request(BrokerProtocol.Oscillatord, BitConverter.GetBytes((int)request))));
+                    });
                 return oscillatordClient.RequestLocalWithFallbackAsync(
                     request, string.Empty);
             }
@@ -563,7 +569,7 @@ namespace TimeCardControlCenter
             OscillatordGuardedActionsPanel.IsEnabled = false;
             OscillatordControlPolicyText.Text = remote ?
                 "Connect to read the remote TCP control policy." :
-                "Connect locally to read telemetry. Guarded changes require Windows Administrator access.";
+                "Connect locally to read telemetry. Guarded changes require hardware operator permission.";
             OscillatordControlPolicyText.Foreground =
                 (Brush)FindResource("MutedBrush");
         }
@@ -575,8 +581,7 @@ namespace TimeCardControlCenter
                 "{0} {1} · protocol {2}", snapshot.Service ?? "oscillatord",
                 snapshot.Version ?? "unknown", snapshot.ProtocolVersion);
             bool controlAllowed = remote ? snapshot.ControlEnabled :
-                oscillatordClient.LastRequestUsedLocalPipe &&
-                HasAdministratorAccess();
+                HasHardwareAccess(BrokerAccess.Configure);
             if (remote)
             {
                 OscillatordControlPolicyText.Text = snapshot.ControlEnabled ?
@@ -588,17 +593,17 @@ namespace TimeCardControlCenter
                 if (controlAllowed)
                 {
                     OscillatordControlPolicyText.Text =
-                        "Protected local pipe. This elevated app can request guarded state changes; every operation is still confirmed.";
+                        "Authorized local hardware access. Every guarded operation is still confirmed.";
                 }
                 else if (oscillatordClient.LastRequestUsedLocalPipe)
                 {
                     OscillatordControlPolicyText.Text =
-                        "Protected local pipe permits telemetry. Restart the app as Administrator to enable guarded state changes; no token is used.";
+                        "Protected local pipe permits telemetry. Ask your administrator to grant hardware operator permission in Time Card Hardware Setup.";
                 }
                 else
                 {
                     OscillatordControlPolicyText.Text =
-                        "Local telemetry fallback is active and read-only. Restart the app as Administrator to use guarded controls through the protected pipe.";
+                        "Local telemetry fallback is active and read-only. Ask your administrator to grant hardware operator permission in Time Card Hardware Setup.";
                 }
             }
             OscillatordControlPolicyText.Foreground = (Brush)FindResource(
