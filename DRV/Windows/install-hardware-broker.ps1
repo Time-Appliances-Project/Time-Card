@@ -101,7 +101,7 @@ try {
     Invoke-SC -Arguments @('failure',$service,'reset=','86400','actions=','restart/5000/restart/15000/restart/60000')
     # Only SYSTEM and administrators can alter policy; users can inspect their permissions.
     $policyTouched = $true
-    $null = New-Item $policy -Force
+    if (-not (Test-Path $policy)) { $null = New-Item $policy }
     $acl = New-Object Security.AccessControl.RegistrySecurity
     $acl.SetAccessRuleProtection($true,$false)
     foreach ($entry in @(@('S-1-5-18','FullControl'),@('S-1-5-32-544','FullControl'),@('S-1-5-32-545','ReadKey'))) {
@@ -112,12 +112,12 @@ try {
     Set-Acl $policy $acl
     if ($OperatorSid) {
         $role = Join-Path $policy 'Operators'
-        $null = New-Item $role -Force
+        if (-not (Test-Path $role)) { $null = New-Item $role }
         if ($ReadOnly) { Remove-ItemProperty $role -Name $OperatorSid -ErrorAction SilentlyContinue }
         else { $null = New-ItemProperty $role -Name $OperatorSid -Value 1 -PropertyType DWord -Force }
         $maintainers = Join-Path $policy 'Maintainers'
         if ($Maintenance -and -not $ReadOnly) {
-            $null = New-Item $maintainers -Force
+            if (-not (Test-Path $maintainers)) { $null = New-Item $maintainers }
             $null = New-ItemProperty $maintainers -Name $OperatorSid -Value 1 -PropertyType DWord -Force
         } elseif (Test-Path $maintainers) {
             Remove-ItemProperty $maintainers -Name $OperatorSid -ErrorAction SilentlyContinue
@@ -130,7 +130,7 @@ try {
     $installedSetup = Join-Path $target 'TimeCardHardwareSetup.exe'
     Copy-Item -LiteralPath $setup -Destination $installedSetup -Force
     $registrationTouched = $true
-    $null = New-Item $registration -Force
+    if (-not (Test-Path $registration)) { $null = New-Item $registration }
     $values = @{DisplayName='Time Card Hardware Setup';DisplayVersion='1.53.0.0';Publisher='Ahmad Byagowi';
         HelpLink='mailto:clk@wiwistamp.com';InstallLocation=$target;
         UninstallString=('"'+$installedSetup+'" /uninstall');ModifyPath=('"'+$installedSetup+'"');NoModify=0;NoRepair=0}

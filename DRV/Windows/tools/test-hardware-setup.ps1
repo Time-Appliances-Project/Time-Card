@@ -17,9 +17,12 @@ try {
     Run-Setup -Options @('-Qualification','-OperatorSid',$sid,'-Maintenance')
     if ((Get-Service $name).Status -ne 'Running') { throw 'Installed service is not running' }
     if ((Get-ItemProperty ($policy+'\Maintainers')).$sid -ne 1) { throw 'Maintenance grant missing' }
+    $otherSid = 'S-1-5-21-111111-222222-333333-44444'
+    $null = New-ItemProperty ($policy+'\Operators') -Name $otherSid -Value 1 -PropertyType DWord
     Run-Setup -Options @('-Qualification','-OperatorSid',$sid,'-ReadOnly')
+    if ((Get-ItemProperty ($policy+'\Operators')).$otherSid -ne 1) { throw 'Repair removed another operator permission' }
     if ((Get-ItemProperty ($policy+'\Operators')).PSObject.Properties.Name -contains $sid) { throw 'Configuration permission was not revoked' }
-    if ((Get-ItemProperty ($policy+'\Maintainers')).PSObject.Properties.Name -contains $sid) { throw 'Maintenance permission was not revoked' }
+    if ((Get-ItemProperty ($policy+'\Maintainers') -ErrorAction SilentlyContinue).PSObject.Properties.Name -contains $sid) { throw 'Maintenance permission was not revoked' }
     $binary = Join-Path $env:ProgramFiles 'Time Card\Hardware Broker\1.53.0.0\TimeCardBroker.exe'
     $hash = (Get-FileHash $binary).Hash
     if ($hash -ne (Get-FileHash (Join-Path $payload 'Broker\TimeCardBroker.exe')).Hash) { throw 'Installed broker differs from built broker' }
@@ -29,8 +32,10 @@ try {
     })
     if ($userWrite.Count) { throw 'Ordinary users can write the installed executable directory' }
     # Unsigned production installation must fail before changing the service.
-    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script -PayloadDirectory $payload
-    if ($LASTEXITCODE -eq 0) { throw 'Unsigned production broker was accepted' }
+    $errorLog = Join-Path $root 'out\unsigned-production-rejection.log'
+    $rejected = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('"'+$script+'"'),'-PayloadDirectory',('"'+$payload+'"')) -RedirectStandardError $errorLog -Wait -PassThru -NoNewWindow
+    if ($rejected.ExitCode -eq 0) { throw 'Unsigned production broker was accepted' }
+    if ((Get-Content $errorLog -Raw) -notmatch 'production hardware broker must be Authenticode signed') { throw 'Production installer failed for an unexpected reason' }
     if ((Get-Service $name).Status -ne 'Running' -or (Get-FileHash $binary).Hash -ne $hash) { throw 'Rejected setup modified the service' }
     Write-Output 'PASS: hardware setup install, repair, permission revocation, file ACL and unsigned production rejection'
 } finally {
