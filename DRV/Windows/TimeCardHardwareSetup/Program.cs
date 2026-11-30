@@ -19,7 +19,7 @@ namespace TimeCardHardwareSetup
     internal sealed class SetupWindow : Form
     {
         private readonly TextBox account = new TextBox { Width = 530 };
-        private readonly CheckBox maintenance = new CheckBox { Text = "Also allow firmware, EEPROM and Windows clock maintenance", AutoSize = true };
+        private readonly ComboBox permissions = new ComboBox { Width = 530, DropDownStyle = ComboBoxStyle.DropDownList };
         private readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 545, Height = 155 };
         private readonly Button install = new Button { Text = "Install / repair", AutoSize = true };
         private readonly Button remove = new Button { Text = "Remove broker", AutoSize = true };
@@ -34,9 +34,11 @@ namespace TimeCardHardwareSetup
             notice += "\nLAB QUALIFICATION BUILD: the setup and broker are not production signed.";
 #endif
             panel.Controls.Add(new Label { Text = notice, Width = 550, Height = 65 });
-            panel.Controls.Add(new Label { Text = "Windows account to authorize for configuration (blank = read only):", AutoSize = true });
+            panel.Controls.Add(new Label { Text = "Windows account to authorize for configuration (blank leaves permissions unchanged):", AutoSize = true });
             account.Text = WindowsIdentity.GetCurrent().Name;
-            panel.Controls.Add(account); panel.Controls.Add(maintenance);
+            permissions.Items.AddRange(new object[] { "Read only (revoke configuration and maintenance)", "Configuration", "Configuration and maintenance (firmware, EEPROM, Windows clock)" });
+            permissions.SelectedIndex = 1;
+            panel.Controls.Add(account); panel.Controls.Add(permissions);
             panel.Controls.Add(install); panel.Controls.Add(remove); panel.Controls.Add(log); Controls.Add(panel);
             install.Click += async (sender, e) => await Execute(false);
             remove.Click += async (sender, e) => {
@@ -56,16 +58,17 @@ namespace TimeCardHardwareSetup
                     sid = ((SecurityIdentifier)new NTAccount(account.Text.Trim()).Translate(typeof(SecurityIdentifier))).Value;
                 if (sid != null && !sid.StartsWith("S-1-5-21-", StringComparison.Ordinal))
                     throw new InvalidOperationException("Choose a local or domain Windows user account.");
-                busy = true; install.Enabled = remove.Enabled = account.Enabled = maintenance.Enabled = false;
-                bool grantMaintenance = maintenance.Checked;
+                busy = true; install.Enabled = remove.Enabled = account.Enabled = permissions.Enabled = false;
+                bool grantMaintenance = permissions.SelectedIndex == 2;
+                bool readOnly = permissions.SelectedIndex == 0;
                 log.Text = "Checking and installing hardware components...";
-                string result = await Task.Run(() => RunSetup(uninstall, sid, grantMaintenance));
+                string result = await Task.Run(() => RunSetup(uninstall, sid, grantMaintenance, readOnly));
                 log.Text = result;
             }
             catch (Exception ex) { log.Text = ex.Message; MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); }
-            finally { busy = false; install.Enabled = remove.Enabled = account.Enabled = maintenance.Enabled = true; }
+            finally { busy = false; install.Enabled = remove.Enabled = account.Enabled = permissions.Enabled = true; }
         }
-        private static string RunSetup(bool uninstall, string sid, bool maintenance)
+        private static string RunSetup(bool uninstall, string sid, bool maintenance, bool readOnly)
         {
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Time Card", "Hardware Setup", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
@@ -89,7 +92,7 @@ namespace TimeCardHardwareSetup
                 var process = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe")) {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
                     Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\" -PayloadDirectory \"" + root + "\"" +
-                        (uninstall ? " -Uninstall" : (sid == null ? "" : " -OperatorSid " + sid) + (maintenance ? " -Maintenance" : ""))
+                        (uninstall ? " -Uninstall" : (sid == null ? "" : " -OperatorSid " + sid) + (maintenance ? " -Maintenance" : "") + (readOnly ? " -ReadOnly" : ""))
 #if QUALIFICATION
                         + " -Qualification"
 #endif

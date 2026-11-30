@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using Microsoft.Win32;
 
 namespace TimeCardControlCenter
 {
@@ -50,6 +51,22 @@ namespace TimeCardControlCenter
                 try { BrokerProtocol.ReadAsync(shortInput, 3, System.Threading.CancellationToken.None).GetAwaiter().GetResult(); throw new Exception("partial frame accepted"); }
                 catch (EndOfStreamException) { count++; }
             }
+            string sid = WindowsIdentity.GetCurrent().User.Value;
+            const string policy = @"SOFTWARE\TimeCard\HardwareBroker";
+            try
+            {
+                Check(BrokerServer.EvaluateAccess(false, BrokerProtocol.PackageFamily, sid) == BrokerAccess.Read, "missing grant is read only");
+                using (RegistryKey key = Registry.LocalMachine.CreateSubKey(policy + @"\Operators")) key.SetValue(sid, 1, RegistryValueKind.DWord);
+                Check(BrokerServer.EvaluateAccess(false, "Unrelated.Package", sid) == BrokerAccess.Read, "wrong package cannot use grant");
+                Check(BrokerServer.EvaluateAccess(false, BrokerProtocol.PackageFamily, sid) == (BrokerAccess.Read | BrokerAccess.Configure), "authorized Store operator");
+                using (RegistryKey key = Registry.LocalMachine.CreateSubKey(policy + @"\Maintainers")) key.SetValue(sid, 1, RegistryValueKind.DWord);
+                Check(BrokerServer.EvaluateAccess(false, BrokerProtocol.PackageFamily, sid) == (BrokerAccess.Read | BrokerAccess.Configure | BrokerAccess.Maintain), "authorized Store maintainer");
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(policy + @"\Operators", true)) key.SetValue(sid, 2, RegistryValueKind.DWord);
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(policy + @"\Maintainers", true)) key.DeleteValue(sid);
+                Check(BrokerServer.EvaluateAccess(false, BrokerProtocol.PackageFamily, sid) == BrokerAccess.Read, "invalid grant fails closed");
+                Check(BrokerServer.EvaluateAccess(true, null, sid) == (BrokerAccess.Read | BrokerAccess.Configure | BrokerAccess.Maintain), "elevated administrator");
+            }
+            finally { Registry.LocalMachine.DeleteSubKeyTree(policy, false); }
             // Real service, with the same SCM PID validation used by the app.
             using (BrokerConnection service = new BrokerConnection())
             {
@@ -57,6 +74,17 @@ namespace TimeCardControlCenter
                 try { service.Request(999, null); throw new Exception("unknown service command accepted"); }
                 catch (Win32Exception ex) { Check(ex.NativeErrorCode == 87, "unknown service command rejected"); }
                 Check(service.Request(BrokerProtocol.Discover, null) != null, "session survives rejected request");
+            }
+            try { using (var spoof = BrokerNative.ConnectVerified(BrokerProtocol.PipeName, "EventLog")) { throw new Exception("wrong service identity accepted"); } }
+            catch (UnauthorizedAccessException) { count++; }
+            using (var malformed = BrokerNative.ConnectVerified(BrokerProtocol.PipeName, BrokerProtocol.ServiceName))
+            {
+                byte[] oversized = BrokerProtocol.Header(BrokerProtocol.Discover, 1, 0, 0);
+                Buffer.BlockCopy(BitConverter.GetBytes(BrokerProtocol.MaximumPayload + 1), 0, oversized, 16, 4);
+                malformed.Write(oversized, 0, oversized.Length);
+                byte[] response = new byte[24];
+                try { Check(malformed.ReadAsync(response, 0, response.Length).GetAwaiter().GetResult() == 0, "oversize request closed"); }
+                catch (IOException) { count++; }
             }
             // First-instance ownership must prevent another server from claiming the name.
             try { using (var spoof = BrokerNative.CreateServer(BrokerProtocol.PipeName, true)) { throw new Exception("namespace takeover"); } }

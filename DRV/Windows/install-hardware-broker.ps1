@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory=$true)][string]$PayloadDirectory,
     [ValidatePattern('^S-1-5-21-[0-9-]+$')][string]$OperatorSid,
     [switch]$Maintenance,
+    [switch]$ReadOnly,
     [switch]$Qualification,
     [switch]$Uninstall
 )
@@ -88,6 +89,7 @@ try {
         Invoke-SC -Arguments @('create',$service,'binPath=',$image,'start=','auto','obj=','LocalSystem','DisplayName=','Time Card Hardware Broker')
         $created = $true
     }
+    Invoke-SC -Arguments @('sdset',$service,'D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCLORC;;;AU)')
     Invoke-SC -Arguments @('description',$service,'Local authorized access to Time Card hardware for Time Card Control Center.')
     Invoke-SC -Arguments @('failure',$service,'reset=','86400','actions=','restart/5000/restart/15000/restart/60000')
     # Only SYSTEM and administrators can alter policy; users can inspect their permissions.
@@ -104,9 +106,10 @@ try {
     if ($OperatorSid) {
         $role = Join-Path $policy 'Operators'
         $null = New-Item $role -Force
-        $null = New-ItemProperty $role -Name $OperatorSid -Value 1 -PropertyType DWord -Force
+        if ($ReadOnly) { Remove-ItemProperty $role -Name $OperatorSid -ErrorAction SilentlyContinue }
+        else { $null = New-ItemProperty $role -Name $OperatorSid -Value 1 -PropertyType DWord -Force }
         $maintainers = Join-Path $policy 'Maintainers'
-        if ($Maintenance) {
+        if ($Maintenance -and -not $ReadOnly) {
             $null = New-Item $maintainers -Force
             $null = New-ItemProperty $maintainers -Name $OperatorSid -Value 1 -PropertyType DWord -Force
         } elseif (Test-Path $maintainers) {

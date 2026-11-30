@@ -126,7 +126,7 @@ namespace TimeCardControlCenter
             new BrokerOperation(34, "PhaseQuery", 1, 0, Marshal.SizeOf(typeof(TimeCardPhaseSampleRaw)), BrokerAccess.Read, false),
             new BrokerOperation(35, "PhaseControl", 3, Marshal.SizeOf(typeof(TimeCardPhaseControlRaw)), Marshal.SizeOf(typeof(TimeCardPhaseControlRaw)), BrokerAccess.Configure, true),
             new BrokerOperation(36, "PhcAdjust", 3, Marshal.SizeOf(typeof(TimeCardPhcAdjustRaw)), Marshal.SizeOf(typeof(TimeCardPhcAdjustRaw)), BrokerAccess.Configure, true),
-            new BrokerOperation(37, "DisciplineRead", 1, 0, Marshal.SizeOf(typeof(TimeCardDisciplineBlobRaw)), BrokerAccess.Maintain, false),
+            new BrokerOperation(37, "DisciplineRead", 1, 0, Marshal.SizeOf(typeof(TimeCardDisciplineBlobRaw)), BrokerAccess.Read, false),
             new BrokerOperation(38, "DisciplineWrite", 3, Marshal.SizeOf(typeof(TimeCardDisciplineBlobRaw)), Marshal.SizeOf(typeof(TimeCardDisciplineBlobRaw)), BrokerAccess.Maintain, true),
             new BrokerOperation(39, "FpgaCapabilities", 1, 0, Marshal.SizeOf(typeof(TimeCardFpgaCapabilitiesRaw)), BrokerAccess.Read, false),
             new BrokerOperation(40, "ClockTelemetry", 1, 0, Marshal.SizeOf(typeof(TimeCardClockTelemetryRaw)), BrokerAccess.Read, false),
@@ -267,7 +267,9 @@ namespace TimeCardControlCenter
             BrokerOperation operation = BrokerProtocol.FindCode(code);
             if (operation.OutputSize != outputSize)
                 throw new InvalidDataException("Unexpected broker output schema.");
-            operation.Validate(input);
+            BrokerAccess required = operation.Validate(input);
+            if ((Access & required) != required)
+                throw new Win32Exception(5, "This account does not have the required hardware permission. Ask an administrator to update Time Card Hardware Setup.");
             byte[] response = Request(operation.Id, input);
             if (response.Length > outputSize)
                 throw new InvalidDataException("Hardware broker response exceeded its schema.");

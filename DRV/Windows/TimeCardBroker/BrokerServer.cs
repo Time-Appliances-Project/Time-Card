@@ -205,10 +205,14 @@ namespace TimeCardControlCenter
                 }
             });
             authenticatedSid = sid;
+            return EvaluateAccess(administrator, administrator ? null : BrokerNative.ClientPackage(pipe), sid);
+        }
+        internal static BrokerAccess EvaluateAccess(bool administrator, string package, string sid)
+        {
             if (administrator) return BrokerAccess.Read | BrokerAccess.Configure | BrokerAccess.Maintain;
             BrokerAccess access = BrokerAccess.Read;
             // Only the registered Store package can use delegated write permissions.
-            if (!string.Equals(BrokerNative.ClientPackage(pipe), BrokerProtocol.PackageFamily, StringComparison.Ordinal))
+            if (!string.Equals(package, BrokerProtocol.PackageFamily, StringComparison.Ordinal))
                 return access;
             if (PolicyAllows("Operators", sid)) access |= BrokerAccess.Configure;
             if (PolicyAllows("Maintainers", sid)) access |= BrokerAccess.Configure | BrokerAccess.Maintain;

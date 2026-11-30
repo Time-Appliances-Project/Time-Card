@@ -6671,7 +6671,7 @@ namespace TimeCardControlCenter
         {
             if (FlashStartButton == null)
                 return;
-            FlashStartButton.IsEnabled = !flashUpdating && client != null &&
+            FlashStartButton.IsEnabled = !flashUpdating && HasHardwareAccess(BrokerAccess.Maintain) &&
                 lastSnapshot != null && lastSnapshot.AbiVersion >= 6 &&
                 lastFlashStatus != null && lastFlashStatus.IsSupported &&
                 selectedFlashImage != null && selectedFlashImage.Length != 0 &&
