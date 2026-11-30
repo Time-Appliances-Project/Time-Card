@@ -1,9 +1,14 @@
 #Requires -Version 5.1
+[CmdletBinding()]
+param([switch]$AllowUntimestampedTest)
 . (Join-Path $PSScriptRoot 'SigningCommon.ps1')
 $broker=Join-Path $PSScriptRoot 'TimeCardBroker.exe'
 $setup=Join-Path $PSScriptRoot 'TimeCardHardwareSetup-1.53.0-x64.exe'
 $brokerSignature=Assert-Authenticode $broker
 $setupSignature=Assert-Authenticode $setup
+if(-not $AllowUntimestampedTest -and (!$brokerSignature.TimeStamperCertificate -or !$setupSignature.TimeStamperCertificate)){
+ throw 'Production broker and installer signatures must include a trusted timestamp'
+}
 Assert-SameExecutable (Join-Path $PSScriptRoot 'TimeCardBroker.unsigned.exe') $broker
 Assert-SameExecutable (Join-Path $PSScriptRoot 'TimeCardHardwareSetup.unsigned.exe') $setup
 $result=Get-Content (Join-Path $PSScriptRoot 'signing-result.json') -Raw|ConvertFrom-Json
@@ -17,6 +22,13 @@ try{
  $reader=New-Object IO.StreamReader($entry.Open())
  try{$manifest=$reader.ReadToEnd()|ConvertFrom-Json}finally{$reader.Dispose()}
  if($manifest.Qualification){throw 'Qualification payload cannot be distributed'}
+ $expectedDriver=Get-Content (Join-Path $PSScriptRoot 'driver-hashes.json') -Raw|ConvertFrom-Json
+ foreach($expected in $expectedDriver.Files){
+  $members=@($manifest.Files|Where-Object {$_.Path -eq ('Driver\'+$expected.Path)})
+  if($members.Count -ne 1 -or $members[0].SHA256 -ne $expected.SHA256){throw 'Embedded driver differs from the Microsoft-signed baseline'}
+ }
+ if(@($manifest.Files).Count -ne @($expectedDriver.Files).Count+1){throw 'Unexpected executable payload components'}
+ if(@($archive.Entries|Where-Object {$_.Name}).Count -ne @($manifest.Files).Count+2){throw 'Unexpected files in the installer payload'}
  foreach($file in $manifest.Files){
   $entry=$archive.GetEntry($file.Path.Replace('\','/'))
   if(!$entry){$entry=$archive.GetEntry($file.Path)}

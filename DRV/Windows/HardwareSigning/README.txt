@@ -41,6 +41,8 @@ Please return:
 
 The verification script checks that signatures did not alter the qualified
 executable payloads, that the installer embeds the returned signed broker, and
-that its payload hashes match. Do not modify or resign the kernel driver.
+that its payload hashes match. Do not modify or resign the kernel driver. Keep the existing Store MSIX
+identity and publisher unchanged. External Authenticode signing is separate
+from that Store identity. The returned production signatures need timestamps.
 After return, we will verify signatures, rerun installation and smoke tests,
 and complete the Store submission against the qualified MSIX.

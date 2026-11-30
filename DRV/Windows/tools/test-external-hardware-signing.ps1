@@ -16,7 +16,7 @@ try{
  & (Join-Path $bundle 'Complete-Signing.ps1')
  & $sign sign /sha1 $certificate.Thumbprint /sm /fd SHA256 (Join-Path $bundle 'TimeCardHardwareSetup-1.53.0-x64.exe')
  if($LASTEXITCODE -ne 0){throw 'Test installer signature failed'}
- & (Join-Path $bundle 'Verify-ReturnedPackage.ps1')
+ & (Join-Path $bundle 'Verify-ReturnedPackage.ps1') -AllowUntimestampedTest
  . (Join-Path $bundle 'SigningCommon.ps1')
  $copy=Join-Path $bundle 'tampered.exe'
  Copy-Item (Join-Path $bundle 'TimeCardBroker.unsigned.exe') $copy
