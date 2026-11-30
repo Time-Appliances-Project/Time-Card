@@ -28,7 +28,7 @@ try{
   if($members.Count -ne 1 -or $members[0].SHA256 -ne $expected.SHA256){throw 'Embedded driver differs from the Microsoft-signed baseline'}
  }
  if(@($manifest.Files).Count -ne @($expectedDriver.Files).Count+1){throw 'Unexpected executable payload components'}
- if(@($archive.Entries|Where-Object {$_.Name}).Count -ne @($manifest.Files).Count+2){throw 'Unexpected files in the installer payload'}
+ if(@($archive.Entries|Where-Object {$_.Name}).Count -ne @($manifest.Files).Count+3){throw 'Unexpected files in the installer payload'}
  foreach($file in $manifest.Files){
   $entry=$archive.GetEntry($file.Path.Replace('\','/'))
   if(!$entry){$entry=$archive.GetEntry($file.Path)}

@@ -31,6 +31,7 @@ try {
     if ((Get-ItemProperty ($policy+'\Operators')).PSObject.Properties.Name -contains $sid) { throw 'Configuration permission was not revoked' }
     if ((Get-ItemProperty ($policy+'\Maintainers') -ErrorAction SilentlyContinue).PSObject.Properties.Name -contains $sid) { throw 'Maintenance permission was not revoked' }
     $binary = Join-Path $env:ProgramFiles 'Time Card\Hardware Broker\1.53.0.0\TimeCardBroker.exe'
+    if (-not (Test-Path (Join-Path (Split-Path $binary) 'LICENSES.txt'))) { throw 'Redistribution notices are missing' }
     $hash = (Get-FileHash $binary).Hash
     if ($hash -ne (Get-FileHash (Join-Path $payload 'Broker\TimeCardBroker.exe')).Hash) { throw 'Installed broker differs from built broker' }
     $userWrite = @((Get-Acl (Split-Path $binary)).Access | Where-Object {

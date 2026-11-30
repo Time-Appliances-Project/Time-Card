@@ -34,7 +34,7 @@ $stage=Join-Path $PSScriptRoot ('build-'+[guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path (Join-Path $stage 'Driver'),(Join-Path $stage 'Broker') -Force
 Copy-Item (Join-Path $driver '*') (Join-Path $stage 'Driver')
 Copy-Item $broker (Join-Path $stage 'Broker\TimeCardBroker.exe')
-Copy-Item (Join-Path $PSScriptRoot 'install-hardware-broker.ps1') $stage
+Copy-Item (Join-Path $PSScriptRoot 'install-hardware-broker.ps1'),(Join-Path $PSScriptRoot 'LICENSES.txt') $stage
 $files=@(Get-ChildItem (Join-Path $stage 'Driver'),(Join-Path $stage 'Broker') -File|ForEach-Object {[ordered]@{Path=$_.FullName.Substring($stage.Length+1);SHA256=(Get-FileHash $_.FullName).Hash}})
 [ordered]@{Version='1.53.0.0';DriverVersion='1.52.0.0';Qualification=$false;Files=$files}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $stage 'payload.json') -Encoding UTF8
 $zip=Join-Path $PSScriptRoot 'HardwareSetup.payload.zip'

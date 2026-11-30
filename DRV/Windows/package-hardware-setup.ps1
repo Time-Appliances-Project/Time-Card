@@ -41,7 +41,7 @@ $null = New-Item -ItemType Directory -Path (Join-Path $stage 'Driver'),(Join-Pat
 Copy-Item -LiteralPath $actual.FullName -Destination (Join-Path $stage 'Driver')
 Copy-Item -LiteralPath $broker -Destination (Join-Path $stage 'Broker')
 if (Test-Path ($broker+'.config')) { Copy-Item -LiteralPath ($broker+'.config') -Destination (Join-Path $stage 'Broker') }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-hardware-broker.ps1') -Destination $stage
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-hardware-broker.ps1'),(Join-Path $PSScriptRoot 'TimeCardHardwareSetup\LICENSES.txt') -Destination $stage
 $files = @(Get-ChildItem (Join-Path $stage 'Driver'),(Join-Path $stage 'Broker') -File | ForEach-Object {
     [ordered]@{Path=$_.FullName.Substring($stage.Length+1);SHA256=(Get-FileHash $_.FullName).Hash}
 })

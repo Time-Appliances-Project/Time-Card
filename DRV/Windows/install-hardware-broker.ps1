@@ -91,7 +91,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Unable to save existing setup registration' }
     }
     Protect-Directory $stage
-    Copy-Item -LiteralPath $broker -Destination $stage
+    Copy-Item -LiteralPath $broker,(Join-Path $payload 'LICENSES.txt') -Destination $stage
     if (Test-Path ($broker+'.config')) { Copy-Item -LiteralPath ($broker+'.config') -Destination $stage }
     if ((Get-FileHash (Join-Path $stage 'TimeCardBroker.exe')).Hash -ne (Get-FileHash $broker).Hash) { throw 'Staged broker hash mismatch' }
     if ($oldService) { Stop-Service $service -Force }
