@@ -54,6 +54,10 @@ jobs:
         shell: powershell
         working-directory: DRV/Windows
         run: .\tools\test-hardware-setup.ps1
+      - name: Test external hardware signing workflow
+        shell: powershell
+        working-directory: DRV/Windows
+        run: .\tools\test-external-hardware-signing.ps1
       - name: Upload Control Center package
         uses: actions/upload-artifact@v4
         with:

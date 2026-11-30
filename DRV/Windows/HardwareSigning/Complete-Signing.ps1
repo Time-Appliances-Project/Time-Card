@@ -1,0 +1,52 @@
+#Requires -Version 5.1
+[CmdletBinding()]
+param([string]$CertificateThumbprint,[string]$TimestampUrl,[switch]$MachineStore,[string]$SignTool)
+. (Join-Path $PSScriptRoot 'SigningCommon.ps1')
+if(-not $SignTool){$SignTool=Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe"|Sort-Object FullName -Descending|Select-Object -First 1 -ExpandProperty FullName}
+if(-not $SignTool){throw 'Windows SDK SignTool is required'}
+if($CertificateThumbprint -and -not $TimestampUrl){throw 'Specify the RFC3161 timestamp URL for production signing'}
+function Sign-Code([string]$Path) {
+ if($CertificateThumbprint){
+  $options=@('sign','/sha1',$CertificateThumbprint,'/fd','SHA256','/tr',$TimestampUrl,'/td','SHA256')
+  if($MachineStore){$options+='/sm'}
+  & $SignTool @options $Path
+  if($LASTEXITCODE -ne 0){throw 'Code signing failed'}
+ }
+}
+$original=Join-Path $PSScriptRoot 'TimeCardBroker.unsigned.exe'
+$broker=Join-Path $PSScriptRoot 'TimeCardBroker.exe'
+$expected=Get-Content (Join-Path $PSScriptRoot 'qualification.json') -Raw|ConvertFrom-Json
+if((Get-FileHash $original).Hash -ne $expected.UnsignedBrokerSHA256){throw 'Qualified broker source hash mismatch'}
+if(!(Test-Path $broker)){Copy-Item $original $broker}
+Assert-SameExecutable $original $broker
+Sign-Code $broker
+$null=Assert-Authenticode $broker
+Assert-SameExecutable $original $broker
+$driver=Join-Path $PSScriptRoot 'Driver'
+$driverHashes=Get-Content (Join-Path $PSScriptRoot 'driver-hashes.json') -Raw|ConvertFrom-Json
+foreach($entry in $driverHashes.Files){if((Get-FileHash (Join-Path $driver $entry.Path)).Hash -ne $entry.SHA256){throw 'Certified driver package changed'}}
+$catalog=Join-Path $driver 'timecard.cat'
+foreach($file in Get-ChildItem $driver -File|Where-Object Extension -ne '.cat'){
+ & $SignTool verify /kp /c $catalog $file.FullName
+ if($LASTEXITCODE -ne 0){throw 'Certified catalog membership validation failed'}
+}
+$stage=Join-Path $PSScriptRoot ('build-'+[guid]::NewGuid().ToString('N'))
+$null=New-Item -ItemType Directory -Path (Join-Path $stage 'Driver'),(Join-Path $stage 'Broker') -Force
+Copy-Item (Join-Path $driver '*') (Join-Path $stage 'Driver')
+Copy-Item $broker (Join-Path $stage 'Broker\TimeCardBroker.exe')
+Copy-Item (Join-Path $PSScriptRoot 'install-hardware-broker.ps1') $stage
+$files=@(Get-ChildItem (Join-Path $stage 'Driver'),(Join-Path $stage 'Broker') -File|ForEach-Object {[ordered]@{Path=$_.FullName.Substring($stage.Length+1);SHA256=(Get-FileHash $_.FullName).Hash}})
+[ordered]@{Version='1.53.0.0';DriverVersion='1.52.0.0';Qualification=$false;Files=$files}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $stage 'payload.json') -Encoding UTF8
+$zip=Join-Path $PSScriptRoot 'HardwareSetup.payload.zip'
+if(Test-Path $zip){Remove-Item $zip}
+Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
+$compiler=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$unsigned=Join-Path $PSScriptRoot 'TimeCardHardwareSetup.unsigned.exe'
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ /warnaserror+ "/out:$unsigned" "/win32manifest:$PSScriptRoot\Source\app.manifest" "/win32icon:$PSScriptRoot\Source\timecard-app.ico" "/resource:$zip,TimeCardHardwareSetup.Payload" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'Source\Program.cs')
+if($LASTEXITCODE -ne 0){throw 'Production hardware setup compilation failed'}
+$setup=Join-Path $PSScriptRoot 'TimeCardHardwareSetup-1.53.0-x64.exe'
+Copy-Item $unsigned $setup -Force
+Sign-Code $setup
+[ordered]@{Created=(Get-Date -Format o);QualifiedBrokerSHA256=$expected.UnsignedBrokerSHA256;SignedBrokerSHA256=(Get-FileHash $broker).Hash;UnsignedSetupSHA256=(Get-FileHash $unsigned).Hash;UnsignedSetupPayloadSHA256=(Get-NormalizedPeHash $unsigned);SetupSHA256=(Get-FileHash $setup).Hash;DriverVersion='1.52.0.0';BrokerVersion='1.53.0.0';ProductionBootstrap=$true;InstallerStillNeedsSigning=(!$CertificateThumbprint)}|ConvertTo-Json|Set-Content (Join-Path $PSScriptRoot 'signing-result.json') -Encoding UTF8
+if($CertificateThumbprint){& (Join-Path $PSScriptRoot 'Verify-ReturnedPackage.ps1')}
+else{Write-Output 'Production installer built with the signed broker. Sign TimeCardHardwareSetup-1.53.0-x64.exe, then run Verify-ReturnedPackage.ps1.'}
