@@ -63,7 +63,8 @@ packaging. This does not alter or resign the Microsoft-signed driver.
 
 ## Installation, repair, and removal
 
-Run TimeCardHardwareSetup.exe as an administrator, select the account to
+Live hardware setup requires Windows 11 x64. Run TimeCardHardwareSetup.exe
+as an administrator, select the account to
 authorize and optional maintenance permission, then choose Install / repair.
 The service runs as LocalSystem because the certified driver restricts access
 to SYSTEM and administrators. Executables and policy are protected from normal

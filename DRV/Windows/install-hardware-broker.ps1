@@ -12,11 +12,13 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $service = 'TimeCardHardwareBroker'
-$base = Join-Path $env:ProgramFiles 'Time Card\Hardware Broker'
+$programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
+$systemDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::System)
+$base = Join-Path $programFiles 'Time Card\Hardware Broker'
 $policy = 'HKLM:\SOFTWARE\TimeCard\HardwareBroker'
 $registration = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\TimeCardHardwareBroker'
 function Invoke-SC([string[]]$Arguments) {
-    & "$env:SystemRoot\System32\sc.exe" @Arguments | Write-Output
+    & (Join-Path $systemDirectory 'sc.exe') @Arguments | Write-Output
     if ($LASTEXITCODE -ne 0) { throw "Service configuration failed: $LASTEXITCODE" }
 }
 function Protect-Directory([string]$Path) {
@@ -57,6 +59,12 @@ $broker = Join-Path $payload 'Broker\TimeCardBroker.exe'
 if (-not $Qualification -and (Get-AuthenticodeSignature -LiteralPath $broker).Status -ne 'Valid') {
     throw 'A production hardware broker must be Authenticode signed. Use a qualification build only in the dedicated lab.'
 }
+if (-not $Qualification) {
+    $operatingSystem = Get-CimInstance Win32_OperatingSystem
+    if (-not [Environment]::Is64BitProcess -or $operatingSystem.ProductType -ne 1 -or [int]$operatingSystem.BuildNumber -lt 22000) {
+        throw 'Time Card hardware setup requires Windows 11 x64. Demo mode in the Store app can run without this hardware setup.'
+    }
+}
 Protect-Directory $base
 $lock = [IO.File]::Open((Join-Path $base 'setup.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 $target = Join-Path $base ([string]$manifest.Version)
@@ -75,11 +83,11 @@ $promoted = $false
 $policyTouched = $false
 try {
     if ($hadPolicy) {
-        & "$env:SystemRoot\System32\reg.exe" export 'HKLM\SOFTWARE\TimeCard\HardwareBroker' $policyBackup /y | Out-Null
+        & (Join-Path $systemDirectory 'reg.exe') export 'HKLM\SOFTWARE\TimeCard\HardwareBroker' $policyBackup /y | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Unable to save existing broker permissions' }
     }
     if ($hadRegistration) {
-        & "$env:SystemRoot\System32\reg.exe" export 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\TimeCardHardwareBroker' $registrationBackup /y | Out-Null
+        & (Join-Path $systemDirectory 'reg.exe') export 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\TimeCardHardwareBroker' $registrationBackup /y | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Unable to save existing setup registration' }
     }
     Protect-Directory $stage
@@ -137,7 +145,7 @@ try {
     foreach ($key in $values.Keys) { Set-ItemProperty $registration $key $values[$key] }
     $alreadyInstalled = $false
     $driverMembers = @($manifest.Files | Where-Object { $_.Path.StartsWith('Driver\') })
-    foreach ($stored in @(Get-ChildItem -Path (Join-Path $env:SystemRoot 'System32\DriverStore\FileRepository\timecard.inf_amd64_*') -Directory)) {
+    foreach ($stored in @(Get-ChildItem -Path (Join-Path $systemDirectory 'DriverStore\FileRepository\timecard.inf_amd64_*') -Directory)) {
         $matches = $true
         foreach ($file in $driverMembers) {
             $path = Join-Path $stored.FullName $file.Path.Substring(7)
@@ -170,17 +178,17 @@ public static class TimeCardDriverSetup {
 } catch {
     $failure = $_
     Stop-Service $service -ErrorAction SilentlyContinue
-    if ($created) { & "$env:SystemRoot\System32\sc.exe" delete $service | Out-Null }
-    elseif ($oldPath) { & "$env:SystemRoot\System32\sc.exe" config $service binPath= $oldPath | Out-Null }
+    if ($created) { & (Join-Path $systemDirectory 'sc.exe') delete $service | Out-Null }
+    elseif ($oldPath) { & (Join-Path $systemDirectory 'sc.exe') config $service binPath= $oldPath | Out-Null }
     if ($promoted -and (Test-Path $target)) { Remove-Item -LiteralPath $target -Recurse -Force }
     if (Test-Path $backup) { Move-Item -LiteralPath $backup -Destination $target }
     if ($policyTouched) {
         Remove-Item $policy -Recurse -Force -ErrorAction SilentlyContinue
-        if ($hadPolicy) { & "$env:SystemRoot\System32\reg.exe" import $policyBackup | Out-Null }
+        if ($hadPolicy) { & (Join-Path $systemDirectory 'reg.exe') import $policyBackup | Out-Null }
     }
     if ($registrationTouched) {
         Remove-Item $registration -Recurse -Force -ErrorAction SilentlyContinue
-        if ($hadRegistration) { & "$env:SystemRoot\System32\reg.exe" import $registrationBackup | Out-Null }
+        if ($hadRegistration) { & (Join-Path $systemDirectory 'reg.exe') import $registrationBackup | Out-Null }
     }
     if ($wasRunning) { Start-Service $service -ErrorAction SilentlyContinue }
     throw $failure
