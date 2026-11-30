@@ -59,7 +59,7 @@ $manifest=@"
   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26200.0" /></Dependencies>
   <Resources><Resource Language="en-us" /></Resources>
   <Applications><Application Id="ControlCenter" Executable="TimeCardControlCenter.exe" EntryPoint="Windows.FullTrustApplication"><uap:VisualElements DisplayName="TimeCardControlCenter" Description="Time Card hardware dashboard and diagnostics" BackgroundColor="#081725" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" /><Extensions><uap3:Extension Category="windows.appExecutionAlias" Executable="TimeCardControlCenter.exe" EntryPoint="Windows.FullTrustApplication"><uap3:AppExecutionAlias><desktop:ExecutionAlias Alias="TimeCardControlCenter.exe" /></uap3:AppExecutionAlias></uap3:Extension></Extensions></Application></Applications>
-  <Capabilities><rescap:Capability Name="runFullTrust" /><rescap:Capability Name="allowElevation" /></Capabilities>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
 </Package>
 "@
 $manifest|Set-Content -LiteralPath (Join-Path $stage 'AppxManifest.xml') -Encoding UTF8
@@ -67,5 +67,5 @@ $package=Join-Path $out "TimeCardControlCenter-$tag-x64$suffix.msix"
 if(Test-Path $package){throw 'Package already exists; use a new version or review the existing output'}
 & $MakeAppx pack /d $stage /p $package /o
 if($LASTEXITCODE -ne 0){throw 'MSIX schema or package validation failed'}
-[ordered]@{Package=$package;SHA256=(Get-FileHash $package).Hash;IdentityName=$IdentityName;Publisher=$Publisher;Version=$tag;Unsigned=$true;QualificationOnly=[bool]$QualificationPackage;StoreElevationApprovalRequired=$true;DriverIncluded=$false;Manifest=(Join-Path $stage 'AppxManifest.xml')}|ConvertTo-Json|Set-Content ($package+'.json') -Encoding UTF8
+[ordered]@{Package=$package;SHA256=(Get-FileHash $package).Hash;IdentityName=$IdentityName;Publisher=$Publisher;Version=$tag;Unsigned=$true;QualificationOnly=[bool]$QualificationPackage;StoreElevationApprovalRequired=$false;HardwareSetupRequired=$true;DriverIncluded=$false;Manifest=(Join-Path $stage 'AppxManifest.xml')}|ConvertTo-Json|Set-Content ($package+'.json') -Encoding UTF8
 Write-Output "Validated unsigned MSIX: $package"

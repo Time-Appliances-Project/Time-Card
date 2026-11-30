@@ -97,6 +97,7 @@
     <Compile Include="TimeCardDeviceSelection.cs" />
     <Compile Include="UbloxClient.cs" />
     <Compile Include="UbloxStreamDecoder.cs" />
+    <Compile Include="TimeCardBrokerTransport.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

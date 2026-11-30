@@ -52,6 +52,7 @@
     <Compile Include="Sa5xOscillatorManager.cs" />
     <Compile Include="Sa3xOscillatorMonitor.cs" />
     <Compile Include="TimeCardAtomicTransports.cs" />
+    <Compile Include="..\TimeCardControlCenter\TimeCardBrokerTransport.cs"><Link>Shared\TimeCardBrokerTransport.cs</Link></Compile>
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="..\TimeCardControlCenter\Models.cs"><Link>Shared\Models.cs</Link></Compile>
     <Compile Include="CelesticaSensorMath.cs" />

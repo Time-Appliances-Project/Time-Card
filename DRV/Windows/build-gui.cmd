@@ -25,6 +25,11 @@ if errorlevel 1 exit /b 1
 "%MSBUILD%" TimeCardControlCenter\TimeCardControlCenter.csproj /t:Rebuild /p:Configuration=%CONFIG% /p:Platform=AnyCPU /nologo /v:minimal
 if errorlevel 1 exit /b 1
 
+"%MSBUILD%" TimeCardBroker\TimeCardBroker.csproj /t:Rebuild /p:Configuration=%CONFIG% /p:Platform=AnyCPU /nologo /v:minimal
+if errorlevel 1 exit /b 1
+"%MSBUILD%" TimeCardBroker.Tests\TimeCardBroker.Tests.csproj /t:Rebuild /p:Configuration=%CONFIG% /p:Platform=AnyCPU /nologo /v:minimal
+if errorlevel 1 exit /b 1
+
 set "OUTPUT=TimeCardControlCenter\bin\%CONFIG%"
 if not exist "%OUTPUT%\TimeCardControlCenter.exe" (
     echo error: the Control Center executable was not created.

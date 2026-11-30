@@ -321,7 +321,7 @@
                                 <TextBlock Text="CARD SERIAL" Style="{StaticResource Label}" />
                                 <TextBlock x:Name="SidebarSerialText" Text="Identity not read" FontFamily="Cascadia Mono, Consolas"
                                            Foreground="{DynamicResource CyanBrush}" FontSize="11" Margin="0,4,0,10" TextWrapping="Wrap" />
-                                <Button x:Name="ElevateButton" Content="Restart as administrator" Click="Elevate_Click"
+                                <Button x:Name="ElevateButton" Content="Hardware access help" Click="Elevate_Click"
                                         Style="{StaticResource SecondaryButton}" Padding="10,7" FontSize="11"
                                         Visibility="Collapsed" />
                             </StackPanel>

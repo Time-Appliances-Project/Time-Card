@@ -30,6 +30,7 @@ jobs:
         shell: powershell
         working-directory: DRV/Windows
         run: |
+          .\tools\test-hardware-broker.ps1
           .\tools\test-native-discipline.ps1
           .\tools\test-oscillatord-client.ps1
           .\tools\test-control-center-product.ps1
@@ -50,6 +51,7 @@ jobs:
         with:
           name: TimeCardControlCenter-x64
           path: |
+            DRV/Windows/TimeCardBroker/bin/Release/TimeCardBroker.exe
             DRV/Windows/out/TimeCardControlCenter-*-x64.zip
             DRV/Windows/out/TimeCardControlCenter-*-store-unsigned.msix
             DRV/Windows/out/TimeCardControlCenter-*-store-unsigned.msix.json
