@@ -54,6 +54,9 @@ namespace TimeCardControlCenter
             Check(BrokerNative.IsInstalledAppImage(@"D:\WindowsApps\Package", @"D:\WindowsApps\Package\TimeCardControlCenter.exe"), "installed app image on another volume");
             Check(!BrokerNative.IsInstalledAppImage(@"C:\WindowsApps\Package", @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"), "inherited package identity is insufficient");
             Check(!BrokerNative.IsInstalledAppImage(@"C:\WindowsApps\Package", @"C:\Users\User\TimeCardControlCenter.exe"), "copied executable rejected");
+            using (var stoppedService = (HardwareBrokerService)Activator.CreateInstance(typeof(HardwareBrokerService), true))
+                typeof(HardwareBrokerService).GetMethod("OnShutdown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(stoppedService, null);
+            count++; // Shutdown must not call RequestAdditionalTime outside a pending SCM operation.
             CheckClientSchemas();
             string sid = WindowsIdentity.GetCurrent().User.Value;
             const string policy = @"SOFTWARE\TimeCard\HardwareBroker";

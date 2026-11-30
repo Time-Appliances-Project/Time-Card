@@ -8,6 +8,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>TimeCardControlCenter</RootNamespace>
     <AssemblyName>TimeCardBroker.Tests</AssemblyName>
+    <StartupObject>TimeCardControlCenter.Tests</StartupObject>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <WarningLevel>4</WarningLevel>
@@ -41,6 +42,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="..\TimeCardBroker\Program.cs"><Link>HardwareBrokerService.cs</Link></Compile>
     <Compile Include="..\TimeCardBroker\BrokerServer.cs"><Link>BrokerServer.cs</Link></Compile>
     <Compile Include="..\TimeCardOscillatord\CelesticaSensorMath.cs"><Link>Shared\CelesticaSensorMath.cs</Link></Compile>
     <Compile Include="..\TimeCardControlCenter\Models.cs"><Link>Shared\Models.cs</Link></Compile>

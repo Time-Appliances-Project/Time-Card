@@ -27,10 +27,18 @@ namespace TimeCardControlCenter
         protected override void OnStop()
         {
             RequestAdditionalTime(125000);
+            StopServer();
+        }
+        private void StopServer()
+        {
             BrokerServer active = server; server = null;
             if (active != null) active.Dispose();
         }
-        protected override void OnShutdown() { OnStop(); base.OnShutdown(); }
+        protected override void OnShutdown()
+        {
+            StopServer();
+            base.OnShutdown();
+        }
         private static void Main() { Run(new HardwareBrokerService()); }
     }
 }
