@@ -2123,6 +2123,10 @@ ptp_ocp_enable(struct ptp_clock_info *ptp_info, struct ptp_clock_request *rq,
 
 	switch (rq->type) {
 	case PTP_CLK_REQ_EXTTS:
+		/* each timestamper has a single polarity register */
+		if (on && (rq->extts.flags & PTP_STRICT_FLAGS) &&
+		    (rq->extts.flags & PTP_EXTTS_EDGES) == PTP_EXTTS_EDGES)
+			return -EOPNOTSUPP;
 		req = OCP_REQ_TIMESTAMP;
 		switch (rq->extts.index) {
 		case 0:
@@ -2227,6 +2231,10 @@ static const struct ptp_clock_info ptp_ocp_clock_info = {
 	.pps			= true,
 	.n_ext_ts		= 6,
 	.n_per_out		= 5,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 16, 0)
+	.supported_extts_flags	= PTP_STRICT_FLAGS | PTP_EXTTS_EDGES,
+	.supported_perout_flags	= PTP_PEROUT_DUTY_CYCLE | PTP_PEROUT_PHASE,
+#endif
 };
 
 static void
