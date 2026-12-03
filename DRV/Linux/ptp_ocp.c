@@ -366,8 +366,10 @@ struct img_reg {
 	u32	version;
 };
 
+/* LiteX splits the 64-bit enable CSR most-significant word first. */
 struct msi_reg {
-	u32 	enable;
+	u32	enable_hi;
+	u32	enable_lo;
 };
 
 struct gpio_reg {
@@ -1189,7 +1191,7 @@ static struct ocp_resource ocp_fb_resource_rev1[] = {
 static struct ocp_resource ocp_fb_resource_rev2[] = {
 	{
 		OCP_MEM_RESOURCE(msi),
-		.offset = CSR_PCIE_MSI_BASE, .size = 0x4,
+		.offset = CSR_PCIE_MSI_BASE, .size = sizeof(struct msi_reg),
 	},
 	{
 		OCP_MEM_RESOURCE(ptm),
@@ -3629,6 +3631,18 @@ ptp_ocp_get_resources(struct ptp_ocp *bp, kernel_ulong_t driver_data)
 	return ocp_driver_data->ocp_resource_msi;
 }
 
+static void
+ptp_ocp_msix_enable_vector(struct ptp_ocp *bp, int vec)
+{
+	u32 __iomem *reg;
+
+	if (!bp->msi)
+		return;
+
+	reg = vec < 32 ? &bp->msi->enable_lo : &bp->msi->enable_hi;
+	iowrite32(ioread32(reg) | BIT(vec % 32), reg);
+}
+
 static int
 ptp_ocp_register_resources(struct ptp_ocp *bp, kernel_ulong_t driver_data)
 {
@@ -3641,6 +3655,9 @@ ptp_ocp_register_resources(struct ptp_ocp *bp, kernel_ulong_t driver_data)
 	for (r = table; r->setup; r++) {
 		if (!ptp_ocp_allow_irq(bp, r))
 			continue;
+		/* children such as spi-nor do I/O while being registered */
+		if (r->irq_vec)
+			ptp_ocp_msix_enable_vector(bp, r->irq_vec);
 		err = r->setup(bp, r);
 		if (err) {
 			dev_err(&bp->pdev->dev,
@@ -7986,6 +8003,10 @@ ptp_ocp_detach(struct ptp_ocp *bp)
 		clk_hw_unregister_fixed_rate(bp->i2c_clk);
 	if (bp->mro50.name)
 		ptp_ocp_unregister_mro50(&bp->mro50);
+	if (bp->msi) {
+		iowrite32(0, &bp->msi->enable_hi);
+		iowrite32(0, &bp->msi->enable_lo);
+	}
 	if (bp->n_irqs)
 		pci_free_irq_vectors(bp->pdev);
 	if (bp->ptp)
@@ -8094,12 +8115,6 @@ ptp_ocp_probe(struct pci_dev *pdev, const struct pci_device_id *id)
 	}
 	ptp_ocp_info(bp);
 	ptp_ocp_devlink_register(devlink, &pdev->dev);
-
-	if(bp->pdev->msix_enabled) {
-		/* Enable MSI-X Irq in LitePCIe*/
-		iowrite32(0xFF, &bp->msi->enable);
-		dev_info(&pdev->dev, "Enabled MSI-X 0xFF\n");
-	}
 
 	return 0;
 
