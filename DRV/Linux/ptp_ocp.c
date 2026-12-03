@@ -4998,6 +4998,24 @@ static struct ocp_resource ocp_mac_resource[] = {
 	},
 };
 
+static struct ocp_resource ocp_mac_resource_msix[] = {
+	[0] = {
+		OCP_SERIAL_RESOURCE(port[PORT_MAC]),
+		.offset = 0x02180000 + 0x1000, .irq_vec = 37,
+		.extra = &(struct ptp_ocp_serial_port) {
+			.baud = 57600,
+		},
+	},
+	[1] = {
+		OCP_I2C_RESOURCE(i2c_mac),
+		.offset = 0x02200000, .size = 0x10000, .irq_vec = 37,
+		.extra = &(struct ptp_ocp_i2c_info) {
+			.name = "xiic-i2c",
+			.fixed_rate = 50000000,
+		}
+	},
+};
+
 /* change selection */
 static int
 mac_mode_select(struct ptp_ocp *bp, bool use_i2c)
@@ -5015,7 +5033,8 @@ mac_mode_select(struct ptp_ocp *bp, bool use_i2c)
 		bp->port[PORT_MAC].line = -1;
 	}
 
-	r = &ocp_mac_resource[use_i2c];
+	r = bp->pdev->msix_enabled ? &ocp_mac_resource_msix[use_i2c] :
+				     &ocp_mac_resource[use_i2c];
 
 	err = r->setup(bp, r);
 	if (err)
