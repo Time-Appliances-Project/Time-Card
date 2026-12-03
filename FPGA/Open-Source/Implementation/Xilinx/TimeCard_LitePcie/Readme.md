@@ -11,7 +11,9 @@ and
 
 [3. Interrupt Mapping](#3-interrupt-mapping)
 
-Interrupts must be enabled: 0xFF to register 0x1800 (done in the latest driver)
+Interrupts must be enabled in the 64-bit MSI-X enable register at 0x1800 (done in the latest driver).
+The word at 0x1800 holds MSI 63-32 and the word at 0x1804 holds MSI 31-0, so bit n of 0x1800 enables MSI 32+n.
+Writing 0xFF to 0x1800 only enables MSI 32-39; the SPI flash (41) and every later source stay masked.
 
 
 The LitePCIe Core supports MSI-X as well as PTM (with a correct driver).

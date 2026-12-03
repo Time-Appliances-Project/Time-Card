@@ -28,7 +28,10 @@ can override the target kernel release and build directory.
 (verified against 7.0). The guarded APIs include the PTM cross-timestamp
 interface, timer APIs, const-qualified `struct bin_attribute` callbacks and
 groups, the `device_find_child()` match signature, and the embedded PPS
-device.
+device. On 6.16 and newer the driver declares `supported_extts_flags` (strict,
+rising or falling edge) and `supported_perout_flags` (duty cycle, phase);
+without them the kernel rejects `PTP_EXTTS_REQUEST2` from `ts2phc` and
+`ptpcheck ts2phc` with `EOPNOTSUPP`.
 
 ### PTM (Precision Time Measurement)
 
@@ -51,6 +54,18 @@ Updating gateware with `devlink dev flash` on modern kernels requires
 `0002-spi-xilinx-Inhibit-transmitter-modern-kernels.patch`. It is a current
 rebase of the original spi-xilinx patch. Install the patched `spi-xilinx.ko`
 under `/lib/modules/$(uname -r)/updates/` before flashing.
+
+### LitePCIe MSI-X interrupts
+
+LitePCIe gateware delivers FPGA interrupt `n` on MSI-X vector `32 + n` and
+gates all 64 vectors with one 64-bit enable register at BAR0 offset `0x1800`.
+LiteX stores it most-significant word first: `0x1800` holds vectors 63-32 and
+`0x1804` holds vectors 31-0. The driver sets the bit of every vector it hands
+out before registering that device, and clears the register on unload, so the
+mask reads `0x0001feff` / `0x00000000` with the driver loaded. Writing only
+`0xFF` to `0x1800` enables MSI 32-39 and leaves the SPI flash (41), NMEA (42),
+signal generators (43-46) and timestamps TS3/TS4 (47/48) without interrupts:
+`spi-nor` then fails with `SPI transfer timed out` and no `/dev/mtd` appears.
 
 ## Exposed resources
 
