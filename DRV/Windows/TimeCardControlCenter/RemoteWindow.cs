@@ -73,7 +73,7 @@ namespace TimeCardControlCenter
             confirm.TextChanged += (s, e) => UpdateControls(); args.TextChanged += (s, e) => ClearReview(); action.SelectionChanged += (s, e) => ClearReview();
             timer.Tick += async (s, e) => {
                 if (!busy && token != null && Stopwatch.GetTimestamp() > deadline) await CancelReview();
-                else if (!busy && token == null) await Refresh();
+                else if (!busy && token == null && !cards.IsDropDownOpen) await Refresh();
                 else UpdateControls();
             };
             Closed += (s, e) => Disconnect("Closed."); UpdateControls();
@@ -125,7 +125,11 @@ namespace TimeCardControlCenter
                 if (current != generation) return;
                 Json.ValidateSnapshot(data, selected); snapshot = data;
                 var inventory = Json.Array(Json.Value(data, "cards")).Select(c => new RemoteCard { Id = Json.Text(Json.Map(c), "id"), Name = Json.Clean(Json.Text(Json.Map(c), "name")) }).ToList();
-                updating = true; cards.ItemsSource = inventory;
+                updating = true;
+                var previous = cards.ItemsSource as List<RemoteCard>;
+                if (previous == null || !previous.Select(c => c.Id + "\n" + c.Name).SequenceEqual(inventory.Select(c => c.Id + "\n" + c.Name)))
+                    cards.ItemsSource = inventory;
+                else inventory = previous;
                 if ((bool)Json.Value(data, "connected")) selected = Json.Text(data, "service");
                 cards.SelectedItem = inventory.FirstOrDefault(c => c.Id == selected); updating = false;
                 if (!(bool)Json.Value(data, "connected")) { clock.Text = "Select an available card"; detail.Text = ""; status.Text = "SSH connected. No card is selected or the selected card disappeared. No fallback was selected."; return; }

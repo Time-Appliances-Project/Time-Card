@@ -14,7 +14,7 @@ internal sealed class RemoteWindowTests
     private sealed class Fixture : IRemoteTransport
     {
         internal string Platform;
-        internal bool FailRead, FailApply, Closed, Missing;
+        internal bool FailRead, FailApply, Closed, Missing, Multiple;
         internal int Writes, Cancels;
         public Dictionary<string, object> Request(Dictionary<string, object> request)
         {
@@ -23,6 +23,14 @@ internal sealed class RemoteWindowTests
             {
                 if (FailRead) throw new IOException("fixture transport failure");
                 if (Missing) return Json.Object("connected", false, "cards", new[] { Json.Object("id", "43", "name", "another card") });
+                if (Multiple)
+                {
+                    var inventory = new[] { Json.Object("id", "42", "name", "first card"), Json.Object("id", "43", "name", "second card") };
+                    string selected = Json.Text(request, "service");
+                    if (selected == null) return Json.Object("connected", false, "cards", inventory);
+                    return Json.Object("connected", true, "cards", inventory, "service", selected, "platform", Platform,
+                        "board", selected, "phc_seconds", selected == "42" ? "1796799999" : "1796800000", "phc_nanoseconds", 123456789, "actions", new string[0]);
+                }
                 return Json.Object("connected", true, "cards", new[] { Json.Object("id", "42", "name", "fixture") },
                     "service", "42", "platform", Platform, "board", "fixture", "phc_seconds", "1796799999", "phc_nanoseconds", 123456789,
                     "actions", new[] { "source" }, "clock", Json.Object("name", "PPS"));
@@ -39,9 +47,9 @@ internal sealed class RemoteWindowTests
     {
         var task = (Task)window.GetType().GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(window, null);
         var frame = new DispatcherFrame(); var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(10) }; var deadline = DateTime.UtcNow.AddSeconds(5);
-        timer.Tick += (s, e) => { if (task.IsCompleted || DateTime.UtcNow > deadline) frame.Continue = false; };
-        timer.Start(); if (!task.IsCompleted) Dispatcher.PushFrame(frame); timer.Stop();
-        Check(task.IsCompleted, "UI operation timed out"); task.GetAwaiter().GetResult();
+        timer.Tick += (s, e) => { if (task.IsCompleted && !Field<bool>(window, "busy") || DateTime.UtcNow > deadline) frame.Continue = false; };
+        timer.Start(); if (!task.IsCompleted || Field<bool>(window, "busy")) Dispatcher.PushFrame(frame); timer.Stop();
+        Check(task.IsCompleted && !Field<bool>(window, "busy"), "UI operation timed out"); task.GetAwaiter().GetResult();
     }
     [STAThread]
     private static int Main()
@@ -88,6 +96,18 @@ internal sealed class RemoteWindowTests
             Field<ComboBox>(removed, "action").SelectedItem = "source"; Check(Field<Button>(removed, "prepare").IsEnabled, "Live card review unavailable");
             missing.Missing = true; Run(removed, "Refresh");
             Check(!Field<Button>(removed, "prepare").IsEnabled && !Field<TextBlock>(removed, "clock").Text.Contains("1796799999"), "Removed card retained live controls"); removed.Close();
+            var twoCards = new Fixture { Platform = "windows", Multiple = true };
+            Func<string, string, bool, IRemoteTransport> twoFactory = (host, helper, control) => twoCards;
+            var multi = (Window)Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { twoFactory }, null);
+            multi.Show(); Run(multi, "Connect");
+            var picker = Field<ComboBox>(multi, "cards"); var inventoryBefore = picker.ItemsSource;
+            Check(picker.Items.Count == 2 && picker.SelectedIndex == -1, "Multiple cards were selected implicitly");
+            Run(multi, "Refresh"); Check(object.ReferenceEquals(inventoryBefore, picker.ItemsSource), "Polling replaced an unchanged card inventory");
+            picker.SelectedIndex = 1; Run(multi, "Refresh");
+            Check(Field<string>(multi, "selected") == "43" && Field<TextBlock>(multi, "clock").Text.Contains("1796800000.123456789"), "Explicit second-card selection was lost");
+            Run(multi, "Refresh"); Check(picker.SelectedIndex == 1, "Polling reset the selected card");
+            picker.SelectedIndex = 0; Run(multi, "Refresh");
+            Check(Field<string>(multi, "selected") == "42" && Field<TextBlock>(multi, "clock").Text.Contains("1796799999.123456789"), "First-card switching failed"); multi.Close();
             Console.WriteLine("Remote WPF UI checks passed for Windows/macOS/Linux snapshots, read-only access, cancellation, expiry, removed cards, exact confirmation and disconnect/unknown-write handling."); return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
