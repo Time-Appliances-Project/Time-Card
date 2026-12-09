@@ -12,8 +12,8 @@ using TimeCardRemote;
 [assembly: AssemblyTitle("Time Card Remote Bridge")]
 [assembly: AssemblyCompany("Ahmad Byagowi")]
 [assembly: AssemblyProduct("Time Card Control Center")]
-[assembly: AssemblyVersion("1.54.0.0")]
-[assembly: AssemblyFileVersion("1.54.0.0")]
+[assembly: AssemblyVersion("1.54.1.0")]
+[assembly: AssemblyFileVersion("1.54.1.0")]
 namespace TimeCardControlCenter
 {
     internal sealed class WindowsRemoteHardware : IRemoteHardware

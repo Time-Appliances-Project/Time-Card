@@ -42,6 +42,13 @@ The package-specific alias remains stable across app updates and avoids alias
 collisions with other packages. If disabled, enable `TimeCardRemoteBridge.exe`
 in Windows Settings, Apps, Advanced app settings, App execution aliases.
 Do not change WindowsApps permissions or move the helper out of its package.
+Windows SSH hosting requires an account with an existing enabled administrator
+token. The console helper uses that token to open the driver's administrator-only
+device interface. Windows SSH tokens carry the NETWORK SID, which the local
+hardware broker deliberately denies. The helper does not elevate or relax this
+restriction. The packaged desktop UI and limited interactive helper sessions
+continue to use the broker. A standard-user SSH session cannot host the Windows
+helper with the current hardware setup.
 It does not run automatically,
 enable SSH, or configure permissions. A standalone helper distributed outside
 that package requires separate signing for production distribution.

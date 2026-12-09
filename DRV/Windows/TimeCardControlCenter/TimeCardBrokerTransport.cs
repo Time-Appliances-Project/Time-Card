@@ -220,7 +220,23 @@ namespace TimeCardControlCenter
                     return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
             }
         }
-        internal static bool UseBroker { get { return IsPackaged || !IsAdministrator; } }
+        internal static bool UseBroker
+        {
+            get
+            {
+#if TIMECARD_REMOTE_BRIDGE
+                // OpenSSH uses a NETWORK logon token, which the local-only
+                // broker intentionally denies. The console bridge may use the
+                // driver's existing administrator ACL with its current token.
+                // It does not elevate or change either ACL. Limited tokens
+                // still require the broker, as before.
+                return !IsAdministrator;
+#else
+                // The packaged UI always uses the authenticated local broker.
+                return IsPackaged || !IsAdministrator;
+#endif
+            }
+        }
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         private static extern int GetCurrentPackageFamilyName(ref uint length, StringBuilder family);
