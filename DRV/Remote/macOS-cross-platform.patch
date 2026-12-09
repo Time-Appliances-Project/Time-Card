@@ -1,0 +1,203 @@
+--- a/DRV/MacOS/App/RemoteConnectionModels.swift
++++ b/DRV/MacOS/App/RemoteConnectionModels.swift
+@@ -77,13 +77,18 @@
+     static let defaultBridge = "/Applications/TimeCardTerminalBridge.app/Contents/MacOS/timecard-terminal-bridge"
+     var host: String
+     var bridge: String = defaultBridge
++    var windowsHelper: Bool {
++        let bytes = Array(bridge.utf8)
++        return bytes.count >= 3 && ((65...90).contains(bytes[0]) || (97...122).contains(bytes[0])) &&
++            bytes[1] == 58 && (bytes[2] == 47 || bytes[2] == 92)
++    }
+     func validate() throws {
+         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@._:-[]")
+         guard !host.isEmpty, host.utf8.count <= 255, !host.hasPrefix("-"),
+               host.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
+             throw RemoteConnectionError.invalid("Enter an SSH alias or user@hostname, without options, spaces or shell characters.")
+         }
+-        guard bridge.hasPrefix("/"), bridge.utf8.count <= 4096,
++        guard (bridge.hasPrefix("/") || windowsHelper), bridge.utf8.count <= 4096,
+               !bridge.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+             throw RemoteConnectionError.invalid("The helper must be an absolute remote executable path without control characters.")
+         }
+@@ -91,10 +96,16 @@
+     static func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+     func arguments(control: Bool) throws -> [String] {
+         try validate()
++        let command: String
++        if windowsHelper {
++            let script = "& '" + bridge.replacingOccurrences(of: "'", with: "''") + "'" + (control ? " --control" : "")
++            guard let bytes = script.data(using: .utf16LittleEndian) else { throw RemoteConnectionError.invalid("Invalid Windows helper path.") }
++            command = "powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand " + bytes.base64EncodedString()
++        } else { command = Self.quote(bridge) + (control ? " --control" : "") }
+         return ["-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+                 "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2",
+                 "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes",
+-                "--", host, Self.quote(bridge) + (control ? " --control" : "")]
++                "--", host, command]
+     }
+ }
+ 
+--- a/DRV/MacOS/App/RemoteCardMonitor.swift
++++ b/DRV/MacOS/App/RemoteCardMonitor.swift
+@@ -33,7 +33,7 @@
+     @Published private(set) var lastUpdated: Date?
+     @Published private(set) var lastUptime: Double?
+     @Published private(set) var roundTripMS: Double?
+-    @Published private(set) var message = "Choose a remote Mac and connect."
++    @Published private(set) var message = "Choose a remote Time Card host and connect."
+     @Published private(set) var errorMessage = ""
+     @Published private(set) var log: [String] = []
+     @Published private(set) var editing = false
+@@ -73,9 +73,11 @@
+     var sessionActive: Bool { connected && hardwareSession?.active == true }
+     var supportsSessions: Bool { snapshot["features"].items.contains(.string("sessions-v1")) }
+     var supportsMonitoring: Bool { snapshot["features"].items.contains(.string("monitoring-v1")) }
++    var supportsProfiles: Bool { snapshot["platform"].string == nil || snapshot["features"].items.contains(.string("profiles-v1")) }
+     var ownsAutomaticSession: Bool { sessionActive && hardwareSession?.id == automaticSessionID }
+     func canEdit(_ action: RemoteAction) -> Bool {
+         guard controlsEnabled, !busy, !editing, !stoppingSession else { return false }
++        if case .array(let advertised) = snapshot["actions"], !advertised.contains(.string(action.rawValue)) { return false }
+         if action.isRoutineMonitoring && !supportsMonitoring { return false }
+         if action.startsSession { return supportsSessions && (!sessionActive || ownsAutomaticSession) }
+         if action == .serialSend { return sessionActive && hardwareSession?.kind == .serial && hardwareSession?.state == "running" }
+@@ -304,7 +306,7 @@
+         resumeMonitoringAfterEditor()
+     }
+     func captureProfile() async {
+-        guard cardReady, !busy, !editing, !sessionActive, let selectedService else { return }
++        guard cardReady, supportsProfiles, !busy, !editing, !sessionActive, let selectedService else { return }
+         if let data = await rpc(["op": .string("profile-capture"), "service": .string(selectedService)]) {
+             storeRecord(data); message = "Remote native profile captured. Export to save it."
+         }
+--- a/DRV/MacOS/App/RemoteControlCenterView.swift
++++ b/DRV/MacOS/App/RemoteControlCenterView.swift
+@@ -13,11 +13,11 @@
+             HStack(spacing: 12) {
+                 Picker("Connection", selection: Binding(get: { remote.selected }, set: selectMode)) {
+                     Text("Local").tag(false)
+-                    Text("Remote Mac").tag(true)
++                    Text("Remote Time Card").tag(true)
+                 }.pickerStyle(.segmented).labelsHidden().frame(width: 190).disabled(remote.busy || remote.editing || remote.sessionActive)
+                 if remote.selected {
+                     Image(systemName: "network").foregroundStyle(.secondary)
+-                    TextField("Mac name or user@address", text: $remote.host)
++                    TextField("Host name or user@address", text: $remote.host)
+                         .textFieldStyle(.roundedBorder).frame(minWidth: 160, maxWidth: 300)
+                         .disabled(remote.connected || remote.busy)
+                         .onSubmit { Task { await remote.connect() } }
+@@ -30,10 +30,15 @@
+                         .popover(isPresented: $settings) {
+                             VStack(alignment: .leading, spacing: 14) {
+                                 Text("Remote connection").font(.headline)
+-                                Text("Native macOS bridge over your existing SSH keys. Password prompts and first-use host trust must be completed in Terminal before connecting.")
++                                Text("Host-specific hardware helper over your existing SSH keys. Password prompts and first-use host trust must be completed in Terminal before connecting.")
+                                     .font(.callout).foregroundStyle(.secondary)
+                                 TextField("Absolute remote helper path", text: $remote.bridge)
+                                     .textFieldStyle(.roundedBorder)
++                                Menu("Choose host helper") {
++                                    Button("Windows") { remote.bridge = "C:/Program Files/Time Card/Remote Bridge/TimeCardRemoteBridge.exe" }
++                                    Button("macOS") { remote.bridge = RemoteEndpoint.defaultBridge }
++                                    Button("Linux") { remote.bridge = "/usr/local/bin/timecard-remote-bridge" }
++                                }.disabled(remote.connected)
+                                 Text("Connect and use the workspaces normally. Live monitoring loads when you open GNSS, Atomic Clock or Sensors and IMU; LED status refreshes while its page is open. Timing, output and persistent configuration changes require confirmation. Disconnect before changing the helper path. No passwords are saved.")
+                                     .font(.caption).foregroundStyle(.secondary)
+                             }.disabled(remote.connected || remote.busy).padding(20).frame(width: 450)
+@@ -127,12 +132,12 @@
+             }
+             Text(remote.endpoint?.host ?? remote.host).font(.system(.title, design: .rounded).weight(.semibold))
+             if !remote.sessionActive { Text(remote.message).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
+-            if remote.cardReady && !remote.supportsSessions {
++            if remote.cardReady && !remote.supportsSessions && s["platform"].string == nil {
+                 Label("Remote helper update required: install helper build 2 and development app build 85 or newer on the hardware Mac to enable live GNSS, SA53, IMU and serial sessions.", systemImage: "arrow.down.circle")
+                     .font(.callout).foregroundStyle(.orange).textSelection(.enabled)
+             }
+             if let updated = remote.lastUpdated, !remote.sessionActive {
+-                if remote.cardReady && !remote.supportsMonitoring {
++                if remote.cardReady && !remote.supportsMonitoring && s["platform"].string == nil {
+                     Text("Update the remote terminal helper to build 4 for automatic monitoring and one-click reads. Configuration controls still require confirmation.")
+                         .font(.callout).foregroundStyle(.orange)
+                 }
+@@ -147,10 +152,10 @@
+         }
+     }
+     private var connectionHelp: some View {
+-        ControlCenterPanel(title: "Connect to a remote Time Card", subtitle: "A secure SSH session, with hardware access confined to the remote Mac") {
+-            Text("Enter the remote Mac above and select Connect. Then open GNSS, Atomic Clock or Sensors and IMU for live graphs and status. The remote Mac needs its approved Time Card driver and signed helper.")
++        ControlCenterPanel(title: "Connect to a remote Time Card", subtitle: "A secure SSH session, with hardware access confined to the hardware host") {
++            Text("Enter the hardware host above and select Connect. Then open GNSS, Atomic Clock or Sensors and IMU for live graphs and status. The hardware host needs its approved Time Card driver and signed helper.")
+             DisclosureGroup("Advanced connection setup") {
+-                Text("The current encrypted transport uses your existing SSH keys. This release supports a Mac hardware host, not Linux sysfs or a Windows service.").font(.callout).foregroundStyle(.secondary)
++                Text("The encrypted transport uses your existing SSH keys. Choose the helper for the Windows, macOS or Linux hardware host. Available workspaces and controls depend on that host's advertised capabilities.").font(.callout).foregroundStyle(.secondary)
+                 Text("ssh -o BatchMode=yes " + remote.host + " true").font(.callout.monospaced()).textSelection(.enabled)
+             }
+             Text("Install Terminal Edition helper 4 on the hardware Mac. Connect once, then open workspaces to load live telemetry. Routine reads need no confirmation. Changes to outputs, timing and device settings are confirmed separately.")
+@@ -364,7 +369,7 @@
+     private var profiles: some View {
+         ControlCenterPanel(title: "Remote configuration profiles", subtitle: "Native JSON profiles, reviewed against the selected remote card") {
+             HStack {
+-                Button("Capture profile") { Task { await remote.captureProfile() } }.disabled(!remote.cardReady || remote.busy || remote.editing || remote.sessionActive)
++                Button("Capture profile") { Task { await remote.captureProfile() } }.disabled(!remote.cardReady || !remote.supportsProfiles || remote.busy || remote.editing || remote.sessionActive)
+                 Button("Import and review…") { importProfile() }.disabled(!remote.canEdit(.profileApply))
+                 if let value = remote.records["profiles"]?.value["profile"], value != .null {
+                     Button("Export profile…") { export(value, name: "TimeCard-remote-profile.json") }
+@@ -382,7 +387,7 @@
+                     PointMark(x: .value("Received", point.date), y: .value("Round trip (ms)", point.roundTripMS)).foregroundStyle(.blue)
+                 }.frame(height: 200).chartYAxisLabel("ms")
+             }
+-            ControlCenterPanel(title: "Remote cross-timestamp sampling window", subtitle: "Measured on the remote Mac, independent of the SSH round trip") {
++            ControlCenterPanel(title: "Remote cross-timestamp sampling window", subtitle: "Measured on the hardware host, independent of the SSH round trip") {
+                 Chart(remote.history) { point in
+                     if let ns = point.sampleWindowNS {
+                         PointMark(x: .value("Received", point.date), y: .value("Window (ns)", ns)).foregroundStyle(.cyan)
+@@ -401,7 +406,7 @@
+                 Text(s["capabilities"].items.map(\.display).joined(separator: " · ")).textSelection(.enabled)
+                 row("Clock core version", s["clock_version"]); row("ToD version", s["tod_version"])
+                 row("Remote helper build", s["bridge_build"])
+-                Text("Driver installation, activation and approval must be performed on the remote Mac. This page cannot activate the laptop's driver while remote mode is selected.").foregroundStyle(.secondary)
++                Text("Driver installation, activation and approval must be performed on the hardware host. This page cannot activate the laptop's driver while remote mode is selected.").foregroundStyle(.secondary)
+                 Button("Export core snapshot…") { export(s, name: "TimeCard-remote-snapshot.json") }
+                 DisclosureGroup("Complete core snapshot") { jsonRows(s) }
+             }
+@@ -500,7 +505,7 @@
+                                 TextField("Example: " + field.example, text: $values[index]).textFieldStyle(.roundedBorder)
+                             }
+                         }
+-                        if action == .profileApply { Text("The imported native profile will be validated on the remote Mac before a change plan is shown.").foregroundStyle(.secondary) }
++                        if action == .profileApply { Text("The imported native profile will be validated on the hardware host before a change plan is shown.").foregroundStyle(.secondary) }
+                         if !action.isRoutineMonitoring {
+                             Text("Prepare reads the remote baseline and presents the exact operation. No requested changes are applied until you type APPLY and confirm.").font(.caption).foregroundStyle(.secondary)
+                         }
+--- a/DRV/MacOS/Tests/RemoteConnectionTests.swift
++++ b/DRV/MacOS/Tests/RemoteConnectionTests.swift
+@@ -67,6 +67,12 @@
+         let quoted = try RemoteEndpoint(host: "macpro", bridge: "/Applications/Name's App/helper;literal").arguments(control: true)
+         check(quoted.last == "'/Applications/Name'\\''s App/helper;literal' --control", "Shell-safe helper quoting")
+         check(quoted.contains("StrictHostKeyChecking=yes") && quoted.contains("BatchMode=yes") && quoted.contains("ForwardAgent=no"), "SSH security flags")
++        let windows = try RemoteEndpoint(host: "user@windows", bridge: "C:/Program Files/Time Card/a'b.exe").arguments(control: true)
++        check(windows.last?.hasPrefix("powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ") == true, "Windows helper uses an encoded PowerShell command")
++        let command = windows.last!.components(separatedBy: " ").last!
++        check(String(data: Data(base64Encoded: command)!, encoding: .utf16LittleEndian) == "& 'C:/Program Files/Time Card/a''b.exe' --control", "Windows helper path quoting and control flag")
++        let linux = try RemoteEndpoint(host: "user@linux", bridge: "/usr/local/bin/timecard-remote-bridge").arguments(control: false)
++        check(linux.last == "'/usr/local/bin/timecard-remote-bridge'", "Linux helper command")
+         let encoded = try JSONEncoder().encode(snapshot())
+         let decoded = try JSONDecoder().decode(RemoteJSON.self, from: encoded)
+         check(decoded["phc_seconds"].string == "9007199254740993", "PHC precision")
+@@ -346,6 +352,17 @@
+         check(mock.operations.filter { $0 == "monitor" }.count == failedMonitoringCount && !monitor.sessionActive, "Failed automatic acquisition never loops or retries")
+         monitor.disconnect()
+         print("PASS seamless connection, automatic workspace ownership, explicit stop, manual serial preservation and setter denial")
++        capable["platform"] = .string("windows")
++        capable["actions"] = .array([.string("source")])
++        capable["features"] = .array([])
++        mock.responder = { _ in ok(.object(capable)) }
++        await monitor.connect()
++        check(!monitor.supportsProfiles, "Windows helper without native profiles disables capture")
++        let beforeProfile = mock.operations.count
++        await monitor.captureProfile()
++        check(mock.operations.count == beforeProfile, "Unsupported profile capture sent an operation")
++        monitor.disconnect()
++        print("PASS host-specific profile capture capability gate")
+         print("All remote desktop tests passed.")
+     }
+ }

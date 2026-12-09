@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct TimeCardSnapshot {
     pub connected: bool,
+    #[serde(default)]
+    pub raw_phc: String,
     pub backend_name: String,
     pub device_id: String,
     pub sysfs_path: String,

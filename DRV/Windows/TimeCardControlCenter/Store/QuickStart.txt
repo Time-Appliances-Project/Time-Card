@@ -23,8 +23,33 @@ antenna and reception are required for satellite synchronization.
 
 Diagnostic exports are created only on request, normally in Documents. They
 may contain device identifiers and GNSS positions; review before sharing.
-PrivacyPolicy.txt describes local data handling and optional oscillatord TCP
-connections. The hardware broker accepts local connections only.
+PrivacyPolicy.txt describes local data handling, optional SSH hardware access
+and oscillatord TCP connections. The hardware broker accepts local connections only.
+
+Remote Time Card
+Choose Remote Time Card to read hardware hosted on Windows, macOS or Linux.
+The client PC does not need a Time Card or its kernel driver. Install the native
+driver and matching helper on the hardware host. Configure existing SSH keys
+and verify the host key with OpenSSH before connecting. Enter the SSH alias or
+user@address and the helper's absolute path. Select the intended card explicitly.
+Read-only is the default. Optional configuration requires reviewed changes,
+a matching host-side permission, and a typed APPLY confirmation.
+
+The Store package includes the Windows host helper under RemoteBridge. An
+administrator who has installed this app for the SSH account can find its path:
+  (Get-AppxPackage AhmadByagowi.TimeCardControlCenter).InstallLocation + '\RemoteBridge\TimeCardRemoteBridge.exe'
+Use that installed path in the client or an SSH forced-command configuration.
+The path can change with an app update. The helper never installs or enables
+SSH, opens a firewall port, elevates, or starts automatically. A Windows host
+SSH account needs existing administrator permission for the native driver.
+The helper is read-only unless explicitly started with --control. Use a
+restricted SSH key for dedicated hardware access. Keep the helper inside the
+installed package so its package integrity remains protected.
+
+Remote PHC readings show the hardware's raw epoch. An SSH connection or round
+trip does not establish UTC accuracy or synchronization. Unsupported telemetry
+stays unavailable. Setup for all hosts:
+https://github.com/Time-Appliances-Project/Time-Card/tree/master/DRV/Remote
 
 Support: clk@wiwistamp.com
 Documentation and source:

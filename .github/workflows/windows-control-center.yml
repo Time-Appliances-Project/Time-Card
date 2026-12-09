@@ -5,11 +5,13 @@ on:
   push:
     paths:
       - "DRV/Windows/**"
+      - "DRV/Remote/**"
       - "Software/oscillatord/third_party/disciplining-minipod/**"
       - ".github/workflows/windows-control-center.yml"
   pull_request:
     paths:
       - "DRV/Windows/**"
+      - "DRV/Remote/**"
       - "Software/oscillatord/third_party/disciplining-minipod/**"
       - ".github/workflows/windows-control-center.yml"
 
@@ -30,6 +32,7 @@ jobs:
         shell: powershell
         working-directory: DRV/Windows
         run: |
+          .\tools\test-remote-timecard.ps1
           .\tools\test-hardware-broker.ps1
           .\tools\test-native-discipline.ps1
           .\tools\test-oscillatord-client.ps1
@@ -66,6 +69,7 @@ jobs:
             DRV/Windows/out/TimeCardHardwareSetup-*.exe
             DRV/Windows/out/TimeCardHardwareSetup-*.exe.json
             DRV/Windows/TimeCardBroker/bin/Release/TimeCardBroker.exe
+            DRV/Windows/TimeCardRemoteBridge/bin/Release/TimeCardRemoteBridge.exe
             DRV/Windows/out/TimeCardControlCenter-*-x64.zip
             DRV/Windows/out/TimeCardControlCenter-*-store-unsigned.msix
             DRV/Windows/out/TimeCardControlCenter-*-store-unsigned.msix.json

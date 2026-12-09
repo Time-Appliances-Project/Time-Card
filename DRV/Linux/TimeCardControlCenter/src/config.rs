@@ -14,6 +14,22 @@ pub struct AppConfig {
     #[arg(long)]
     pub mock: bool,
 
+    /// SSH alias or user@host for a Windows, macOS or Linux Time Card host.
+    #[arg(long, conflicts_with = "mock")]
+    pub remote_host: Option<String>,
+
+    /// Explicit remote card ID, useful for multi-card hosts and plain output.
+    #[arg(long, requires = "remote_host")]
+    pub remote_device: Option<String>,
+
+    /// Absolute host-side helper path (use C:/... for Windows).
+    #[arg(
+        long,
+        requires = "remote_host",
+        default_value = "/usr/local/bin/timecard-remote-bridge"
+    )]
+    pub remote_bridge: String,
+
     /// Override /sys/class/timecard for fixtures or testing.
     #[arg(
         long,

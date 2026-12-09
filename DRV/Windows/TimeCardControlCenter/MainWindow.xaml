@@ -277,6 +277,14 @@
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
                           <StackPanel>
+                            <Button x:Name="RemoteTimeCardButton" Click="OpenRemoteTimeCard_Click"
+                                    Style="{StaticResource SecondaryButton}" Margin="14,0,14,12" Padding="10,10"
+                                    ToolTip="Remote Time Card (Ctrl+Shift+K)" AutomationProperties.Name="Remote Time Card">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE968;" FontFamily="Segoe MDL2 Assets" FontSize="18" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="RemoteTimeCardLabel" Text="Remote Time Card" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                             <RadioButton x:Name="OverviewNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Overview"
                                          Content="&#xE80F;" ToolTip="Overview" IsChecked="True"
                                          Checked="Navigate_Checked" />

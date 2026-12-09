@@ -41,6 +41,18 @@ code; their inclusion does not represent additional hardware qualification
 of those boards in this app release. Features depend on the card, FPGA image,
 and fitted peripherals. GNSS synchronization requires an antenna and reception.
 
+## Cross-platform remote access preview
+
+The 1.54 development app adds **Remote Time Card** for hardware hosted on
+Windows, macOS or Linux. Each host uses its native driver and a small helper
+over an existing, verified SSH connection. A remote client needs no Time Card
+driver. Card selection is explicit, monitoring is read-only by default, and
+supported changes require a separate review and confirmation.
+
+See [remote setup, host requirements and development checks](../Remote/README.md).
+This preview is separate from the published 1.53 Store app and signed hardware
+setup. It does not replace either production download above.
+
 ## Driver and firmware compatibility
 
 The 1.52 driver targets **Windows 11 desktop x64 (build 22000+)**

@@ -20,3 +20,5 @@ pub use config::{AppConfig, Page};
 pub use linux::LinuxTimeCardBackend;
 pub use mock::MockTimeCardBackend;
 pub use snapshot::TimeCardSnapshot;
+
+pub mod remote;

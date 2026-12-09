@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - "DRV/Linux/TimeCardControlCenter/**"
+      - "DRV/Remote/**"
       - ".github/workflows/linux-control-center.yml"
   pull_request:
     paths:
       - "DRV/Linux/TimeCardControlCenter/**"
+      - "DRV/Remote/**"
       - ".github/workflows/linux-control-center.yml"
 
 permissions:
@@ -34,6 +36,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ env.CONTROL_CENTER }} -> target
+
+      - name: Test the Linux SSH bridge protocol
+        run: python3 DRV/Remote/Tests/test_bridge.py
 
       - name: Check formatting
         run: cargo fmt --manifest-path "$CONTROL_CENTER/Cargo.toml" --all -- --check
