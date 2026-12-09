@@ -41,8 +41,9 @@ namespace TimeCardControlCenter
             this.factory = factory;
             Title = "Remote Time Card"; Width = 980; Height = 780; MinWidth = 700; MinHeight = 600;
             Background = new SolidColorBrush(Color.FromRgb(12, 23, 37)); Foreground = Brushes.White;
-            var root = new DockPanel { Margin = new Thickness(22) }; Content = root;
-            var top = new StackPanel(); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
+            var root = new StackPanel { Margin = new Thickness(22) };
+            Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            var top = new StackPanel(); root.Children.Add(top);
             top.Children.Add(new TextBlock { Text = "Remote Time Card", FontSize = 27, FontWeight = FontWeights.SemiBold });
             top.Children.Add(new TextBlock { Text = "Connect to a Windows, macOS or Linux hardware host using its trusted SSH identity.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 14) });
             platform.ItemsSource = new[] { "Windows host", "macOS host", "Linux host" }; platform.SelectedIndex = 0;
@@ -57,7 +58,12 @@ namespace TimeCardControlCenter
             Row(top, "Remote card", cards); cards.DisplayMemberPath = "Name"; cards.SelectionChanged += async (s, e) => { if (!updating && !busy && cards.SelectedItem is RemoteCard) { selected = ((RemoteCard)cards.SelectedItem).Id; ClearReview(); await Refresh(); } };
             status.TextWrapping = TextWrapping.Wrap; top.Children.Add(status);
             clock.FontSize = 25; clock.FontFamily = new FontFamily("Consolas"); clock.Margin = new Thickness(0, 12, 0, 12); top.Children.Add(clock);
-            var bottom = new StackPanel { Margin = new Thickness(0, 12, 0, 0) }; DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
+            detail.IsReadOnly = true; detail.FontFamily = new FontFamily("Consolas"); detail.TextWrapping = TextWrapping.Wrap;
+            detail.Height = 230; detail.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            detail.Background = Brushes.Transparent; detail.Foreground = Brushes.White; root.Children.Add(detail);
+            var bottom = new StackPanel { Margin = new Thickness(0, 12, 0, 0), Visibility = Visibility.Collapsed }; root.Children.Add(bottom);
+            control.Checked += (s, e) => bottom.Visibility = Visibility.Visible;
+            control.Unchecked += (s, e) => bottom.Visibility = Visibility.Collapsed;
             Row(bottom, "Hardware action", action); Row(bottom, "Arguments (comma separated)", args);
             bottom.Children.Add(new TextBlock { Text = "Source: ID. SMA: connector, input/output/disabled, function ID. Frequency: counter, integration seconds.", TextWrapping = TextWrapping.Wrap });
             bottom.Children.Add(prepare); prepare.Click += async (s, e) => await Prepare();
@@ -65,8 +71,6 @@ namespace TimeCardControlCenter
             Row(bottom, "Type APPLY after reviewing the target and effects", confirm); bottom.Children.Add(apply); apply.Click += async (s, e) => await Apply();
             bottom.Children.Add(cancel); cancel.Click += async (s, e) => await CancelReview();
             confirm.TextChanged += (s, e) => UpdateControls(); args.TextChanged += (s, e) => ClearReview(); action.SelectionChanged += (s, e) => ClearReview();
-            detail.IsReadOnly = true; detail.FontFamily = new FontFamily("Consolas"); detail.TextWrapping = TextWrapping.Wrap;
-            detail.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; detail.Background = Brushes.Transparent; detail.Foreground = Brushes.White; root.Children.Add(detail);
             timer.Tick += async (s, e) => {
                 if (!busy && token != null && Stopwatch.GetTimestamp() > deadline) await CancelReview();
                 else if (!busy && token == null) await Refresh();
