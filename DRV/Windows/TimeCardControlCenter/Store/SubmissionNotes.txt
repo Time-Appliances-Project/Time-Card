@@ -59,7 +59,7 @@ WACK 10.0.26100.9457 reports overall PASS: all required checks pass, with 23
 of 24 individual checks passing. The optional Blocked executables check has
 verified binary-data false positives: UI offset 0xb9e7 is the IL ldstr opcode
 and metadata token 0x70006765 for "Hierarchy:    ", not a reg command. The cmD
-bytes at UI offsets 0x117025 and 0x3f0a92, and helper offset 0x29292, are inside
+bytes at UI offsets 0x1170c9 and 0x3f0c92, and helper offset 0x29292, are inside
 PNG icon data (RT_ICON 3/5/0 and its identical managed resource). Neither
 executable launches reg or cmd. Process.Start intentionally launches the
 Windows OpenSSH client. The complete WACK report and byte-level evidence are
