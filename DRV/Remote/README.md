@@ -148,5 +148,14 @@ not qualify GNSS lock, UTC accuracy or hardware configuration writes. The
 temporary client identity was retired, the temporary helper copy was removed,
 and the transfer server was stopped after collecting the exports.
 
+The installed Store MSIX candidate also passed the remote-window fixtures,
+OpenSSH process launch and repeated bundled-helper reads of both cards under
+a normal user token. WACK 10.0.26100.9457 returned overall PASS, including all
+required checks and 23 of 24 individual checks. Its optional blocked-executable
+check matched instruction bytes spelling `reg` and PNG icon bytes spelling
+`cmD`. Byte-level inspection confirmed these are data, with no corresponding
+registry-tool or command-shell invocation. Reviewer notes identify the exact
+offsets and the intentionally launched Windows OpenSSH process.
+
 The public 1.53 release remains the supported installation until the new
 cross-platform build completes hardware qualification and release signing.
