@@ -2,7 +2,7 @@ Time Card Studio privacy policy
 Effective date: 9 December 2026
 Author and contact: Ahmad Byagowi, clk@wiwistamp.com
 
-Time Card Studio displays and configures supported Time Card hardware on your computer or a hardware host you explicitly connect to. The application does not contain an advertising service, an analytics service, or an automatic upload facility.
+Time Card Studio displays and configures supported Time Card and local motherboard TGPIO hardware on your computer or a hardware host you explicitly connect to. The application does not contain an advertising service, an analytics service, or an automatic upload facility.
 
 Hardware information is processed locally. Depending on the connected hardware and selected workspace, this can include device identifiers, clock readings, sensor readings, GNSS coordinates and satellite data, serial traffic, and diagnostic messages. Settings and profiles are stored in your Windows user profile. Native oscillator support caches its bundled library and per-card parameters in your local Windows profile. The separately installed hardware service keeps its executable and account authorization policy in administrator-protected Windows locations. The app communicates with that service over a local authenticated named pipe; the broker does not listen on a network port.
 
@@ -15,3 +15,5 @@ The optional oscillatord client connects to the service endpoint you configure. 
 No application account is required. Microsoft may process installation, Store, or Windows diagnostic information under Microsoft's own privacy terms. This policy covers Time Card Studio and its Time Card Hardware Broker. It does not cover Windows, Microsoft Store, device firmware, or third-party service endpoints.
 
 Questions or privacy requests can be sent to clk@wiwistamp.com. Changes to this policy will be dated in future releases.
+
+TGPIO timestamp and TDC records, activity logs and configuration are processed locally. Exported files are saved only when requested. The TGPIO workspace uses the local hardware broker and does not expose a network service.

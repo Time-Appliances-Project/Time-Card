@@ -245,8 +245,9 @@ namespace TimeCardControlCenter
             try
             {
                 if (client == null) return;
-                uint retainMask = retain.IsChecked == true ? 3u : 0u;
-                await Task.Run(() => client.Close(retainMask)); client = null;
+                uint retainMask = retain.IsChecked == true && (client.Access & BrokerAccess.Configure) != 0 ? 3u : 0u;
+                TgpioClient closing = client; client = null;
+                await Task.Run(() => closing.Close(retainMask));
                 status.Text = retainMask == 0 ? "Disconnected. Pins owned by this session were stopped." : "Disconnected. Owned outputs were explicitly left running.";
                 Log(status.Text);
             }
