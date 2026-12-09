@@ -1,14 +1,96 @@
-# Windows Time Card Driver
+# Time Card for Windows
 
-This directory contains the Windows x64 KMDF driver for every PCI Time Card
-profile enumerated by the repository's Linux `ptp_ocp` driver:
+Author: Ahmad Byagowi. Support: clk@wiwistamp.com.
 
-- Meta/Facebook OCP Time Card: `PCI\VEN_1D9B&DEV_0400`
-- Celestica OCP Time Card: `PCI\VEN_18D4&DEV_1008`
+## Download and install
+
+**[Get Time Card Control Center from Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ)**
+
+For live hardware, first download **[Time Card Hardware Setup 1.53.0 for Windows x64](https://github.com/Time-Appliances-Project/Time-Card/releases/download/windows-control-center-v1.53.0/TimeCardHardwareSetup-1.53.0-x64.exe)**.
+The Store app and signed hardware setup were released on December 8, 2026.
+
+| Component | Released version | Distribution |
+| --- | --- | --- |
+| Time Card Control Center | 1.53.0.0 | Microsoft Store |
+| Time Card Hardware Broker and setup | 1.53.0 | ASIX Authenticode-signed installer and service |
+| TimeCard-OCP kernel driver | 1.52.0.0, ABI 15 | Unchanged Microsoft-signed package included in hardware setup |
+
+1. Install a supported PCIe Time Card in a Windows 11 x64 desktop.
+2. Run the hardware setup as an administrator, select the Windows account that
+   will use the app, and choose **Configuration** for normal card controls.
+   **Maintenance** is optional and also permits firmware, EEPROM, and Windows
+   host-clock operations.
+3. Choose **Install / repair**, then open the Store app normally. Select
+   **Rescan cards** and choose a card. Each card has its own workspace.
+
+The production setup requires no test signing or additional certificate trust.
+It includes both the signed driver and the local hardware service. The Store
+app runs with normal user permissions and installs neither component itself.
+Its hardware-free demo needs no card, driver, or service.
+
+See the [release and checksums](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0),
+[app documentation](TimeCardControlCenter/README.md), and
+[hardware setup and permissions](TimeCardBroker/README.md). The source for the
+published binaries is frozen at the `windows-control-center-v1.53.0` tag.
+Builds made from this source do not inherit the production signatures.
+
+The released hardware setup passed installation, hardware smoke tests, normal
+user access checks, and a warm restart on WiWi revision 02 firmware `0x8011`
+and Orolia/Safran ART. Meta and Celestica profiles remain supported in the
+code; their inclusion does not represent additional hardware qualification
+of those boards in this app release. Features depend on the card, FPGA image,
+and fitted peripherals. GNSS synchronization requires an antenna and reception.
+
+## Driver and firmware compatibility
+
+The 1.52 driver targets **Windows 11 desktop x64 (build 22000+)**
+with KMDF 1.33. It corrects the former Windows 10 INF declaration without
+downgrading the framework. Windows Server is excluded from this desktop INF.
+The ABI remains 15 and the 1.43 user-space applications remain compatible.
+For development and future signing submissions, see
+[PRODUCTION_SIGNING.md](PRODUCTION_SIGNING.md).
+
+Version 1.52 uses DWORD UART transactions for the MSI-X register map,
+matching its PCIe completion format while preserving eight-bit UART values.
+
+Version 1.51 masks UART, timestamp, signal and phase interrupt sources before
+Windows disconnects their handlers, then restores them after reconnection.
+UART configuration and divisor access share the corresponding ISR lock.
+
+Version 1.50 claims each assigned MSI or MSI-X message and dispatches it by
+the registered FPGA source index. On a PnP stop or sleep transition, the
+driver saves the UART configuration and restores it against the new interrupt
+allocation. An ART phase-capture lease can be closed while the card is asleep.
+
+Version 1.48 exposes the second GNSS UART only on the Meta card. Celestica
+has one GNSS receiver. Its Windows profile keeps flash and the other board
+functions, and no longer maps the unused UART or enumerates its child.
+
+Version 1.47 shuts down timestamp and signal interrupts in D0Exit, while
+the PCI registers are accessible. ReleaseHardware clears the driver's
+state and unmaps the BAR. KMDF releases interrupt objects created in
+PrepareHardware. If only part of an interrupt set can be created, the
+driver returns the error so KMDF can unwind it before the device starts.
+
+The Windows x64 KMDF driver supports these PCI identities.
+
+- Meta/Facebook Time Card: `PCI\VEN_1D9B&DEV_0400`
+- Celestica Time Card: `PCI\VEN_18D4&DEV_1008`
+- WiWi revision 02, `PCI\VEN_2163&DEV_1008&SUBSYS_000710EE&REV_02`
 - Orolia/Safran ART Time Card: `PCI\VEN_1AD7&DEV_A000`
 
 Windows does not provide a PHC class equivalent to Linux `/dev/ptpN`, so
 applications use the versioned IOCTL ABI through `timecardctl.exe`.
+
+### WiWi revision 02
+
+The driver validates the 64 MiB BAR0 and the 64-entry MSI-X configuration
+before accessing the FPGA. It uses the LitePCIe register map, 32-bit UART
+and AXI IIC transfers, and the full 32-bit FPGA build ID. Windows opens the
+interrupt gate for assigned, serviced UART and timing inputs while in D0.
+GNSS, atomic clock and NMEA UARTs are wired on the production image.
+R4006 LED and sensor operations require the board ID in EEPROM.
+Use the vendor programming procedure for WiWi flash updates.
 
 ## Features
 
@@ -90,9 +172,9 @@ controller from starting.
 
 ## Hardware compatibility
 
-Driver 1.43 / ABI 15 selects the same three PCI profiles and resource maps as
-the Linux `ptp_ocp` driver while keeping their board-level sensor populations
-distinct. Meta/Facebook and Celestica share the rev1 and rev2 FPGA maps. Older
+Driver 1.52 / ABI 15 supports the four PCI identities listed above while
+keeping their board-level sensor populations distinct. Its standard MSI and
+MSI-X resource maps follow the Linux `ptp_ocp` driver. Meta/Facebook and Celestica share the rev1 and rev2 FPGA maps. Older
 PCI revision 00 gateware uses the rev1 MSI map and may expose 2 or 32 interrupt
 messages. Current PCI revision 02 LitePCIe gateware exposes 64 MSI-X messages
 and uses the rev2 map. The Windows driver also checks that the selected PHC and
@@ -372,7 +454,7 @@ NMEA generation, SMA routing, timing generators and frequency counters,
 sensors and IMU telemetry, I2C mux and status-LED control, subsystem hierarchy,
 FPGA firmware updates, and engineering diagnostics. The application includes
 an animated, aspect-preserving Time Card identity, a polished splash screen,
-clear connection state, and one-click administrator restart when required.
+clear connection state, and normal-user access through the hardware broker.
 It also includes a clickable end-to-end timing health topology with a dedicated
 right-side lane for the four SMA endpoints, a timestamped
 Telemetry Studio with CSV/JSON recording, cross-timestamp distribution and
@@ -390,11 +472,12 @@ JSON, or binary export.
 .\package-control-center.ps1 -SkipBuild
 ```
 
-The application can restart itself with administrator rights when the driver
-requires elevation. See [TimeCardControlCenter/README.md](TimeCardControlCenter/README.md)
-for complete build, UART, and capability details.
-
-Driver **1.43 / ABI 15** is required for the complete feature set shown below.
+The Store app uses the separately installed hardware broker and stays
+unelevated. A portable development build can also access the driver directly
+when an administrator runs it. See
+[TimeCardControlCenter/README.md](TimeCardControlCenter/README.md) for build,
+UART, and capability details. The production combination is app **1.53.0**
+with driver **1.52.0.0 / ABI 15**.
 
 ![Control Center overview](assets/timecard-control-center.png)
 
@@ -413,7 +496,9 @@ signing. Use `build.cmd test` only for a local development package. To create
 the HLK driver folder and an attestation CAB, see
 [PRODUCTION_SIGNING.md](PRODUCTION_SIGNING.md).
 
-## Install
+## Development install
+
+For the signed production package, use [Download and install](#download-and-install).
 
 For local development only, build a test-signed package first:
 
@@ -447,8 +532,10 @@ hierarchy-disabled setting:
 
 Subsystem enumeration is enabled by default for every newly installed
 supported card. The controller therefore appears with only the functions
-implemented by that board. Meta/Facebook and Celestica expose the full eleven
-children. Orolia ART exposes seven: PHC, primary GNSS UART, mRO-50/atomic UART,
+implemented by that board. Meta/Facebook has two GNSS receivers and exposes
+eleven children. Celestica has one receiver and exposes ten children. WiWi
+has one receiver and exposes nine children; it does not expose flash.
+Orolia ART exposes seven: PHC, primary GNSS UART, mRO-50/atomic UART,
 SMA I/O, timestamp inputs, OpenCores I2C/EEPROM, and Altera SPI flash. It does
 not advertise the absent Meta ToD/NMEA, GNSS2, signal-generator, or PTM cores.
 Verify it with:
@@ -537,7 +624,8 @@ timecardctl led-set 1 0 180 30 96
 timecardctl led-test
 ```
 
-UART ports are `0=GNSS`, `1=GNSS2`, `2=atomic clock`, and `3=NMEA`.
+UART ports are `0=GNSS`, `1=GNSS2` (Meta only), `2=atomic clock`, and
+`3=NMEA` (where fitted). Port numbers do not shift on single-receiver boards.
 
 Do not copy the example `0x12345678` contract word. Read the installed card's
 raw word with `fpga-contract-status`, verify the exact bitstream build manifest,
@@ -796,12 +884,12 @@ subsystems in the dedicated **Time Card** category. **Devices by connection**
 shows the subsystem PDOs nested under the PCI controller.
 
 Each subsystem has a compact blue, gold, and white icon matched to its
-function. The OCP Time Card Controller uses the green clock artwork, while
+function. The Time Card Controller uses the green clock artwork, while
 the Time Card category retains the original card artwork.
 
 ![Time Card subsystem icons](assets/subsystem-icon-sheet.png)
 
-![OCP Time Card controller and subsystem icons in Windows Device Manager](assets/device-manager-time-card.png)
+![Time Card controller and subsystem icons in Windows Device Manager](assets/device-manager-time-card.png)
 
 Production deployment requires the package returned by Microsoft Hardware Dev
 Center. The repository does not contain a private signing key or a WDK test

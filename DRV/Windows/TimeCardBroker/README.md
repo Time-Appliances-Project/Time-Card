@@ -1,0 +1,100 @@
+# Time Card hardware access
+
+Author: Ahmad Byagowi. Support: clk@wiwistamp.com.
+
+Version 1.53.0 is released. Get the app from
+[Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) and the
+ASIX-signed installer and service from the
+[hardware setup release](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0).
+The Store UI uses the local
+`TimeCardHardwareBroker` Windows service. The separate administrator-run
+Time Card Hardware Setup includes the complete, unchanged Microsoft-signed
+TimeCard-OCP 1.52 kernel package and the broker. The MSIX contains neither.
+The driver's existing administrator/SYSTEM device ACL remains unchanged.
+The app declares `runFullTrust` and does not declare `allowElevation`.
+
+## Authorization
+
+Authenticated local accounts can read status. A non-elevated client can change
+hardware only when its process has package family
+`AhmadByagowi.TimeCardControlCenter_s2byz2h66brw4` and is the installed UI executable from a signed, machine-staged package protected by SYSTEM or TrustedInstaller,
+and its Windows user SID has
+an administrator-assigned permission under
+`HKLM\SOFTWARE\TimeCard\HardwareBroker`:
+
+- `Operators`: named DWORD value `<user SID> = 1` permits configuration.
+- `Maintainers`: the same format permits configuration and sensitive maintenance.
+  This includes SPI flash, discipline EEPROM writes, FPGA image contracts, and setting
+  the Windows clock from the card.
+
+Setup grants configuration to the explicitly selected Windows user. Maintenance
+is opt-in. Rerunning setup for that account with Configuration revokes its
+maintenance permission. Choosing Read only revokes both write permissions. An administrator can revoke either role by removing
+that account's registry value. Policy changes take effect on new connections;
+restart the service to terminate existing authorized sessions immediately.
+Elevated administrators retain full access. Unelevated portable clients receive
+status access only; an administrator can run the portable build directly.
+
+The pipe rejects network and anonymous connections. Its ACL permits byte I/O
+but denies ordinary users the right to create a server instance. The client
+verifies the pipe server PID against the registered running service before
+sending requests and uses identification-only impersonation. Server operations
+use fixed schemas and driver interface paths from the current device inventory.
+There is no arbitrary IOCTL, file, executable, script, physical address, or
+network-listener operation. Frames are bounded to 64 KiB, with 16 active sessions,
+8 sessions per account, a 10 second initial request timeout, and a 3 minute idle
+timeout. One driver handle belongs to each session, preserving per-card
+selection and discipline lease ownership until disconnect.
+
+## Build and package
+
+Run `build-gui.cmd release`, then `tools\test-hardware-broker.ps1` on an
+isolated elevated Windows build agent. The service test creates and removes a
+temporary standard Windows account and test service. Do not run it on a host
+with the installed production broker.
+
+`package-hardware-setup.ps1 -QualificationBuild` builds the lab-only bootstrap
+with the pinned signed driver files in `signed\1.52.0.0`. It verifies every
+file hash, the Microsoft catalog signature and catalog membership before
+embedding them. The qualification bootstrap prominently identifies itself as
+unsigned and is unsuitable for public distribution.
+
+For production packaging, omit `-QualificationBuild` and supply
+`-SigningCertificateThumbprint` and `-TimestampUrl` for your Authenticode
+certificate and timestamp service. The script signs the broker before embedding
+it and signs the setup executable afterward. It refuses unsigned production
+packaging. This does not alter or resign the Microsoft-signed driver.
+
+## Installation, repair, and removal
+
+Live hardware setup requires Windows 11 x64. Run TimeCardHardwareSetup.exe
+as an administrator, select the account to
+authorize and optional maintenance permission, then choose Install / repair.
+The service runs as LocalSystem because the certified driver restricts access
+to SYSTEM and administrators. Executables and policy are protected from normal
+user writes. Installation uses versioned service directories, serializes setup,
+and rolls back service binaries and policy on failure. Windows driver selection
+uses DiInstallDriver without forcing a driver downgrade. The driver package is
+retained if a later step fails, avoiding removal from other cards.
+
+Installed Apps exposes repair and removal. Removing the broker stops the
+service and removes its authorization policy, while retaining the hardware
+driver and unrelated Time Card services. Removing the Store UI never removes
+the driver or service. Logs and exported user files are retained.
+
+## Release checks
+
+The released 1.53.0 package passed Windows build and authorization tests,
+installer lifecycle checks, packaged app qualification, and all 24 Windows App
+Certification Kit tests. The signed production setup passed hardware smoke
+checks on WiWi revision 02 firmware `0x8011` and Orolia/Safran ART before and
+after a warm restart. Microsoft Store publication is complete. The installer
+and embedded service have verified ASIX signatures and trusted timestamps;
+the embedded driver matches the returned Microsoft-signed baseline.
+
+For future releases, before distribution: pass native Windows CI and authorization tests, installer
+install/repair/removal checks, packaged standard-user telemetry and authorized
+controls on WiWi and ART, multi-card switching and warm restart regression,
+then the Windows App Certification Kit. Verify signing and hashes of both
+artifacts. Submit the MSIX and dependency disclosure for Store review only after
+qualification. A source build does not update the published Store package.

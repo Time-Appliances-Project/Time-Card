@@ -1,11 +1,24 @@
-# OCP Time Card Control Center
+# Time Card Control Center
+
+Windows application author: Ahmad Byagowi
+
+Version **1.53.0** is available in
+[Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) as
+**Time Card Control Center**. For live hardware, install the separate
+[signed Time Card Hardware Setup](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0).
+It includes the unchanged Microsoft-signed TimeCard-OCP 1.52 driver (ABI 15)
+and ASIX-signed local hardware broker. The Store app runs as the normal
+Windows user and does not request elevation. Demo mode needs no hardware.
+See [hardware broker and setup](../TimeCardBroker/README.md) for deployment,
+authorization, repair, and removal.
+
 
 The Time Card Control Center is a dependency-free Windows desktop dashboard
-for the OCP Time Card driver. It uses the public versioned IOCTL ABI directly;
+for the Time Card driver. The Store build reaches the public versioned IOCTL ABI through the local hardware broker;
 it does not shell out to `timecardctl` or scrape Device Manager.
 
-Driver 1.43 / ABI 15 recognizes the Meta/Facebook, Celestica, and Orolia/Safran
-ART profiles from the Linux driver. The Celestica workspace uses its actual
+Driver 1.52 / ABI 15 recognizes WiWi revision 02, Meta/Facebook, Celestica,
+and Orolia/Safran ART profiles. The Celestica workspace uses its actual
 LM75B, SHT3x, ICP-10100, and BNO08x population rather than presenting the
 Meta-only BME280 and INA219 devices. On ART, the application switches to a
 native mRO-50 FPGA-bridge workspace, probes all 24c08 banks at `0x50-0x57`,
@@ -132,7 +145,7 @@ explicitly chooses a new divisor.
   UART activity check that reports GNSS2 as `NOT PRESENT` when it is silent.
 - Polished startup and session behavior with an extended splash screen,
   aspect-preserving animated Time Card branding, `Time Card Connected` status,
-  and a notification with one-click elevation when started as a non-admin.
+  and a clear read-only or authorized-control status for the current account.
 
 ## Build
 
@@ -162,12 +175,13 @@ Create the portable ZIP, including the required license and notice files, with:
 
 ## Run
 
-The kernel device currently requires administrator access for both read and
-write IOCTLs. The application opens normally so its interface and diagnostics
-remain available; when access is denied, select **Restart as administrator**.
-Drivers that predate the multi-card device-interface inventory remain
-discoverable through the legacy `\\.\TimeCard0` compatibility path. Installing
-driver 1.43 is still recommended to expose the complete ABI 15 feature set.
+The Store app connects through the local hardware broker with normal user
+permissions. The administrator who runs hardware setup chooses which accounts
+can configure cards or perform maintenance. Other local accounts receive
+read-only status. The kernel device retains its administrator/SYSTEM ACL.
+A portable development build can access that driver directly when elevated;
+it receives read-only broker access when unelevated. The production driver is
+1.52.0.0 / ABI 15.
 
 The driver and card must already be installed. The dashboard reconnects every
 five seconds if the card is temporarily unavailable.
@@ -563,7 +577,7 @@ The lower half of the same workspace defaults explicitly to the protected local
 `OcpTimeCardOscillatord` Windows-service pipe. Local mode has no host, IP port,
 or shared-token setting, and no WSL or Linux daemon is needed. Selecting
 **Remote oscillatord** reveals the host, TCP port, and temporary control-token
-fields and forces a TCP request—even when the remote host is `127.0.0.1`—so the
+fields and forces a TCP request-even when the remote host is `127.0.0.1`-so the
 reported transport is never ambiguous. The same client remains wire-compatible
 with the integrated Linux
 [`oscillatord`](../../../Software/oscillatord) TCP monitoring protocol. It

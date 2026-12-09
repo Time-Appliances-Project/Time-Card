@@ -113,6 +113,13 @@ namespace TimeCardControlCenter
         private readonly object gate = new object();
         private readonly string devicePath;
         private SafeFileHandle handle;
+        private ITimeCardTransport broker;
+        public static bool UsesHardwareBroker { get { return BrokerProtocol.UseBroker; } }
+        public bool IsBrokered { get { return broker != null; } }
+        public BrokerAccess HardwareAccess { get { return broker == null ?
+            BrokerAccess.Read | BrokerAccess.Configure | BrokerAccess.Maintain : broker.Access; } }
+        public static TimeCardClient CreateBrokered(string path)
+        { return new TimeCardClient(path, true); }
 
         public TimeCardClient()
             : this(0u)
@@ -125,12 +132,28 @@ namespace TimeCardControlCenter
         }
 
         public TimeCardClient(string selectedDevicePath)
+            : this(selectedDevicePath, UsesHardwareBroker) { }
+
+        internal TimeCardClient(string selectedDevicePath, ITimeCardTransport transport)
+        {
+            devicePath = selectedDevicePath;
+            broker = transport ?? throw new ArgumentNullException("transport");
+        }
+
+        private TimeCardClient(string selectedDevicePath, bool useBroker)
         {
             if (string.IsNullOrWhiteSpace(selectedDevicePath))
                 throw new ArgumentException(
                     "A Time Card device-interface path is required.",
                     "selectedDevicePath");
             devicePath = selectedDevicePath;
+            if (useBroker)
+            {
+                BrokerConnection connection = new BrokerConnection();
+                try { connection.Open(devicePath); broker = connection; }
+                catch { connection.Dispose(); throw; }
+                return;
+            }
             handle = CreateFile(devicePath, GenericRead | GenericWrite,
                 FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
             if (handle.IsInvalid)
@@ -139,7 +162,7 @@ namespace TimeCardControlCenter
                 handle.Dispose();
                 handle = null;
                 throw new Win32Exception(error,
-                    "Unable to open the OCP Time Card driver at " + devicePath + ".");
+                    "Unable to open the Time Card driver at " + devicePath + ".");
             }
         }
 
@@ -147,6 +170,7 @@ namespace TimeCardControlCenter
 
         public static IList<string> EnumerateDevicePaths()
         {
+            if (UsesHardwareBroker) return BrokerConnection.DiscoverDevices();
             List<string> paths = new List<string>();
             Guid interfaceClass = TimeCardDeviceInterface;
             IntPtr set = SetupDiGetClassDevs(ref interfaceClass, IntPtr.Zero,
@@ -214,7 +238,7 @@ namespace TimeCardControlCenter
             List<TimeCardDeviceDescriptor> devices =
                 new List<TimeCardDeviceDescriptor>();
             List<string> paths = EnumerateDevicePaths().ToList();
-            bool legacyFallback = paths.Count == 0;
+            bool legacyFallback = paths.Count == 0 && !UsesHardwareBroker;
             if (legacyFallback)
                 paths.Add(LegacyDevicePath);
             foreach (string path in paths)
@@ -224,6 +248,7 @@ namespace TimeCardControlCenter
                 string error = string.Empty;
                 uint abi = 0;
                 bool accessible = false;
+                bool supportsEuiIdentity = true;
                 try
                 {
                     using (TimeCardClient probe = new TimeCardClient(path))
@@ -235,11 +260,13 @@ namespace TimeCardControlCenter
                                 probe.GetCapabilities();
                             board = capabilities.BoardName;
                             abi = capabilities.AbiVersion;
+                            supportsEuiIdentity = capabilities.BoardProfile != 2u;
                         }
                         catch (Exception ex)
                         {
                             error = "Capability probe: " + ex.Message;
                         }
+                        if (supportsEuiIdentity)
                         try
                         {
                             TimeCardIdentity identity = probe.GetIdentity();
@@ -351,6 +378,15 @@ namespace TimeCardControlCenter
 
         public DateTime SetSystemClockFromTimeCard()
         {
+            lock (gate)
+            {
+                if (broker != null)
+                {
+                    byte[] result = broker.Request(BrokerProtocol.SetWindowsTime, null);
+                    if (result.Length != 8) throw new InvalidOperationException("Invalid hardware clock response.");
+                    return new DateTime(BitConverter.ToInt64(result, 0), DateTimeKind.Utc);
+                }
+            }
             DateTime utc = GetEstimatedClockTimeUtc();
             if (utc.Year < 2020 || utc.Year > 2100)
                 throw new InvalidOperationException(
@@ -1780,12 +1816,21 @@ namespace TimeCardControlCenter
         {
             lock (gate)
             {
+                if (broker != null) { broker.Dispose(); broker = null; }
                 if (handle != null)
                 {
                     handle.Dispose();
                     handle = null;
                 }
             }
+        }
+
+        internal byte[] ExecuteBrokerOperation(int operationId, byte[] input)
+        {
+            if (broker != null) throw new InvalidOperationException("Broker recursion is not permitted.");
+            BrokerOperation operation = BrokerProtocol.Find(operationId);
+            operation.Validate(input);
+            return Call(operation.Code, input.Length == 0 ? null : input, operation.OutputSize);
         }
 
         private static uint ControlCode(uint index, uint access)
@@ -1808,6 +1853,7 @@ namespace TimeCardControlCenter
         {
             lock (gate)
             {
+                if (broker != null) return broker.Call(code, input, outputSize);
                 if (handle == null || handle.IsClosed || handle.IsInvalid)
                     throw new ObjectDisposedException("TimeCardClient");
                 byte[] output = outputSize == 0 ? null : new byte[outputSize];

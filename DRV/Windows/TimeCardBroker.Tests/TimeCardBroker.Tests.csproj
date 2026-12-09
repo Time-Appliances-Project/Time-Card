@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildToolsPath)\Microsoft.Common.props" Condition="Exists('$(MSBuildToolsPath)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{FE02FB33-AEE5-428C-BD12-9C688AC6DB92}</ProjectGuid>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TimeCardControlCenter</RootNamespace>
+    <AssemblyName>TimeCardBroker.Tests</AssemblyName>
+    <StartupObject>TimeCardControlCenter.Tests</StartupObject>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <WarningLevel>4</WarningLevel>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <Deterministic>true</Deterministic>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <ApplicationIcon>..\assets\timecard-app.ico</ApplicationIcon>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.ServiceProcess" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\TimeCardBroker\Program.cs"><Link>HardwareBrokerService.cs</Link></Compile>
+    <Compile Include="..\TimeCardBroker\BrokerServer.cs"><Link>BrokerServer.cs</Link></Compile>
+    <Compile Include="..\TimeCardOscillatord\CelesticaSensorMath.cs"><Link>Shared\CelesticaSensorMath.cs</Link></Compile>
+    <Compile Include="..\TimeCardControlCenter\Models.cs"><Link>Shared\Models.cs</Link></Compile>
+    <Compile Include="..\TimeCardControlCenter\TimeCardClient.cs"><Link>Shared\TimeCardClient.cs</Link></Compile>
+    <Compile Include="..\TimeCardControlCenter\TimeCardDeviceSelection.cs"><Link>Shared\TimeCardDeviceSelection.cs</Link></Compile>
+    <Compile Include="..\TimeCardControlCenter\TimeCardBrokerTransport.cs"><Link>Shared\TimeCardBrokerTransport.cs</Link></Compile>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

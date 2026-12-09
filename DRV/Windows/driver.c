@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-/* OCP TimeCard Windows KMDF driver: entry, PnP, and BAR discovery. */
+/* Time Card Windows KMDF driver: entry, PnP, and BAR discovery. */
 
 #include "timecard.h"
+#include <wdmguid.h>
 
 static int
 TimeCardHexDigit(WCHAR value)
@@ -100,10 +101,17 @@ TimeCardConfigureBoardProfile(PDEVICE_CONTEXT context)
         context->PciDeviceId == 0xa000u) {
         context->BoardProfile = TIMECARD_BOARD_ART;
         context->SubsystemMask = TIMECARD_SUBSYSTEM_MASK_ART;
+    } else if (context->PciVendorId == 0x2163u &&
+               context->PciDeviceId == 0x1008u) {
+        context->BoardProfile = TIMECARD_BOARD_WIWI;
+        context->SubsystemMask = TIMECARD_SUBSYSTEM_MASK_ALL &
+            ~(TIMECARD_SUBSYSTEM_BIT(TimeCardSubsystemGnss2) |
+              TIMECARD_SUBSYSTEM_BIT(TimeCardSubsystemFlash));
     } else if (context->PciVendorId == 0x18d4u &&
                context->PciDeviceId == 0x1008u) {
         context->BoardProfile = TIMECARD_BOARD_CELESTICA;
-        context->SubsystemMask = TIMECARD_SUBSYSTEM_MASK_ALL;
+        context->SubsystemMask = TIMECARD_SUBSYSTEM_MASK_ALL &
+            ~TIMECARD_SUBSYSTEM_BIT(TimeCardSubsystemGnss2);
     } else {
         /*
          * Meta/Facebook uses the two fb resource maps from Linux. Keep that
@@ -169,7 +177,8 @@ TimeCardUartMessageRangeRelevant(PDEVICE_CONTEXT context, ULONG first,
     ULONG port;
 
     for (port = 0; port < TIMECARD_UART_COUNT; ++port) {
-        if (messages[port] != MAXULONG && messages[port] >= first &&
+        if (context->Uart[port] != NULL &&
+            messages[port] != MAXULONG && messages[port] >= first &&
             messages[port] - first < count) {
             return TRUE;
         }
@@ -179,17 +188,13 @@ TimeCardUartMessageRangeRelevant(PDEVICE_CONTEXT context, ULONG first,
 }
 
 static VOID
-TimeCardDeleteUartInterrupts(PDEVICE_CONTEXT context)
+TimeCardResetInterruptState(PDEVICE_CONTEXT context)
 {
-    ULONG index;
-
-    for (index = 0; index < context->UartInterruptCount; ++index) {
-        if (context->UartInterrupt[index] != NULL) {
-            WdfObjectDelete(context->UartInterrupt[index]);
-            context->UartInterrupt[index] = NULL;
-        }
-    }
+    /* KMDF deletes interrupts created in PrepareHardware after ReleaseHardware. */
     context->UartInterruptCount = 0;
+    context->InterruptsConnected = FALSE;
+    RtlZeroMemory(context->UartInterrupt, sizeof(context->UartInterrupt));
+    context->WiwiIrqMask = 0;
     context->TimestampInterruptMask = 0u;
     context->SignalInterruptMask = 0u;
 }
@@ -204,14 +209,14 @@ TimeCardCreateUartInterrupts(PDEVICE_CONTEXT context,
     ULONG messageBase = 0;
     ULONG i;
 
-    RtlZeroMemory(context->UartInterrupt, sizeof(context->UartInterrupt));
-    context->UartInterruptCount = 0;
+    TimeCardResetInterruptState(context);
     for (i = 0; i < WdfCmResourceListGetCount(resourcesTranslated); ++i) {
         PCM_PARTIAL_RESOURCE_DESCRIPTOR translated =
             WdfCmResourceListGetDescriptor(resourcesTranslated, i);
         PCM_PARTIAL_RESOURCE_DESCRIPTOR raw =
             WdfCmResourceListGetDescriptor(resourcesRaw, i);
         ULONG messageCount;
+        ULONG offset;
         NTSTATUS status;
         WDFINTERRUPT interrupt;
         PTIMECARD_UART_INTERRUPT_CONTEXT interruptContext;
@@ -227,41 +232,37 @@ TimeCardCreateUartInterrupts(PDEVICE_CONTEXT context,
             raw->u.MessageInterrupt.Raw.MessageCount != 0) {
             messageCount = raw->u.MessageInterrupt.Raw.MessageCount;
         }
-        if (!TimeCardUartMessageRangeRelevant(
-                context, messageBase, messageCount)) {
-            messageBase += messageCount;
-            continue;
-        }
-        if (context->UartInterruptCount >=
-            TIMECARD_UART_INTERRUPT_OBJECTS) {
-            TimeCardDeleteUartInterrupts(context);
-            return STATUS_INSUFFICIENT_RESOURCES;
-        }
-
+        /* KMDF assigns one object per message. A multi-message MSI resource
+         * describes all of its messages in one descriptor. Claim them in
+         * order, including unused entries, so the object and FPGA indices
+         * still agree when PnP changes the allocation on restart. */
+        if (messageCount > 64u - messageBase)
+            return STATUS_DEVICE_CONFIGURATION_ERROR;
         WDF_INTERRUPT_CONFIG_INIT(&config, TimeCardEvtUartInterruptIsr, NULL);
         config.InterruptRaw = raw;
         config.InterruptTranslated = translated;
         config.AutomaticSerialization = FALSE;
         WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(
             &attributes, TIMECARD_UART_INTERRUPT_CONTEXT);
-        attributes.ParentObject = context->Device;
-        status = WdfInterruptCreate(context->Device, &config, &attributes,
-                                    &interrupt);
-        if (!NT_SUCCESS(status)) {
-            TimeCardDeleteUartInterrupts(context);
-            return status;
+        for (offset = 0; offset < messageCount; ++offset) {
+            status = WdfInterruptCreate(context->Device, &config, &attributes,
+                                        &interrupt);
+            if (!NT_SUCCESS(status))
+                return status;
+            interruptContext = UartInterruptGetContext(interrupt);
+            interruptContext->DeviceContext = context;
+            interruptContext->MessageIndex = messageBase + offset;
+            context->UartInterrupt[messageBase + offset] = interrupt;
+            ++context->UartInterruptCount;
         }
-        interruptContext = UartInterruptGetContext(interrupt);
-        interruptContext->DeviceContext = context;
-        interruptContext->MessageBase = messageBase;
-        context->UartInterrupt[context->UartInterruptCount++] = interrupt;
-        TimeCardTimestampMarkInterruptRange(
-            context, messageBase, messageCount);
-        TimeCardSignalMarkInterruptRange(
-            context, messageBase, messageCount);
+        if (context->BoardProfile == TIMECARD_BOARD_WIWI && messageBase >= 32u &&
+            TimeCardUartMessageRangeRelevant(context, messageBase, messageCount))
+            context->WiwiIrqMask |= 1u << (messageBase - 32u);
+        TimeCardTimestampMarkInterruptRange(context, messageBase, messageCount);
+        TimeCardSignalMarkInterruptRange(context, messageBase, messageCount);
         messageBase += messageCount;
     }
-    return context->UartInterruptCount != 0 ?
+    return context->UartInterruptCount != 0 || context->BoardProfile == TIMECARD_BOARD_WIWI ?
         STATUS_SUCCESS : STATUS_NOT_FOUND;
 }
 
@@ -419,7 +420,8 @@ TimeCardSelectLayout(PDEVICE_CONTEXT context)
      * 32 messages, while the current MSI-X image exposes 64. Older boards
      * commonly report PCI revision 00 and either 2 or 32 MSI messages.
      */
-    if (context->InterruptMessages > 32) {
+    if (context->BoardProfile == TIMECARD_BOARD_WIWI ||
+        context->InterruptMessages > 32) {
         useMsix = TRUE;
     } else if (context->PciRevision != TIMECARD_PCI_REVISION_UNKNOWN) {
         useMsix = context->PciRevision >= 2;
@@ -562,6 +564,12 @@ TimeCardSelectLayout(PDEVICE_CONTEXT context)
                                              dcfSlaveOffset) : NULL;
 
     for (i = 0; i < TIMECARD_UART_COUNT; ++i) {
+        if (i == TIMECARD_UART_GNSS2 &&
+            (context->SubsystemMask &
+             TIMECARD_SUBSYSTEM_BIT(TimeCardSubsystemGnss2)) == 0u) {
+            context->Uart[i] = NULL;
+            continue;
+        }
         if (!TimeCardRangeFits(context->Bar0Length, uartOffsets[i], 0x20u))
             return STATUS_DEVICE_CONFIGURATION_ERROR;
         context->Uart[i] = context->Bar0Base + uartOffsets[i];
@@ -637,6 +645,13 @@ TimeCardSelectLayout(PDEVICE_CONTEXT context)
         context->I2c = context->Bar0Base + context->I2cOffset;
     }
 
+    /* WiWi uses a different flash image header and programming protocol. */
+    if (context->BoardProfile == TIMECARD_BOARD_WIWI) {
+        context->FlashOffset = TIMECARD_OFFSET_NONE;
+        context->FlashFirmwareOffset = 0;
+        context->FlashController = 0;
+        return STATUS_SUCCESS;
+    }
     /* The Xilinx SPI controller owns the FPGA firmware region of SPI-NOR. */
     if (TimeCardRangeFits(context->Bar0Length, context->FlashOffset,
                           TIMECARD_REGISTER_WINDOW_SIZE)) {
@@ -686,6 +701,8 @@ TimeCardEvtDeviceAdd(WDFDRIVER driver, PWDFDEVICE_INIT deviceInit)
     powerCallbacks.EvtDeviceReleaseHardware = TimeCardEvtReleaseHardware;
     powerCallbacks.EvtDeviceD0Entry = TimeCardEvtD0Entry;
     powerCallbacks.EvtDeviceD0Exit = TimeCardEvtD0Exit;
+    powerCallbacks.EvtDeviceD0EntryPostInterruptsEnabled = TimeCardEvtInterruptsEnabled;
+    powerCallbacks.EvtDeviceD0ExitPreInterruptsDisabled = TimeCardEvtInterruptsDisabling;
     WdfDeviceInitSetPnpPowerEventCallbacks(deviceInit, &powerCallbacks);
 
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attributes, DEVICE_CONTEXT);
@@ -700,6 +717,8 @@ TimeCardEvtDeviceAdd(WDFDRIVER driver, PWDFDEVICE_INIT deviceInit)
     TimeCardGetPciIdentity(device, &context->PciVendorId,
                            &context->PciDeviceId,
                            &context->PciRevision);
+    if (context->PciVendorId == MAXUSHORT || context->PciDeviceId == MAXUSHORT)
+        return STATUS_DEVICE_CONFIGURATION_ERROR;
     TimeCardConfigureBoardProfile(context);
 
     WDF_OBJECT_ATTRIBUTES_INIT(&attributes);
@@ -827,6 +846,70 @@ TimeCardEvtFileCleanup(WDFFILEOBJECT fileObject)
     WdfWaitLockRelease(context->RegisterLock);
 }
 
+/* The revision-02 interface has a 32-bit BAR0 and a 64-entry MSI-X table.
+ * Inspect PCI configuration through the bus driver before the first MMIO. */
+static NTSTATUS
+TimeCardReadWiwiBar(WDFDEVICE device, PULONG bar)
+{
+    BUS_INTERFACE_STANDARD bus;
+    PCI_COMMON_CONFIG cfg = {0};
+    const UCHAR *bytes = (const UCHAR *)&cfg;
+    ULONG length, pos, hops;
+    NTSTATUS status = WdfFdoQueryForInterface(
+        device, &GUID_BUS_INTERFACE_STANDARD, (PINTERFACE)&bus,
+        sizeof(bus), 1, NULL);
+
+    if (!NT_SUCCESS(status))
+        return status;
+    length = bus.GetBusData(bus.Context, PCI_WHICHSPACE_CONFIG,
+                            &cfg, 0, sizeof(cfg));
+    bus.InterfaceDereference(bus.Context);
+    if (length != sizeof(cfg) || cfg.VendorID != 0x2163 ||
+        cfg.DeviceID != 0x1008 || cfg.RevisionID != 2 ||
+        (cfg.HeaderType & ~PCI_MULTIFUNCTION) != PCI_DEVICE_TYPE ||
+        cfg.BaseClass != 0x05 || cfg.SubClass != 0x80 || cfg.ProgIf != 0 ||
+        cfg.u.type0.SubVendorID != 0x10ee || cfg.u.type0.SubSystemID != 7 ||
+        (cfg.u.type0.BaseAddresses[0] & 7u) != 0 ||
+        !(cfg.Status & PCI_STATUS_CAPABILITIES_LIST))
+        return STATUS_DEVICE_CONFIGURATION_ERROR;
+
+    pos = cfg.u.type0.CapabilitiesPtr;
+    for (hops = 0; hops < 48 && pos >= PCI_COMMON_HDR_LENGTH &&
+         pos <= sizeof(cfg) - 4 && (pos & 3u) == 0; ++hops) {
+        if (bytes[pos] == PCI_CAPABILITY_ID_MSIX) {
+            USHORT control;
+            ULONG table, pba;
+
+            if (pos > sizeof(cfg) - 12)
+                break;
+            RtlCopyMemory(&control, bytes + pos + 2, sizeof(control));
+            RtlCopyMemory(&table, bytes + pos + 4, sizeof(table));
+            RtlCopyMemory(&pba, bytes + pos + 8, sizeof(pba));
+            if ((control & 0x7ffu) != 63 || table != 0x2000 || pba != 0x1808)
+                break;
+            *bar = cfg.u.type0.BaseAddresses[0] & ~0xfu;
+            return STATUS_SUCCESS;
+        }
+        pos = bytes[pos + 1];
+    }
+    return STATUS_DEVICE_CONFIGURATION_ERROR;
+}
+
+static NTSTATUS
+TimeCardSetWiwiIrqGate(PDEVICE_CONTEXT context, ULONG mask)
+{
+    volatile ULONG *gate;
+    if (context->BoardProfile != TIMECARD_BOARD_WIWI)
+        return STATUS_SUCCESS;
+    gate = (volatile ULONG *)(context->Bar0Base + TIMECARD_WIWI_IRQ_ENABLE);
+    /* LiteX places inputs 63:32 first. Windows polls XIIC and owns no SPI ISR. */
+    WRITE_REGISTER_ULONG(gate + 1, 0);
+    WRITE_REGISTER_ULONG(gate, mask);
+    if (READ_REGISTER_ULONG(gate) != mask || READ_REGISTER_ULONG(gate + 1) != 0)
+        return STATUS_DEVICE_HARDWARE_ERROR;
+    return STATUS_SUCCESS;
+}
+
 NTSTATUS
 TimeCardEvtPrepareHardware(WDFDEVICE device, WDFCMRESLIST resourcesRaw,
                            WDFCMRESLIST resourcesTranslated)
@@ -834,21 +917,40 @@ TimeCardEvtPrepareHardware(WDFDEVICE device, WDFCMRESLIST resourcesRaw,
     PDEVICE_CONTEXT context = DeviceGetContext(device);
     PHYSICAL_ADDRESS barStart;
     ULONG barLength = 0;
+    ULONG wiwiRawBar = 0;
     ULONG i;
     NTSTATUS status;
 
     barStart.QuadPart = 0;
     context->InterruptMessages =
         TimeCardCountInterruptMessages(resourcesRaw, resourcesTranslated);
-    TimeCardGetPciIdentity(device, &context->PciVendorId,
-                           &context->PciDeviceId,
-                           &context->PciRevision);
-    TimeCardConfigureBoardProfile(context);
 
+    if (context->BoardProfile == TIMECARD_BOARD_WIWI) {
+        status = TimeCardReadWiwiBar(device, &wiwiRawBar);
+        if (!NT_SUCCESS(status))
+            return status;
+    }
     for (i = 0; i < WdfCmResourceListGetCount(resourcesTranslated); ++i) {
         PCM_PARTIAL_RESOURCE_DESCRIPTOR descriptor;
 
         descriptor = WdfCmResourceListGetDescriptor(resourcesTranslated, i);
+        if (context->BoardProfile == TIMECARD_BOARD_WIWI) {
+            PCM_PARTIAL_RESOURCE_DESCRIPTOR raw =
+                WdfCmResourceListGetDescriptor(resourcesRaw, i);
+
+            if (raw == NULL || descriptor == NULL)
+                return STATUS_DEVICE_CONFIGURATION_ERROR;
+            if (descriptor->Type == CmResourceTypeInterrupt &&
+                (raw->Type != CmResourceTypeInterrupt ||
+                 ((raw->Flags ^ descriptor->Flags) & CM_RESOURCE_INTERRUPT_MESSAGE) ||
+                 ((raw->Flags & CM_RESOURCE_INTERRUPT_MESSAGE) &&
+                  raw->u.MessageInterrupt.Raw.MessageCount != 1)))
+                return STATUS_DEVICE_CONFIGURATION_ERROR;
+            if (raw->Type != CmResourceTypeMemory ||
+                raw->u.Memory.Start.QuadPart != wiwiRawBar ||
+                raw->u.Memory.Length != TIMECARD_WIWI_BAR_LENGTH)
+                continue;
+        }
         if (descriptor != NULL && descriptor->Type == CmResourceTypeMemory &&
             descriptor->u.Memory.Length > barLength) {
             barStart = descriptor->u.Memory.Start;
@@ -856,6 +958,10 @@ TimeCardEvtPrepareHardware(WDFDEVICE device, WDFCMRESLIST resourcesRaw,
         }
     }
 
+    if (context->BoardProfile == TIMECARD_BOARD_WIWI &&
+        (barLength != TIMECARD_WIWI_BAR_LENGTH ||
+         context->InterruptMessages > 64))
+        return STATUS_DEVICE_CONFIGURATION_ERROR;
     if (barLength == 0)
         return STATUS_DEVICE_CONFIGURATION_ERROR;
 
@@ -865,7 +971,9 @@ TimeCardEvtPrepareHardware(WDFDEVICE device, WDFCMRESLIST resourcesRaw,
         return STATUS_INSUFFICIENT_RESOURCES;
     context->Bar0Length = barLength;
 
-    status = TimeCardSelectLayout(context);
+    status = TimeCardSetWiwiIrqGate(context, 0);
+    if (NT_SUCCESS(status))
+        status = TimeCardSelectLayout(context);
     if (!NT_SUCCESS(status)) {
         MmUnmapIoSpace((PVOID)context->Bar0Base, context->Bar0Length);
         context->Bar0Base = NULL;
@@ -879,6 +987,11 @@ TimeCardEvtPrepareHardware(WDFDEVICE device, WDFCMRESLIST resourcesRaw,
     status = TimeCardCreateUartInterrupts(
         context, resourcesRaw, resourcesTranslated);
     if (!NT_SUCCESS(status)) {
+        /* A partially created set belongs to KMDF until ReleaseHardware.
+         * Do not start with those interrupts connected in polling mode. */
+        if (context->BoardProfile == TIMECARD_BOARD_WIWI ||
+            context->UartInterruptCount != 0)
+            return status; /* ReleaseHardware tears down the prepared mapping. */
         /* UART access remains available through the bounded polling path. */
         context->UartInterruptCount = 0;
         KdPrint(("timecard: UART interrupt capture unavailable, status 0x%08lx\n",
@@ -904,10 +1017,10 @@ TimeCardEvtReleaseHardware(WDFDEVICE device,
     ULONG i;
 
     UNREFERENCED_PARAMETER(resourcesTranslated);
-    TimeCardTimestampPowerDown(context);
-    TimeCardSignalInterruptPowerDown(context);
+    /* D0Exit quiesces the cores while registers are accessible. At resource
+     * release the PCI function can already be powered off or removed. */
     context->HardwareReady = FALSE;
-    TimeCardDeleteUartInterrupts(context);
+    TimeCardResetInterruptState(context);
     context->Regs = NULL;
     context->PpsMaster = NULL;
     context->PpsSlave = NULL;
@@ -952,16 +1065,33 @@ TimeCardEvtReleaseHardware(WDFDEVICE device,
 }
 
 NTSTATUS
-TimeCardEvtD0Entry(WDFDEVICE device, WDF_POWER_DEVICE_STATE previousState)
+TimeCardEvtInterruptsEnabled(WDFDEVICE device, WDF_POWER_DEVICE_STATE previousState)
 {
     PDEVICE_CONTEXT context = DeviceGetContext(device);
     TIMECARD_UART_CONFIG uartConfig;
-    TIMECARD_PHASE_CONTROL phaseRequest;
-    TIMECARD_PHASE_CONTROL phaseResponse;
+    ULONG savedUarts = context->SavedUarts;
+    ULONG port;
     NTSTATUS status;
 
     UNREFERENCED_PARAMETER(previousState);
+    context->InterruptsConnected = TRUE;
 
+    if (context->BoardProfile == TIMECARD_BOARD_WIWI) {
+        status = TimeCardSetWiwiIrqGate(context, 0);
+        if (!NT_SUCCESS(status))
+            goto RestoreFailed;
+    }
+    for (port = 0; port < TIMECARD_UART_COUNT; ++port) {
+        if (savedUarts & (1u << port)) {
+            /* PnP can grant fewer vectors on this start. */
+            if (!TimeCardUartHasInterrupt(context, port))
+                context->SavedUartState[port].InterruptEnable = 0;
+            status = TimeCardUartRestoreHardware(
+                context, port, &context->SavedUartState[port]);
+            if (!NT_SUCCESS(status))
+                goto RestoreFailed;
+        }
+    }
     if (context->BoardProfile == TIMECARD_BOARD_ART) {
         /*
          * ART board-config bit zero selects the direct FPGA mRO-50 bridge
@@ -981,30 +1111,74 @@ TimeCardEvtD0Entry(WDFDEVICE device, WDF_POWER_DEVICE_STATE previousState)
          * no fixed baud for the ART GNSS UART. Preserve the gateware divisor
          * so cards populated with different receiver images remain usable.
          */
-        uartConfig.Port = TIMECARD_UART_MAC;
-        uartConfig.Baud = 9600u;
-        status = TimeCardUartConfigure(context, &uartConfig);
-        if (!NT_SUCCESS(status)) {
-            KdPrint(("timecard: ART mRO-50 UART initialization unavailable, "
-                     "status 0x%08lx\n", status));
+        if (!(savedUarts & (1u << TIMECARD_UART_MAC))) {
+            uartConfig.Port = TIMECARD_UART_MAC;
+            uartConfig.Baud = 9600u;
+            status = TimeCardUartConfigure(context, &uartConfig);
+            if (!NT_SUCCESS(status)) {
+                KdPrint(("timecard: ART mRO-50 UART initialization unavailable, "
+                         "status 0x%08lx\n", status));
+            }
         }
     }
-    if (context->PhaseCaptureEnabled) {
-        RtlZeroMemory(&phaseRequest, sizeof(phaseRequest));
-        phaseRequest.Size = sizeof(phaseRequest);
-        phaseRequest.Action = TIMECARD_PHASE_CONTROL_ENABLE;
-        phaseRequest.ReferencePolarity = context->PhaseReferencePolarity;
-        phaseRequest.OscillatorPolarity = context->PhaseOscillatorPolarity;
-        status = TimeCardPhaseControl(
-            context, &phaseRequest, &phaseResponse);
-        if (!NT_SUCCESS(status)) {
-            KdPrint(("timecard: phase capture resume unavailable, "
-                     "status 0x%08lx\n", status));
-        }
-    }
+    TimeCardPhaseResume(context);
     TimeCardTimestampPowerUp(context);
     TimeCardSignalInterruptPowerUp(context);
-    return STATUS_SUCCESS;
+    status = TimeCardSetWiwiIrqGate(context, context->WiwiIrqMask);
+    if (NT_SUCCESS(status)) {
+        context->SavedUarts = 0;
+        return STATUS_SUCCESS;
+    }
+
+RestoreFailed:
+    (VOID)TimeCardSetWiwiIrqGate(context, 0);
+    TimeCardUartDisableInterrupts(context);
+    TimeCardTimestampPowerDown(context);
+    TimeCardSignalInterruptPowerDown(context);
+    TimeCardPhaseSuspend(context);
+    context->InterruptsConnected = FALSE;
+    return status;
+}
+
+NTSTATUS
+TimeCardEvtInterruptsDisabling(WDFDEVICE device, WDF_POWER_DEVICE_STATE targetState)
+{
+    PDEVICE_CONTEXT context = DeviceGetContext(device);
+    ULONG port;
+    NTSTATUS status = TimeCardSetWiwiIrqGate(context, 0);
+
+    /* Save and mask the sources while their handlers are still connected.
+     * UART divisor access is synchronized with its ISR in serial.c. */
+    context->SavedUarts = 0;
+    if (targetState != WdfPowerDeviceD3Final) {
+        for (port = 0; port < TIMECARD_UART_COUNT; ++port) {
+            if (context->Uart[port] != NULL &&
+                NT_SUCCESS(TimeCardUartSnapshotHardware(
+                    context, port, &context->SavedUartState[port])))
+                context->SavedUarts |= 1u << port;
+        }
+    }
+    TimeCardUartDisableInterrupts(context);
+    TimeCardTimestampPowerDown(context);
+    TimeCardSignalInterruptPowerDown(context);
+    TimeCardPhaseSuspend(context);
+    context->InterruptsConnected = FALSE;
+    return status;
+}
+
+NTSTATUS
+TimeCardEvtD0Entry(WDFDEVICE device, WDF_POWER_DEVICE_STATE previousState)
+{
+    PDEVICE_CONTEXT context = DeviceGetContext(device);
+    NTSTATUS status;
+
+    UNREFERENCED_PARAMETER(previousState);
+    context->InterruptsConnected = FALSE;
+    /* Keep sources masked until all framework interrupt objects connect. */
+    status = TimeCardSetWiwiIrqGate(context, 0);
+    if (NT_SUCCESS(status))
+        TimeCardUartDisableInterrupts(context);
+    return status;
 }
 
 NTSTATUS
@@ -1012,10 +1186,13 @@ TimeCardEvtD0Exit(WDFDEVICE device, WDF_POWER_DEVICE_STATE targetState)
 {
     PDEVICE_CONTEXT context = DeviceGetContext(device);
 
+    UNREFERENCED_PARAMETER(targetState);
+    context->InterruptsConnected = FALSE;
+    /* Also quiesce a partially completed D0 entry on its failure path. */
+    (VOID)TimeCardSetWiwiIrqGate(context, 0);
     TimeCardUartDisableInterrupts(context);
     TimeCardTimestampPowerDown(context);
     TimeCardSignalInterruptPowerDown(context);
     TimeCardPhaseSuspend(context);
-    UNREFERENCED_PARAMETER(targetState);
     return STATUS_SUCCESS;
 }

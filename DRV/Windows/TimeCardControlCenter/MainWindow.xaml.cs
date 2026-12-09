@@ -7,6 +7,7 @@ using System.IO;
 using System.IO.Ports;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -58,6 +59,8 @@ namespace TimeCardControlCenter
         private bool smaUpdatingUi;
         private bool timingRefreshing;
         private bool sensorsRefreshing;
+        private readonly bool use3DPreview = !SystemParameters.IsRemoteSession &&
+            (RenderCapability.Tier >> 16) > 0;
         private QuaternionRotation3D imuCubeRotation;
         private Quaternion imuCubeCurrent = Quaternion.Identity;
         private readonly DispatcherTimer imuCubeShowcaseTimer;
@@ -265,7 +268,17 @@ namespace TimeCardControlCenter
         public MainWindow()
         {
             InitializeComponent();
-            InitializeImuCube();
+            // Keep remote and software-only sessions independent of the
+            // 3D software rasterizer for decorative and orientation previews.
+            if (!use3DPreview)
+            {
+                AnimatedTimeCardLogo.Visibility = Visibility.Collapsed;
+                StaticTimeCardLogo.Visibility = Visibility.Visible;
+                ImuOrientationViewport.Visibility = Visibility.Collapsed;
+                ImuOrientationFallback.Visibility = Visibility.Visible;
+            }
+            else
+                InitializeImuCube();
             imuCubeShowcaseTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(40)
@@ -364,19 +377,8 @@ namespace TimeCardControlCenter
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            Log("OCP Time Card Control Center started.");
+            Log("TimeCardControlCenter started.");
             string capturePath = StartupArgumentValue(startupArguments, "--capture");
-            if (!productSettings.DemoMode && string.IsNullOrWhiteSpace(capturePath) && !HasAdministratorAccess())
-            {
-                MessageBoxResult elevationChoice = MessageBox.Show(this,
-                    "Time Card Control Center is running without administrator access. " +
-                    "Some hardware features may be unavailable.\n\n" +
-                    "Restart now with administrator access?",
-                    "Administrator access recommended", MessageBoxButton.YesNo,
-                    MessageBoxImage.Information, MessageBoxResult.Yes);
-                if (elevationChoice == MessageBoxResult.Yes && RestartAsAdministrator())
-                    return;
-            }
             refreshTimer.Start();
             if (productSettings.DemoMode)
             {
@@ -562,6 +564,9 @@ namespace TimeCardControlCenter
             ClockChipText.Text = !clockStatusAvailable ? "STATUS UNAVAILABLE" :
                 snapshot.IsClockSynchronized ? "SYNCHRONIZED" : "LIVE · UNLOCKED";
             ClockChipText.Foreground = snapshot.IsClockSynchronized ? healthyBrush : warningBrush;
+            FabricTodText.Text = snapshot.TodTelemetryAvailable || snapshot.GnssTelemetryAvailable ? "LIVE" : "NOT EXPOSED";
+            FabricPhcText.Text = "ACTIVE";
+            FabricTodText.Foreground = snapshot.TodTelemetryAvailable || snapshot.GnssTelemetryAvailable ? healthyBrush : (Brush)FindResource("MutedBrush");
             HierarchyOverviewText.Text = snapshot.HierarchyRuntimeEnabled ? "ENABLED" : "DISABLED";
 
             ClockCardTimeText.Text = cardTime;
@@ -590,9 +595,9 @@ namespace TimeCardControlCenter
                 snapshot.GnssFixOk ? "Receiver reports a valid fix" :
                 "Fix not currently asserted";
             SatellitesSeenText.Text = snapshot.GnssTelemetryAvailable ?
-                snapshot.SeenSatellites.ToString(CultureInfo.InvariantCulture) : "—";
+                snapshot.SeenSatellites.ToString(CultureInfo.InvariantCulture) : "-";
             SatellitesLockedText.Text = snapshot.GnssTelemetryAvailable ?
-                snapshot.LockedSatellites.ToString(CultureInfo.InvariantCulture) : "—";
+                snapshot.LockedSatellites.ToString(CultureInfo.InvariantCulture) : "-";
             SatelliteValidityText.Text = !snapshot.GnssTelemetryAvailable ?
                 "Satellite summary is not available" :
                 snapshot.SatelliteDataValid ? "Satellite count is valid" :
@@ -679,10 +684,10 @@ namespace TimeCardControlCenter
             SamplingHistoryChart.Clear();
             ClockOffsetHistoryChart.Clear();
             ClockSamplingHistoryChart.Clear();
-            OffsetHistoryValueText.Text = "\u2014";
-            SamplingHistoryValueText.Text = "\u2014";
-            ClockOffsetHistoryValueText.Text = "\u2014";
-            ClockSamplingHistoryValueText.Text = "\u2014";
+            OffsetHistoryValueText.Text = "-";
+            SamplingHistoryValueText.Text = "-";
+            ClockOffsetHistoryValueText.Text = "-";
+            ClockSamplingHistoryValueText.Text = "-";
             OffsetHistoryScaleText.Text = "WAITING FOR SAMPLES";
             SamplingHistoryScaleText.Text = "WAITING FOR SAMPLES";
             ClockOffsetHistoryScaleText.Text = "WAITING FOR SAMPLES";
@@ -702,9 +707,17 @@ namespace TimeCardControlCenter
         {
             ConnectionText.Text = text;
             ConnectionDot.Fill = (Brush)FindResource(connected ? "AccentBrush" : "DangerBrush");
-            ElevateButton.Visibility = showElevation ? Visibility.Visible : Visibility.Collapsed;
+            bool canRequestHardwareAccess = (!connected || !HasHardwareAccess(BrokerAccess.Configure)) &&
+                (productSettings == null || !productSettings.DemoMode) &&
+                TimeCardClient.UsesHardwareBroker;
+            ElevateButton.Visibility = showElevation || canRequestHardwareAccess ?
+                Visibility.Visible : Visibility.Collapsed;
             if (!connected)
+            {
                 ResetClockHistory();
+                ClockChipText.Text = "WAITING";
+                FabricPhcText.Text = "NOT CONNECTED";
+            }
         }
 
         private async void Refresh_Click(object sender, RoutedEventArgs e)
@@ -1775,12 +1788,12 @@ namespace TimeCardControlCenter
                 "Constellations unavailable" : snapshot.ConstellationSummary +
                 string.Format(CultureInfo.InvariantCulture, " · C/N₀ {0:N1} dB-Hz", snapshot.AverageCno);
             UbloxUtcText.Text = snapshot.Utc.HasValue ?
-                snapshot.Utc.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : "—";
+                snapshot.Utc.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : "-";
             UbloxTimeAccuracyText.Text = snapshot.Utc.HasValue ?
                 "Estimated accuracy " + FormatNanoseconds(snapshot.TimeAccuracyNanoseconds) :
                 "UTC date/time not resolved";
             UbloxAccuracyText.Text = !snapshot.FixValid &&
-                snapshot.HorizontalAccuracyMillimeters == 0 ? "—" :
+                snapshot.HorizontalAccuracyMillimeters == 0 ? "-" :
                 (snapshot.HorizontalAccuracyMillimeters < 1000 ?
                     snapshot.HorizontalAccuracyMillimeters.ToString("N0", CultureInfo.InvariantCulture) + " mm" :
                     (snapshot.HorizontalAccuracyMillimeters / 1000.0).ToString("N3", CultureInfo.InvariantCulture) + " m");
@@ -2909,7 +2922,7 @@ namespace TimeCardControlCenter
                 "ART FPGA bridge" : "ART FPGA " + lastSnapshot.ClockVersion;
             AtomicHardwareText.Text = "PCI 1AD7:A000";
 
-            AtomicRuntimeText.Text = status.IsPresent ? "FPGA bridge active" : "\u2014";
+            AtomicRuntimeText.Text = status.IsPresent ? "FPGA bridge active" : "-";
             AtomicLocktimeText.Text = "Not exposed";
             AtomicPpsDetectedText.Text = "Not exposed";
             AtomicDisciplineStateText.Text = status.IsEnabled ?
@@ -2918,10 +2931,10 @@ namespace TimeCardControlCenter
                 status.Control.ToString("X8", CultureInfo.InvariantCulture);
             AtomicEffectiveTuningText.Text = status.IsFineValid ?
                 status.FineAdjustment.ToString(CultureInfo.InvariantCulture) :
-                "\u2014";
+                "-";
             AtomicDisciplineTuningText.Text = status.IsCoarseValid ?
                 status.CoarseAdjustment.ToString(CultureInfo.InvariantCulture) :
-                "\u2014";
+                "-";
             AtomicLastCorrectionText.Text = "Board config 0x" +
                 status.BoardConfig.ToString("X8", CultureInfo.InvariantCulture);
             AtomicMroFineTextBox.Text = status.FineAdjustment.ToString(
@@ -3020,7 +3033,7 @@ namespace TimeCardControlCenter
             bool locked;
             long progress;
             AtomicLockText.Text = snapshot.TryBoolean("Locked", out locked) ?
-                (locked ? "LOCKED" : "ACQUIRING") : "—";
+                (locked ? "LOCKED" : "ACQUIRING") : "-";
             AtomicLockText.Foreground = snapshot.TryBoolean("Locked", out locked) && locked ?
                 (Brush)FindResource("AccentBrush") : (Brush)FindResource("GoldBrush");
             AtomicLockDetailText.Text = snapshot.TryInt64("LockProgress", out progress) ?
@@ -3029,7 +3042,7 @@ namespace TimeCardControlCenter
 
             double temperature;
             AtomicTemperatureText.Text = snapshot.TryDouble("Temperature", out temperature) ?
-                (temperature / 1000.0).ToString("N2", CultureInfo.InvariantCulture) + " °C" : "—";
+                (temperature / 1000.0).ToString("N2", CultureInfo.InvariantCulture) + " °C" : "-";
             double laserTemperature;
             AtomicTemperatureDetailText.Text = snapshot.TryDouble("LaserTempSet", out laserTemperature) ?
                 "Laser setpoint " + (laserTemperature / 1000.0).ToString("N2", CultureInfo.InvariantCulture) + " °C" :
@@ -3037,7 +3050,7 @@ namespace TimeCardControlCenter
 
             double supply;
             AtomicSupplyText.Text = snapshot.TryDouble("PowerSupply", out supply) ?
-                (supply / 1000.0).ToString("N3", CultureInfo.InvariantCulture) + " V" : "—";
+                (supply / 1000.0).ToString("N3", CultureInfo.InvariantCulture) + " V" : "-";
             double analog;
             AtomicSupplyDetailText.Text = snapshot.TryDouble("AnalogTuning", out analog) ?
                 "Analog input " + analog.ToString("N0", CultureInfo.InvariantCulture) + " mV" :
@@ -3053,18 +3066,18 @@ namespace TimeCardControlCenter
             }
             else
             {
-                AtomicAlarmText.Text = "—";
+                AtomicAlarmText.Text = "-";
                 AtomicAlarmDetailText.Text = "Alarm word unavailable";
             }
 
             long seconds;
             AtomicRuntimeText.Text = snapshot.TryInt64("TotalRuntime", out seconds) ?
-                FormatDuration(seconds) : "—";
+                FormatDuration(seconds) : "-";
             AtomicLocktimeText.Text = snapshot.TryInt64("TotalLocktime", out seconds) ?
-                FormatDuration(seconds) : "—";
+                FormatDuration(seconds) : "-";
             bool flag;
             AtomicPpsDetectedText.Text = snapshot.TryBoolean("PpsInDetected", out flag) ?
-                (flag ? "DETECTED" : "NOT DETECTED") : "—";
+                (flag ? "DETECTED" : "NOT DETECTED") : "-";
             bool disciplining;
             bool disciplineLocked;
             bool jamSyncing;
@@ -3434,7 +3447,7 @@ namespace TimeCardControlCenter
         private static string AtomicValue(Sa53Snapshot snapshot, string name)
         {
             string value = snapshot.Value(name);
-            return string.IsNullOrWhiteSpace(value) ? "—" : value;
+            return string.IsNullOrWhiteSpace(value) ? "-" : value;
         }
 
         private static void SetAtomicText(TextBox box, string value)
@@ -3447,13 +3460,13 @@ namespace TimeCardControlCenter
         {
             double value;
             return snapshot.TryDouble(name, out value) ?
-                value.ToString("N0", CultureInfo.InvariantCulture) + unit : "—";
+                value.ToString("N0", CultureInfo.InvariantCulture) + unit : "-";
         }
 
         private static string FormatDuration(long seconds)
         {
             if (seconds < 0)
-                return "—";
+                return "-";
             TimeSpan duration = TimeSpan.FromSeconds(seconds);
             if (duration.TotalDays >= 1)
                 return string.Format(CultureInfo.InvariantCulture, "{0:N0} d {1:00}:{2:00}:{3:00}",
@@ -4184,7 +4197,7 @@ namespace TimeCardControlCenter
                     CultureInfo.InvariantCulture);
             controls.Value.Text = state.IsValid ?
                 state.FrequencyHz.ToString("N0", CultureInfo.InvariantCulture) + " Hz" :
-                "— Hz";
+                "- Hz";
             controls.Status.Text = state.HasError ? "ERROR" :
                 state.HasOverrun ? "OVERRUN" :
                 state.IsValid ? "VALID" :
@@ -4265,7 +4278,7 @@ namespace TimeCardControlCenter
             FrequencyCounterControls controls = frequencyCounterControls[counter - 1];
             controls.Status.Text = status;
             controls.Status.Foreground = (Brush)FindResource("GoldBrush");
-            controls.Value.Text = "— Hz";
+            controls.Value.Text = "- Hz";
             controls.Seconds.IsEnabled = false;
             controls.Route.IsEnabled = false;
             controls.Apply.IsEnabled = false;
@@ -5166,11 +5179,11 @@ namespace TimeCardControlCenter
             I2cControllerStateText.Text = state;
             I2cControllerStateText.Foreground = warningBrush;
             I2cControllerDetailText.Text = detail;
-            I2cBusStateText.Text = "—";
+            I2cBusStateText.Text = "-";
             I2cBusDetailText.Text = "No controller sample";
-            I2cOffsetText.Text = "—";
-            I2cRegisterText.Text = "CR — · SR —";
-            I2cDeviceCountText.Text = "—";
+            I2cOffsetText.Text = "-";
+            I2cRegisterText.Text = "CR - · SR -";
+            I2cDeviceCountText.Text = "-";
             I2cScanResultText.Text = detail;
             I2cAddressMapText.Text = "Bus map unavailable.";
             I2cDiagnosticsText.Text = detail;
@@ -5482,6 +5495,14 @@ namespace TimeCardControlCenter
                 SidebarSerialText.Text = "Driver 1.14 required";
                 I2cSerialNumberText.Text =
                     "Update to driver 1.14 to read the card identity";
+                return;
+            }
+
+            if (lastSnapshot.Layout == "Orolia ART")
+            {
+                SidebarSerialText.Text = "Use PCIe device identity";
+                I2cSerialNumberText.Text = "ART EEPROM is not a 24MAC402 EUI-48 identity device";
+                I2cSerialNumberText.Foreground = (Brush)FindResource("MutedBrush");
                 return;
             }
 
@@ -6489,9 +6510,9 @@ namespace TimeCardControlCenter
             lastFlashStatus = null;
             FlashControllerText.Text = "QUERYING";
             FlashControllerText.Foreground = (Brush)FindResource("CyanBrush");
-            FlashJedecText.Text = "—";
-            FlashCapacityText.Text = "—";
-            FlashRegionText.Text = "—";
+            FlashJedecText.Text = "-";
+            FlashCapacityText.Text = "-";
+            FlashRegionText.Text = "-";
             if (client == null || lastSnapshot == null)
             {
                 FlashControllerText.Text = "NOT CONNECTED";
@@ -6518,10 +6539,10 @@ namespace TimeCardControlCenter
                     status.IsSupported ? "AccentBrush" : "GoldBrush");
                 FlashJedecText.Text = status.IsIdentified ? string.Format(
                     CultureInfo.InvariantCulture, "0x{0:X6}", status.JedecId) : "NOT IDENTIFIED";
-                FlashCapacityText.Text = status.CapacityBytes == 0 ? "—" :
+                FlashCapacityText.Text = status.CapacityBytes == 0 ? "-" :
                     string.Format(CultureInfo.InvariantCulture, "{0:N0} MiB",
                         status.CapacityBytes / 1048576.0);
-                FlashRegionText.Text = status.CapacityBytes <= status.FirmwareOffset ? "—" :
+                FlashRegionText.Text = status.CapacityBytes <= status.FirmwareOffset ? "-" :
                     string.Format(CultureInfo.InvariantCulture, "0x{0:X8} · {1:N0} MiB",
                         status.FirmwareOffset,
                         (status.CapacityBytes - status.FirmwareOffset) / 1048576.0);
@@ -6633,7 +6654,7 @@ namespace TimeCardControlCenter
                 selectedFlashIsRaw = false;
                 FlashImagePathText.Text = "Image rejected";
                 FlashImageDetailText.Text = ex.Message;
-                FlashHashText.Text = "SHA-256 —";
+                FlashHashText.Text = "SHA-256 -";
                 UpdateFlashStartState();
                 MessageBox.Show(this, ex.Message, "Invalid firmware image",
                     MessageBoxButton.OK, MessageBoxImage.Error);
@@ -6650,7 +6671,7 @@ namespace TimeCardControlCenter
         {
             if (FlashStartButton == null)
                 return;
-            FlashStartButton.IsEnabled = !flashUpdating && client != null &&
+            FlashStartButton.IsEnabled = !flashUpdating && HasHardwareAccess(BrokerAccess.Maintain) &&
                 lastSnapshot != null && lastSnapshot.AbiVersion >= 6 &&
                 lastFlashStatus != null && lastFlashStatus.IsSupported &&
                 selectedFlashImage != null && selectedFlashImage.Length != 0 &&
@@ -7086,17 +7107,17 @@ namespace TimeCardControlCenter
                 pressure.TemperatureCelsius;
             BmeTemperatureText.Text = hasTemperature ?
                 temperature.ToString("F1", CultureInfo.InvariantCulture) + " °C" :
-                "— °C";
+                "- °C";
             BmeHumidityText.Text = humidity.IsValid ?
                 humidity.HumidityPercent.ToString("F1",
-                    CultureInfo.InvariantCulture) + " %" : "— %";
+                    CultureInfo.InvariantCulture) + " %" : "- %";
             BmePressureText.Text = pressure.IsValid &&
                 pressure.HasCompensatedPressure ?
                 pressure.PressureHectopascals.ToString("F1",
-                    CultureInfo.InvariantCulture) + " hPa" : "— hPa";
+                    CultureInfo.InvariantCulture) + " hPa" : "- hPa";
             BmeDewPointText.Text = humidity.IsValid ?
                 humidity.DewPointCelsius.ToString("F1",
-                    CultureInfo.InvariantCulture) + " °C" : "— °C";
+                    CultureInfo.InvariantCulture) + " °C" : "- °C";
             BmeDetailText.Text = string.Format(CultureInfo.InvariantCulture,
                 "SHT3x 0x44 {0} · ICP-10100 0x63 {1}",
                 humidity.IsValid ? "CRC OK" : humidity.IsPresent ? "INVALID" : "NO ACK",
@@ -7128,7 +7149,7 @@ namespace TimeCardControlCenter
         {
             value.Text = sensor.IsValid ?
                 sensor.TemperatureCelsius.ToString("F1",
-                    CultureInfo.InvariantCulture) + " °C" : "— °C";
+                    CultureInfo.InvariantCulture) + " °C" : "- °C";
             detail.Text = sensor.IsValid ?
                 string.Format(CultureInfo.InvariantCulture,
                     "Raw 0x{0:X4} · TCA9546A CH0",
@@ -7143,10 +7164,10 @@ namespace TimeCardControlCenter
 
         private void SetEnvironmentUnavailable(string detail)
         {
-            BmeTemperatureText.Text = "— °C";
-            BmeHumidityText.Text = "— %";
-            BmePressureText.Text = "— hPa";
-            BmeDewPointText.Text = "— °C";
+            BmeTemperatureText.Text = "- °C";
+            BmeHumidityText.Text = "- %";
+            BmePressureText.Text = "- hPa";
+            BmeDewPointText.Text = "- °C";
             BmeDetailText.Text = detail;
             BmeDetailText.Foreground = (Brush)FindResource("GoldBrush");
         }
@@ -7159,9 +7180,9 @@ namespace TimeCardControlCenter
             Brush warning = (Brush)FindResource("GoldBrush");
             if (!rail.IsValid)
             {
-                voltage.Text = "— V";
-                current.Text = "— A";
-                power.Text = "— W";
+                voltage.Text = "- V";
+                current.Text = "- A";
+                power.Text = "- W";
                 detail.Text = rail.IsPresent ? "I2C ACK; sample unavailable" :
                     "No I2C ACK; device not fitted or not powered";
                 status.Text = string.Format(CultureInfo.InvariantCulture,
@@ -7212,20 +7233,20 @@ namespace TimeCardControlCenter
                 {
                     UpdateImuCubeOrientation(Quaternion.Identity, false);
                 }
-                ImuHeadingText.Text = "—°";
-                ImuRollText.Text = "—°";
-                ImuPitchText.Text = "—°";
-                ImuQuaternionText.Text = "—, —, —, —";
-                ImuTemperatureText.Text = "— °C";
-                ImuSystemCalibrationText.Text = "—/3";
-                ImuGyroCalibrationText.Text = "—/3";
-                ImuAccelCalibrationText.Text = "—/3";
-                ImuMagCalibrationText.Text = "—/3";
-                ImuAccelerationText.Text = "X —   Y —   Z —";
-                ImuGyroscopeText.Text = "X —   Y —   Z —";
-                ImuMagneticText.Text = "X —   Y —   Z —";
-                ImuLinearAccelerationText.Text = "X —   Y —   Z —";
-                ImuGravityText.Text = "X —   Y —   Z —";
+                ImuHeadingText.Text = "-°";
+                ImuRollText.Text = "-°";
+                ImuPitchText.Text = "-°";
+                ImuQuaternionText.Text = "-, -, -, -";
+                ImuTemperatureText.Text = "- °C";
+                ImuSystemCalibrationText.Text = "-/3";
+                ImuGyroCalibrationText.Text = "-/3";
+                ImuAccelCalibrationText.Text = "-/3";
+                ImuMagCalibrationText.Text = "-/3";
+                ImuAccelerationText.Text = "X -   Y -   Z -";
+                ImuGyroscopeText.Text = "X -   Y -   Z -";
+                ImuMagneticText.Text = "X -   Y -   Z -";
+                ImuLinearAccelerationText.Text = "X -   Y -   Z -";
+                ImuGravityText.Text = "X -   Y -   Z -";
                 ImuStatusText.Text = imu.IsPresent ? "INITIALIZING" :
                     "NOT PRESENT";
                 ImuStatusText.Foreground = warning;
@@ -7259,7 +7280,7 @@ namespace TimeCardControlCenter
             UpdateImuCubeFromReading(imu);
             ImuTemperatureText.Text = imu.HasTemperature ?
                 imu.TemperatureCelsius.ToString("F1",
-                    CultureInfo.InvariantCulture) + " °C" : "— °C";
+                    CultureInfo.InvariantCulture) + " °C" : "- °C";
             ImuSystemCalibrationText.Text = imu.SystemCalibration + "/3";
             ImuGyroCalibrationText.Text = imu.GyroscopeCalibration + "/3";
             ImuAccelCalibrationText.Text = imu.AccelerometerCalibration + "/3";
@@ -7383,7 +7404,7 @@ namespace TimeCardControlCenter
 
         private void StartImuCubeShowcase()
         {
-            if (imuCubeShowcaseActive)
+            if (!use3DPreview || imuCubeShowcaseActive)
                 return;
             imuCubeShowcaseActive = true;
             imuCubeShowcaseClock.Restart();
@@ -7496,7 +7517,7 @@ namespace TimeCardControlCenter
 
         private static string FormatSensorVector(SensorVector3 vector)
         {
-            return vector == null ? "X —   Y —   Z —" :
+            return vector == null ? "X -   Y -   Z -" :
                 string.Format(CultureInfo.InvariantCulture,
                     "X {0,7:F3}   Y {1,7:F3}   Z {2,7:F3}",
                     vector.X, vector.Y, vector.Z);
@@ -7573,29 +7594,17 @@ namespace TimeCardControlCenter
 
         private void Elevate_Click(object sender, RoutedEventArgs e)
         {
-            RestartAsAdministrator();
+            MessageBox.Show(this,
+                "Install or repair Time Card Hardware Setup using an administrator account, then choose Rescan cards. " +
+                "The setup installs the Microsoft-signed Time Card driver and the local hardware service. " +
+                "Your administrator can authorize this Windows account for configuration or maintenance. " +
+                "The Store app runs with your normal Windows permissions. Support: clk@wiwistamp.com.",
+                "Time Card hardware access", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
-        private bool RestartAsAdministrator()
+        private bool HasHardwareAccess(BrokerAccess required)
         {
-            try
-            {
-                ProcessStartInfo startInfo = new ProcessStartInfo
-                {
-                    FileName = Assembly.GetEntryAssembly().Location,
-                    UseShellExecute = true,
-                    Verb = "runas",
-                    Arguments = string.Join(" ", startupArguments.Skip(1).Select(QuoteProcessArgument))
-                };
-                Process.Start(startInfo);
-                Application.Current.Shutdown();
-                return true;
-            }
-            catch (Win32Exception ex)
-            {
-                Log("Elevation was not completed: " + ex.Message);
-                return false;
-            }
+            return client != null && (client.HardwareAccess & required) == required;
         }
 
         private static bool HasAdministratorAccess()
@@ -7612,40 +7621,6 @@ namespace TimeCardControlCenter
             {
                 return false;
             }
-        }
-
-        private static string QuoteProcessArgument(string argument)
-        {
-            if (string.IsNullOrEmpty(argument))
-                return "\"\"";
-            if (!argument.Any(character => char.IsWhiteSpace(character) || character == '\"'))
-                return argument;
-
-            StringBuilder quoted = new StringBuilder("\"");
-            int backslashes = 0;
-            foreach (char character in argument)
-            {
-                if (character == '\\')
-                {
-                    backslashes++;
-                    continue;
-                }
-
-                if (character == '\"')
-                {
-                    quoted.Append('\\', (backslashes * 2) + 1);
-                    quoted.Append('\"');
-                    backslashes = 0;
-                    continue;
-                }
-
-                quoted.Append('\\', backslashes);
-                backslashes = 0;
-                quoted.Append(character);
-            }
-            quoted.Append('\\', backslashes * 2);
-            quoted.Append('\"');
-            return quoted.ToString();
         }
 
         private void ConnectionChip_Click(object sender, RoutedEventArgs e)
