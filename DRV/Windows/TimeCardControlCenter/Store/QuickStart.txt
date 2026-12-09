@@ -49,6 +49,9 @@ package. If disabled, enable TimeCardRemoteBridge.exe in Windows Settings >
 Apps > Advanced app settings > App execution aliases. The helper never enables
 SSH, opens a firewall port, elevates, or starts automatically. A Windows host
 SSH account needs existing administrator permission for the native driver.
+It uses the account's existing administrator token for driver access; the
+local hardware broker deliberately rejects Windows SSH network logon tokens.
+The desktop app continues to use the broker with normal user permissions.
 The helper is read-only unless explicitly started with --control. Use a
 restricted SSH key for dedicated hardware access. Keep the helper inside the
 installed package so its package integrity remains protected.

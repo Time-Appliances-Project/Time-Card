@@ -38,8 +38,12 @@ hosts launch its package-specific alias under the account's LocalAppData,
 Microsoft/WindowsApps directory. The alias supplies package identity and
 console stdin/stdout; direct Store-payload execution returned Access is denied. It is invoked only by an administrator
 who explicitly configures a Windows hardware host for SSH access. It uses the
-existing native driver or local hardware broker under the calling account's
-existing permissions. It does not elevate or start automatically. Its default
+existing administrator token to open the native driver's device interface.
+Windows SSH tokens carry NETWORK membership, which the local-only broker
+intentionally rejects. The helper's administrator path does not modify either
+ACL, request elevation or change the desktop UI's broker policy. Limited local
+interactive helper sessions still use the broker; standard-user SSH hosting
+is unsupported. It does not elevate or start automatically. Its default
 mode rejects changes; --control is required in addition to the normal host
 permissions and per-operation confirmation. This helper is packaged inside
 the MSIX so Store package integrity protects its distribution. The account's package-specific alias remains stable across updates. Host setup
