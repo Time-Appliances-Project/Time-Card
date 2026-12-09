@@ -32,7 +32,7 @@ namespace TimeCardControlCenter
         private bool busy, updating;
         private Dictionary<string, object> snapshot;
         private static readonly string[] Helpers = {
-            "C:/Program Files/Time Card/Remote Bridge/TimeCardRemoteBridge.exe",
+            "C:/Users/USERNAME/AppData/Local/Microsoft/WindowsApps/TimeCardRemoteBridge.exe",
             "/Applications/TimeCardTerminalBridge.app/Contents/MacOS/timecard-terminal-bridge",
             "/usr/local/bin/timecard-remote-bridge" };
         public RemoteWindow() : this((host, helper, control) => new RemoteSSH(host, helper, control)) { }

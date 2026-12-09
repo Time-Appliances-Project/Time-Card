@@ -35,13 +35,25 @@ user@address and the helper's absolute path. Select the intended card explicitly
 Read-only is the default. Optional configuration requires reviewed changes,
 a matching host-side permission, and a typed APPLY confirmation.
 
-The Store package includes the Windows host helper under RemoteBridge. An
-administrator who has installed this app for the SSH account can find its path:
-  (Get-AppxPackage AhmadByagowi.TimeCardControlCenter).InstallLocation + '\RemoteBridge\TimeCardRemoteBridge.exe'
-Use that installed path in the client or an SSH forced-command configuration.
-The path can change with an app update. The helper never installs or enables
+Store version 1.54.1 registers a console launch alias for the Windows host helper.
+Launch the dashboard from Start or the Store. Its former command-line Store
+alias is replaced by the helper alias; the desktop app identity is unchanged.
+An administrator who has installed this app for the SSH account can find its
+package-specific alias in that account's PowerShell session:
+  $package = Get-AppxPackage AhmadByagowi.TimeCardControlCenter
+  Join-Path $env:LOCALAPPDATA ('Microsoft\WindowsApps\' + $package.PackageFamilyName + '\TimeCardRemoteBridge.exe')
+Use that absolute alias path in the client or an SSH forced-command configuration.
+Launching the payload directly under Program Files\WindowsApps can fail with
+Access is denied because it lacks the required package activation. The alias
+starts it with package identity and preserves console input/output for SSH.
+It remains stable across updates and keeps the executable inside its protected
+package. If disabled, enable TimeCardRemoteBridge.exe in Windows Settings >
+Apps > Advanced app settings > App execution aliases. The helper never enables
 SSH, opens a firewall port, elevates, or starts automatically. A Windows host
 SSH account needs existing administrator permission for the native driver.
+It uses the account's existing administrator token for driver access; the
+local hardware broker deliberately rejects Windows SSH network logon tokens.
+The desktop app continues to use the broker with normal user permissions.
 The helper is read-only unless explicitly started with --control. Use a
 restricted SSH key for dedicated hardware access. Keep the helper inside the
 installed package so its package integrity remains protected.
