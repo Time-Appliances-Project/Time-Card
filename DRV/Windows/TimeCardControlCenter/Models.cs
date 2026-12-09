@@ -2399,6 +2399,8 @@ namespace TimeCardControlCenter
             HierarchyPersisted = hierarchy.Persisted != 0;
 
             DateTime epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            RawCardSeconds = timestamp.CardTime.Seconds;
+            RawCardNanoseconds = timestamp.CardTime.Nanoseconds;
             CardTimeUtc = epoch.AddSeconds(timestamp.CardTime.Seconds)
                 .AddTicks(timestamp.CardTime.Nanoseconds / 100);
             SystemTimeBeforeUtc = DateTime.FromFileTimeUtc((long)timestamp.SystemTimeBefore100ns);
@@ -2442,6 +2444,8 @@ namespace TimeCardControlCenter
         public string GnssFix { get; private set; }
         public bool HierarchyRuntimeEnabled { get; private set; }
         public bool HierarchyPersisted { get; private set; }
+        public ulong RawCardSeconds { get; private set; }
+        public uint RawCardNanoseconds { get; private set; }
         public DateTime CardTimeUtc { get; private set; }
         public DateTime SystemTimeBeforeUtc { get; private set; }
         public DateTime SystemTimeAfterUtc { get; private set; }

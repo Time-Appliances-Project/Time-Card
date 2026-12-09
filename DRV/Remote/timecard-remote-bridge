@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+"""Linux Time Card JSON-lines bridge. Run through an authenticated SSH channel."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sys
+import time
+
+REQUEST_LIMIT = 131072
+RESPONSE_LIMIT = 2097152
+SOURCES = ('NONE', 'TOD', 'IRIG', 'PPS', 'PTP', 'RTC', 'DCF')
+
+
+def text(path):
+    try:
+        with path.open('r', encoding='utf-8') as stream:
+            return stream.read(16384).strip()
+    except OSError:
+        return None
+
+
+def integer(path):
+    try:
+        return int(text(path))
+    except (ValueError, TypeError):
+        return None
+
+
+def identifier(path):
+    return str(int.from_bytes(hashlib.sha256(str(path.resolve()).encode()).digest()[:8], 'little'))
+
+
+class LinuxHardware:
+    def __init__(self, root=Path('/sys/class/timecard')):
+        self.root = root
+
+    def paths(self):
+        return sorted(p for p in self.root.glob('ocp*') if re.fullmatch(r'ocp[0-9]+', p.name) and p.is_dir())
+
+    def cards(self):
+        cards = [{'id': identifier(p), 'name': 'Time Card ' + p.name + ' ' + (text(p / 'serialnum') or ''),
+                  'serial': text(p / 'serialnum')} for p in self.paths()]
+        if len(cards) > 128 or len({c['id'] for c in cards}) != len(cards):
+            raise ValueError('Ambiguous or excessive card inventory')
+        return cards
+
+    def find(self, service):
+        matches = [p for p in self.paths() if identifier(p) == service]
+        if len(matches) != 1:
+            raise ValueError('Selected card is missing or ambiguous; no fallback selected')
+        return matches[0]
+
+    @staticmethod
+    def sample(card):
+        name = (card / 'ptp').resolve(strict=True).name
+        if not re.fullmatch(r'ptp[0-9]+', name):
+            raise ValueError('No validated PTP device for the selected card')
+        fd = os.open('/dev/' + name, os.O_RDONLY | os.O_CLOEXEC)
+        try:
+            before = time.time_ns()
+            raw = time.clock_gettime_ns((~fd << 3) | 3)
+            after = time.time_ns()
+        finally:
+            os.close(fd)
+        if before > after or raw < 0:
+            raise ValueError('Invalid or changing host-clock bracket')
+        return raw, before, after
+
+    def snapshot(self, service):
+        p = self.find(service)
+        raw, before, after = self.sample(p)
+        source = text(p / 'clock_source')
+        available = (text(p / 'available_clock_sources') or '').split()
+        sources = [{'id': i, 'name': name} for i, name in enumerate(SOURCES) if name in available]
+        sma, frequency, actions = [], [], []
+        if sources:
+            actions.append('source')
+        for i in range(1, 5):
+            route = text(p / f'sma{i}')
+            if route is not None:
+                direction, _, function = route.partition(':')
+                sma.append({'connector': i, 'direction': {'IN': 'input', 'OUT': 'output'}.get(direction, 'unknown'),
+                            'function_name': function.strip(), 'function': None, 'fixed_direction': None, 'present': True})
+            seconds = integer(p / f'freq{i}' / 'seconds')
+            hz = integer(p / f'freq{i}' / 'frequency')
+            if seconds is not None:
+                frequency.append({'counter': i, 'integrationSeconds': seconds, 'measurement_hz': hz,
+                                  'state': 'valid' if hz is not None and seconds > 0 else 'waiting / disabled'})
+        if frequency:
+            actions.append('frequency')
+        sync = text(p / 'gnss_sync')
+        return {'platform': 'linux', 'bridge_build': 1, 'features': ['cross-platform-v1'],
+                'board': 'Linux Time Card', 'pci': str(p.resolve()), 'serial': text(p / 'serialnum'),
+                'abi': None, 'driver': 'ptp_ocp', 'layout': 'Linux PHC/sysfs',
+                'capabilities': ['clock-read', 'cross-timestamp'] + (['SMA'] if sma else []), 'actions': actions,
+                'phc_seconds': str(raw // 1000000000), 'phc_nanoseconds': raw % 1000000000,
+                'system_before_ns': str(before), 'system_after_ns': str(after), 'sample_window_ns': after - before,
+                'clock_sync': {'1': True, '0': False}.get(sync), 'clock_version': None, 'tod_version': None,
+                'clock': {'source': SOURCES.index(source) if source in SOURCES else None, 'name': source, 'active': source, 'sources': sources},
+                'utc_offset': None, 'utc_offset_valid': None, 'leap_valid': None,
+                'gnss_fix': sync, 'gnss_telemetry': False, 'satellites_seen': None, 'satellites_locked': None,
+                'sma': sma, 'frequency': frequency, 'serial_ports': [], 'errors': [],
+                'time_qualification': 'Raw PHC, UTC/TAI epoch unqualified. Host bracket excludes SSH latency. No host-clock steering.'}
+
+    def prepare(self, service, action, args):
+        card = self.find(service)
+        if action == 'source' and len(args) == 1 and args[0].isdigit() and 0 <= int(args[0]) <= 6:
+            value = SOURCES[int(args[0])]
+            if value not in (text(card / 'available_clock_sources') or '').split():
+                raise ValueError('Clock source is not advertised by this card')
+            attribute = 'clock_source'
+        elif action == 'frequency' and len(args) == 2 and all(a.isdigit() for a in args):
+            channel, seconds = map(int, args)
+            if not 1 <= channel <= 4 or not 0 <= seconds <= 255:
+                raise ValueError('Counter must be 1..4, integration 0..255 seconds')
+            attribute, value = f'freq{channel}/seconds', str(seconds)
+        else:
+            raise ValueError('Unsupported action or invalid arguments. Firmware, EEPROM and host-clock writes are not exposed')
+        path = card / attribute
+        baseline = text(path)
+        if baseline is None:
+            raise ValueError('Setting is unavailable')
+        identity = card.resolve()
+
+        def apply():
+            if self.find(service).resolve() != identity or text(path) != baseline:
+                raise ValueError('Card or setting changed since review; prepare again')
+            with path.open('w', encoding='ascii') as stream:
+                stream.write(value + '\n')
+            return self.snapshot(service)
+        return {'summary': f'{action} on {service}: {", ".join(args)}',
+                'detail': 'Changes the selected hardware immediately. Target and current setting are checked before one application. No automatic retry.',
+                'apply': apply}
+
+
+class Session:
+    def __init__(self, hardware, control=False):
+        self.hardware, self.control, self.selected, self.pending = hardware, control, None, None
+
+    def handle(self, request):
+        if not isinstance(request, dict):
+            raise ValueError('Expected a JSON object')
+        op = request.get('op')
+        if op == 'cancel':
+            self.pending = None
+            return {'cancelled': True}
+        if op not in ('snapshot', 'prepare', 'apply'):
+            raise ValueError('Unknown operation')
+        cards = self.hardware.cards()
+        explicit = request.get('service')
+        if explicit is not None and (not isinstance(explicit, str) or not re.fullmatch(r'0|[1-9][0-9]{0,19}', explicit) or int(explicit) > 2**64 - 1):
+            raise ValueError('Invalid card identity')
+        if explicit is not None and explicit != self.selected:
+            self.pending, self.selected = None, explicit
+        if self.selected is None and len(cards) == 1:
+            self.selected = cards[0]['id']
+        if self.selected not in [c['id'] for c in cards]:
+            self.pending = None
+            if op != 'snapshot':
+                raise ValueError('Select an active, unambiguous card first')
+            return {'cards': cards, 'connected': False, 'errors': ['Select a card explicitly. No fallback was selected.']}
+        if op == 'snapshot':
+            return dict(self.hardware.snapshot(self.selected), cards=cards, service=self.selected, connected=True)
+        if not self.control:
+            self.pending = None
+            raise ValueError('Control mode is disabled on this SSH session')
+        if op == 'apply':
+            pending, self.pending = self.pending, None
+            if not pending or pending['service'] != self.selected or pending['token'] != request.get('token') or time.monotonic() > pending['deadline']:
+                raise ValueError('Review expired, consumed or target changed; nothing was retried')
+            return pending['change']['apply']()
+        self.pending = None
+        args = request.get('args')
+        if not isinstance(args, list) or len(args) > 8 or any(not isinstance(a, str) or len(a.encode()) > 160 for a in args):
+            raise ValueError('Invalid action arguments')
+        change = self.hardware.prepare(self.selected, request.get('action'), args)
+        self.pending = {'token': secrets.token_urlsafe(32), 'service': self.selected,
+                        'deadline': time.monotonic() + 120, 'change': change}
+        return {'review': {'token': self.pending['token'], 'service': self.selected, 'expires_seconds': 120,
+                           'summary': change['summary'], 'detail': change['detail'], 'page': 'timing'}}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--control', action='store_true')
+    options = parser.parse_args()
+    session = Session(LinuxHardware(), options.control)
+    while True:
+        line = sys.stdin.buffer.readline(REQUEST_LIMIT + 1)
+        if not line:
+            return
+        fatal = len(line) > REQUEST_LIMIT or not line.endswith(b'\n')
+        try:
+            if fatal:
+                raise ValueError('Request exceeds limit or lacks newline')
+            result = {'protocol': 1, 'ok': True, 'data': session.handle(json.loads(line))}
+        except (ValueError, OSError, TypeError, KeyError, OverflowError) as error:
+            result = {'protocol': 1, 'ok': False, 'error': str(error)}
+        encoded = json.dumps(result, separators=(',', ':'), allow_nan=False)
+        if len(encoded.encode()) >= RESPONSE_LIMIT:
+            return
+        print(encoded, flush=True)
+        if fatal:
+            return
+
+
+if __name__ == '__main__':
+    main()

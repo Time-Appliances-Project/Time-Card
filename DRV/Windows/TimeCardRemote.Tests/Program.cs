@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: BSD-3-Clause
+using System;
+using System.Collections.Generic;
+using System.IO;
+using TimeCardRemote;
+internal sealed class RemoteTests
+{
+    private sealed class Hardware : IRemoteHardware
+    {
+        internal bool Removed; internal int Writes;
+        public IList<Dictionary<string, object>> Cards() { return new[] { Json.Object("id", Removed ? "43" : "42", "name", "test card") }; }
+        public Dictionary<string, object> Snapshot(string id) { return Json.Object("phc_seconds", "1796799999", "phc_nanoseconds", 123456789); }
+        public RemoteChange Prepare(string service, string action, string[] args)
+        { if (action != "source") throw new ArgumentException("unsupported"); return new RemoteChange { Summary = "test", Detail = "test", Apply = () => { Writes++; return Json.Object("done", true); } }; }
+    }
+    private static void Assert(bool valid, string message) { if (!valid) throw new Exception(message); }
+    private static void Reject(Action action, string label) { try { action(); } catch (Exception) { return; } throw new Exception("Accepted " + label); }
+    private static int Main()
+    {
+        try
+        {
+            var hardware = new Hardware(); var session = new BridgeSession(hardware, true);
+            var snapshot = session.Handle(Json.Object("op", "snapshot")); Json.ValidateSnapshot(snapshot, null);
+            Assert(Json.Text(snapshot, "service") == "42", "single-card discovery");
+            var review = Json.Map(Json.Value(session.Handle(Json.Object("op", "prepare", "service", "42", "action", "source", "args", new[] { "3" })), "review"));
+            Assert(hardware.Writes == 0, "prepare performed a write");
+            var request = Json.Object("op", "apply", "service", "42", "token", Json.Text(review, "token"));
+            session.Handle(request); Assert(hardware.Writes == 1, "apply not executed exactly once");
+            Reject(() => session.Handle(request), "replayed token"); Assert(hardware.Writes == 1, "replay wrote");
+            hardware.Removed = true; var missing = session.Handle(Json.Object("op", "snapshot"));
+            Assert((bool)Json.Value(missing, "connected") == false, "silently retargeted missing card");
+            Reject(() => session.Handle(Json.Object("op", "shell", "args", new[] { "whoami" })), "arbitrary operation");
+            var readOnly = new BridgeSession(new Hardware(), false);
+            Reject(() => readOnly.Handle(Json.Object("op", "prepare", "action", "source", "args", new[] { "3" })), "read-only write");
+            snapshot["phc_nanoseconds"] = 1000000000; Reject(() => Json.ValidateSnapshot(snapshot, "42"), "invalid nanoseconds");
+            Assert(RemoteSSH.Command("/tmp/a'b", false) == "'/tmp/a'\\''b'", "Unix quoting");
+            Assert(RemoteSSH.Command("C:/Program Files/Time Card/a'b.exe", false).Contains("-EncodedCommand"), "Windows helper command");
+            Reject(() => RemoteSSH.Command("relative/path", false), "relative helper");
+            Reject(() => RemoteSSH.Command("/tmp/helper\nother", false), "helper injection");
+            using (var truncated = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{}"))) Reject(() => Json.ReadLine(truncated, 128), "unterminated frame");
+            Console.WriteLine("Remote protocol tests passed: identity, nanoseconds, authorization, review replay, no retarget, framing and shell quoting."); return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+}

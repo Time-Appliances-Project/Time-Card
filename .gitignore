@@ -53,3 +53,10 @@ DRV/Windows/TimeCardBroker.Tests/bin/
 DRV/Windows/TimeCardBroker.Tests/obj/
 DRV/Windows/TimeCardHardwareSetup/bin/
 DRV/Windows/TimeCardHardwareSetup/obj/
+
+# Remote bridge development outputs
+DRV/Remote/__pycache__/
+DRV/Remote/Tests/__pycache__/
+DRV/Windows/TimeCardRemoteBridge/bin/
+DRV/Windows/TimeCardRemoteBridge/obj/
+DRV/Linux/TimeCardControlCenter/target/

@@ -271,6 +271,7 @@ fn overview_lines(state: &TuiState) -> Vec<StyledLine> {
     fields(
         &mut lines,
         [
+            ("Remote raw PHC", snapshot.raw_phc.clone()),
             ("PHC UTC", format_timestamp(snapshot.phc_utc_nanoseconds)),
             (
                 "System UTC",
@@ -326,6 +327,7 @@ fn timing_lines(snapshot: &TimeCardSnapshot) -> Vec<StyledLine> {
                 "PHC TAI",
                 format_tai_timestamp(snapshot.phc_tai_nanoseconds),
             ),
+            ("Remote raw PHC", snapshot.raw_phc.clone()),
             ("PHC UTC", format_timestamp(snapshot.phc_utc_nanoseconds)),
             (
                 "System UTC",

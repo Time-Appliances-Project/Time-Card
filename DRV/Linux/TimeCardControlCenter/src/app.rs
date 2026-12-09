@@ -248,7 +248,12 @@ impl Worker for CardTelemetryWorker {
     type Output = WorkerOutput;
 
     fn init(config: Self::Init, _sender: ComponentSender<Self>) -> Self {
-        let backend: Box<dyn TimeCardBackend> = if config.mock {
+        let backend: Box<dyn TimeCardBackend> = if let Some(host) = config.remote_host {
+            Box::new(crate::remote::RemoteTimeCardBackend::new(
+                host,
+                config.remote_bridge,
+            ))
+        } else if config.mock {
             Box::new(MockTimeCardBackend::new())
         } else {
             Box::new(LinuxTimeCardBackend::new(
@@ -1221,6 +1226,7 @@ fn build_overview_page(
     );
     add_value_row(&precision, values, "overview.phc", "Time Card PHC");
     add_value_row(&precision, values, "overview.system", "Linux system");
+    add_value_row(&precision, values, "overview.raw_phc", "Remote raw PHC");
     add_value_row(&precision, values, "overview.clock_source", "Clock source");
     add_value_row(&precision, values, "overview.fpga_offset", "FPGA offset");
     add_value_row(&precision, values, "overview.drift", "FPGA drift");
@@ -1930,6 +1936,7 @@ fn update_snapshot_values(model: &App, widgets: &AppWidgets) {
         },
     );
     set_value(widgets, "overview.tai", &tai);
+    set_value(widgets, "overview.raw_phc", &available(&snapshot.raw_phc));
     set_value(
         widgets,
         "overview.phc",

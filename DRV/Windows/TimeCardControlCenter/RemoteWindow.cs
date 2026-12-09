@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: BSD-3-Clause
+using Microsoft.Win32;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using TimeCardRemote;
+
+namespace TimeCardControlCenter
+{
+    internal sealed class RemoteWindow : Window
+    {
+        private readonly TextBox host = new TextBox(), helper = new TextBox();
+        private readonly ComboBox platform = new ComboBox(), cards = new ComboBox(), action = new ComboBox();
+        private readonly TextBox args = new TextBox(), confirm = new TextBox(), detail = new TextBox();
+        private readonly TextBlock status = new TextBlock(), clock = new TextBlock(), reviewText = new TextBlock();
+        private readonly CheckBox control = new CheckBox { Content = "Allow reviewed hardware changes" };
+        private readonly Button connect = new Button { Content = "Connect" }, prepare = new Button { Content = "Review change" }, apply = new Button { Content = "Apply once" };
+        private readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        private RemoteSSH transport;
+        private string selected, token;
+        private long deadline;
+        private int generation;
+        private bool busy, updating;
+        private Dictionary<string, object> snapshot;
+        private static readonly string[] Helpers = {
+            "C:/Program Files/Time Card/Remote Bridge/TimeCardRemoteBridge.exe",
+            "/Applications/TimeCardTerminalBridge.app/Contents/MacOS/timecard-terminal-bridge",
+            "/usr/local/bin/timecard-remote-bridge" };
+        public RemoteWindow()
+        {
+            Title = "Remote Time Card"; Width = 980; Height = 780; MinWidth = 700; MinHeight = 600;
+            Background = new SolidColorBrush(Color.FromRgb(12, 23, 37)); Foreground = Brushes.White;
+            var root = new DockPanel { Margin = new Thickness(22) }; Content = root;
+            var top = new StackPanel(); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
+            top.Children.Add(new TextBlock { Text = "Remote Time Card", FontSize = 27, FontWeight = FontWeights.SemiBold });
+            top.Children.Add(new TextBlock { Text = "Connect to a Windows, macOS or Linux hardware host using its trusted SSH identity.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 14) });
+            platform.ItemsSource = new[] { "Windows host", "macOS host", "Linux host" }; platform.SelectedIndex = 0;
+            platform.SelectionChanged += (s, e) => helper.Text = Helpers[platform.SelectedIndex]; helper.Text = Helpers[0];
+            Row(top, "Hardware host (SSH alias or user@address)", host);
+            Row(top, "Host operating system", platform); Row(top, "Absolute helper path on the hardware host", helper);
+            top.Children.Add(control);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 10) };
+            buttons.Children.Add(connect); var disconnect = new Button { Content = "Disconnect", Margin = new Thickness(8, 0, 0, 0) }; buttons.Children.Add(disconnect);
+            var export = new Button { Content = "Export snapshot", Margin = new Thickness(8, 0, 0, 0) }; buttons.Children.Add(export); top.Children.Add(buttons);
+            connect.Click += async (s, e) => await Connect(); disconnect.Click += (s, e) => Disconnect("Disconnected. Reconnect explicitly."); export.Click += (s, e) => Export();
+            Row(top, "Remote card", cards); cards.DisplayMemberPath = "Name"; cards.SelectionChanged += async (s, e) => { if (!updating && !busy && cards.SelectedItem is RemoteCard) { selected = ((RemoteCard)cards.SelectedItem).Id; ClearReview(); await Refresh(); } };
+            status.TextWrapping = TextWrapping.Wrap; top.Children.Add(status);
+            clock.FontSize = 25; clock.FontFamily = new FontFamily("Consolas"); clock.Margin = new Thickness(0, 12, 0, 12); top.Children.Add(clock);
+            var bottom = new StackPanel { Margin = new Thickness(0, 12, 0, 0) }; DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
+            Row(bottom, "Hardware action", action); Row(bottom, "Arguments (comma separated)", args);
+            bottom.Children.Add(new TextBlock { Text = "Source: ID. SMA: connector, input/output/disabled, function ID. Frequency: counter, integration seconds.", TextWrapping = TextWrapping.Wrap });
+            bottom.Children.Add(prepare); prepare.Click += async (s, e) => await Prepare();
+            reviewText.TextWrapping = TextWrapping.Wrap; reviewText.Margin = new Thickness(0, 8, 0, 6); bottom.Children.Add(reviewText);
+            Row(bottom, "Type APPLY after reviewing the target and effects", confirm); bottom.Children.Add(apply); apply.Click += async (s, e) => await Apply();
+            confirm.TextChanged += (s, e) => UpdateControls(); args.TextChanged += (s, e) => ClearReview(); action.SelectionChanged += (s, e) => ClearReview();
+            detail.IsReadOnly = true; detail.FontFamily = new FontFamily("Consolas"); detail.TextWrapping = TextWrapping.Wrap;
+            detail.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; detail.Background = Brushes.Transparent; detail.Foreground = Brushes.White; root.Children.Add(detail);
+            timer.Tick += async (s, e) => { if (!busy && token == null) await Refresh(); else UpdateControls(); };
+            Closed += (s, e) => Disconnect("Closed."); UpdateControls();
+            status.Text = "Read-only until you explicitly allow reviewed changes. Authentication uses existing OpenSSH keys and known hosts; no passwords are saved.";
+        }
+        private static void Row(Panel panel, string label, Control field)
+        {
+            panel.Children.Add(new Label { Content = label, Target = field, Foreground = Brushes.White, Padding = new Thickness(0, 7, 0, 3) });
+            field.MinHeight = 27; panel.Children.Add(field);
+        }
+        private void UpdateControls()
+        {
+            bool connected = transport != null; host.IsEnabled = helper.IsEnabled = platform.IsEnabled = control.IsEnabled = !connected && !busy;
+            connect.IsEnabled = !connected && !busy; cards.IsEnabled = connected && !busy && token == null;
+            prepare.IsEnabled = connected && !busy && selected != null && control.IsChecked == true && action.SelectedItem != null;
+            apply.IsEnabled = connected && !busy && token != null && confirm.Text == "APPLY" && Stopwatch.GetTimestamp() <= deadline;
+            args.IsEnabled = action.IsEnabled = connected && !busy && token == null;
+        }
+        private void ClearReview() { token = null; confirm.Text = ""; reviewText.Text = ""; UpdateControls(); }
+        private void Disconnect(string message)
+        {
+            generation++; timer.Stop(); var previous = transport; transport = null; if (previous != null) previous.Dispose();
+            busy = false; selected = null; ClearReview(); snapshot = null; clock.Text = "No live remote data"; detail.Text = ""; status.Text = message; UpdateControls();
+        }
+        private async Task Connect()
+        {
+            if (busy || transport != null) return;
+            busy = true; UpdateControls(); int current = ++generation;
+            try
+            {
+                string targetHost = host.Text.Trim(), targetHelper = helper.Text; bool allowControl = control.IsChecked == true;
+                var started = await Task.Run(() => new RemoteSSH(targetHost, targetHelper, allowControl));
+                if (current != generation) { started.Dispose(); return; }
+                transport = started; busy = false; await Refresh(); if (transport != null) timer.Start();
+            }
+            catch (Exception ex) { if (current == generation) Disconnect("Connection failed: " + Json.Clean(ex.Message)); }
+        }
+        private async Task Refresh()
+        {
+            if (transport == null || busy) return;
+            busy = true; UpdateControls(); int current = generation; var session = transport;
+            var request = Json.Object("op", "snapshot"); if (selected != null) request["service"] = selected;
+            try
+            {
+                var data = await Task.Run(() => session.Request(request));
+                if (current != generation) return;
+                Json.ValidateSnapshot(data, selected); snapshot = data;
+                var inventory = Json.Array(Json.Value(data, "cards")).Select(c => new RemoteCard { Id = Json.Text(Json.Map(c), "id"), Name = Json.Clean(Json.Text(Json.Map(c), "name")) }).ToList();
+                updating = true; cards.ItemsSource = inventory;
+                if ((bool)Json.Value(data, "connected")) selected = Json.Text(data, "service");
+                cards.SelectedItem = inventory.FirstOrDefault(c => c.Id == selected); updating = false;
+                if (!(bool)Json.Value(data, "connected")) { clock.Text = "Select an available card"; detail.Text = ""; status.Text = "SSH connected. No card is selected or the selected card disappeared. No fallback was selected."; return; }
+                clock.Text = Json.Text(data, "phc_seconds") + "." + Convert.ToUInt32(Json.Value(data, "phc_nanoseconds"), CultureInfo.InvariantCulture).ToString("D9", CultureInfo.InvariantCulture) + " (raw PHC)";
+                status.Text = "Received " + DateTime.Now.ToString("T", CultureInfo.CurrentCulture) + " from " + host.Text + ". Raw PHC epoch is unqualified; SSH delay is not timing accuracy.";
+                detail.Text = Json.Clean(Json.Serializer().Serialize(data));
+                var advertised = Json.Array(Json.Value(data, "actions")).OfType<string>().ToList();
+                if (!data.ContainsKey("actions")) advertised.AddRange(new[] { "source", "sma", "frequency" });
+                var old = action.SelectedItem as string; action.ItemsSource = advertised.Where(a => new[] { "source", "sma", "frequency" }.Contains(a)).ToList(); action.SelectedItem = old;
+            }
+            catch (Exception ex) { if (current == generation) Disconnect("Remote read failed: " + Json.Clean(ex.Message)); }
+            finally { if (current == generation) { busy = false; UpdateControls(); } }
+        }
+        private async Task Prepare()
+        {
+            if (!prepare.IsEnabled) return; ClearReview(); busy = true; UpdateControls(); int current = generation; var session = transport;
+            var request = Json.Object("op", "prepare", "service", selected, "action", (string)action.SelectedItem, "args", args.Text.Split(',').Select(a => a.Trim()).ToArray());
+            try
+            {
+                var data = await Task.Run(() => session.Request(request)); if (current != generation) return;
+                var review = Json.Map(Json.Value(data, "review")); int seconds = Convert.ToInt32(Json.Value(review, "expires_seconds"), CultureInfo.InvariantCulture);
+                if (Json.Text(review, "service") != selected || seconds < 1 || seconds > 120 || string.IsNullOrEmpty(Json.Text(review, "token"))) throw new InvalidDataException("Mismatched review; nothing was applied.");
+                token = Json.Text(review, "token"); deadline = Stopwatch.GetTimestamp() + seconds * Stopwatch.Frequency;
+                reviewText.Text = Json.Clean(Json.Text(review, "summary") + "\n" + Json.Text(review, "detail"));
+            }
+            catch (Exception ex) { if (current == generation) { ClearReview(); status.Text = "Review failed: " + Json.Clean(ex.Message); } }
+            finally { if (current == generation) { busy = false; UpdateControls(); } }
+        }
+        private async Task Apply()
+        {
+            if (!apply.IsEnabled) return;
+            var request = Json.Object("op", "apply", "service", selected, "token", token); ClearReview(); busy = true; UpdateControls(); int current = generation; var session = transport;
+            try { await Task.Run(() => session.Request(request)); if (current == generation) status.Text = "Remote operation completed once. Reading current state."; }
+            catch (Exception ex) { if (current == generation) { Disconnect("Remote change failed or its outcome is unknown. Inspect the card before retrying. " + Json.Clean(ex.Message)); return; } }
+            finally { if (current == generation) { busy = false; UpdateControls(); } }
+            if (current == generation) await Refresh();
+        }
+        private void Export()
+        {
+            if (snapshot == null) return;
+            var dialog = new SaveFileDialog { Filter = "JSON snapshot|*.json", FileName = "TimeCard-remote-snapshot.json" };
+            if (dialog.ShowDialog(this) == true) File.WriteAllText(dialog.FileName, Json.Serializer().Serialize(Json.Object("host", host.Text, "received_at", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture), "snapshot", snapshot)));
+        }
+        private sealed class RemoteCard { public string Id { get; set; } public string Name { get; set; } }
+    }
+}

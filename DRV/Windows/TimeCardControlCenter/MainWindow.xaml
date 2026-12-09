@@ -272,6 +272,7 @@
                                     </EventTrigger>
                                 </Border.Triggers>
                             </Border>
+                            <Button Content="Remote Time Card" Click="OpenRemoteTimeCard_Click" Style="{StaticResource SecondaryButton}" Margin="20,0,20,12" />
                             <TextBlock x:Name="SidebarWorkspaceLabel" Text="WORKSPACES" Style="{StaticResource Label}" Margin="26,0,0,10" />
                         </StackPanel>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"

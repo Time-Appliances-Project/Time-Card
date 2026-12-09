@@ -41,6 +41,7 @@
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.Xml" />
+    <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Xaml" />
     <Reference Include="WindowsBase" />
     <Reference Include="PresentationCore" />
@@ -89,6 +90,10 @@
       <DependentUpon>SplashWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Models.cs" />
+    <Compile Include="RemoteWindow.cs" />
+    <Compile Include="MainWindow.Remote.cs" />
+    <Compile Include="..\..\Remote\RemoteProtocol.cs"><Link>Shared\RemoteProtocol.cs</Link></Compile>
+    <Compile Include="..\..\Remote\RemoteSSH.cs"><Link>Shared\RemoteSSH.cs</Link></Compile>
     <Compile Include="NativeDiscipline.cs" />
     <Compile Include="..\TimeCardOscillatord\NativeGnssSession.cs"><Link>NativeGnssSession.cs</Link></Compile>
     <Compile Include="OscillatordClient.cs" />
