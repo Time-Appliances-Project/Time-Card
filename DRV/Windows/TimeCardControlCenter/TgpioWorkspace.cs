@@ -3,6 +3,7 @@ using Microsoft.Win32;
 using System;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -60,6 +61,8 @@ namespace TimeCardControlCenter
         private readonly TgpioPinSettings[] appliedPins = new TgpioPinSettings[2];
         private bool disposed, busy, polling;
         private long skippedPolls;
+        private readonly long[] activityTicks = new long[2];
+        private readonly DateTime[] activityEpochs = new DateTime[2];
         public TgpioWorkspace()
         {
             Resources.Add(typeof(TabItem), XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='TabItem'>
@@ -241,6 +244,7 @@ namespace TimeCardControlCenter
                 clock.Select(settings.ClockMode, latest.CrossTimestamp, client.Information.TscNumerator, client.Information.TscDenominator);
                 if (clock.Mode == TgpioClockMode.Adjustable) clock.Adjust(latest.CrossTimestamp.ArtCycles, settings.ClockOffsetNanoseconds, settings.RateTrimPartsPerBillion);
                 ConfigureAnalysis(); analysis.Process(latest); timestamps.Clear(); measurements.Clear(); skippedPolls = 0;
+                for (int i = 0; i < 2; i++) { activityTicks[i] = Stopwatch.GetTimestamp(); activityEpochs[i] = DateTime.MinValue; }
                 bool writable = (client.Access & BrokerAccess.Configure) != 0;
                 information.Text = string.Format(CultureInfo.InvariantCulture,
                     "Driver {0} | ART {1:N0} Hz | {2:0.###} ns/tick | {3} block(s) | {4} | {5}", client.Information.DriverVersion,
@@ -307,6 +311,7 @@ namespace TimeCardControlCenter
                 foreach (uint block in batch.ResetBlocks) Log("Capture epoch changed on pin " + block + ". Pending TDC pair discarded.");
                 foreach (TgpioTimestampRecord row in batch.Timestamps)
                 {
+                    activityTicks[row.Block] = Stopwatch.GetTimestamp();
                     AddBounded(timestamps, row); if (row.IntervalNanoseconds.HasValue) pins[row.Block].Trace.Add(row.IntervalNanoseconds.Value);
                     if (row.OverwrittenEvents > 0 || verbose.IsChecked == true)
                         Log(string.Format(CultureInfo.InvariantCulture, "Capture pin={0} ART={1} counter={2} overwritten={3}", row.Block, row.ArtTicks, row.Counter, row.OverwrittenEvents));
@@ -334,10 +339,11 @@ namespace TimeCardControlCenter
                     string.Format(CultureInfo.InvariantCulture, "Hardware output | ART period {0:0.###} ns | tracked level {1}",
                         (decimal)b.Interval * 2 * 1000000000m / client.Information.ArtFrequencyHz, b.TrackedHigh ? "high" : "low");
                 TgpioStatistics s = analysis.Intervals(i);
-                DateTime last = analysis.LastObservedUtc(i);
-                DateTime observedSince = last == DateTime.MinValue ? analysis.StartedUtc(i) : last;
-                bool stalled = b.Direction == TgpioDirection.Input && observedSince != DateTime.MinValue &&
-                    (snapshot.ObservedUtc - observedSince).TotalMilliseconds > (double)(settings.ExpectedInputPeriodNanoseconds * 3 / 1000000m);
+                DateTime epoch = analysis.StartedUtc(i);
+                if (activityEpochs[i] != epoch) { activityEpochs[i] = epoch; activityTicks[i] = Stopwatch.GetTimestamp(); }
+                double ageMilliseconds = (Stopwatch.GetTimestamp() - activityTicks[i]) * 1000.0 / Stopwatch.Frequency;
+                bool stalled = b.Direction == TgpioDirection.Input && epoch != DateTime.MinValue &&
+                    ageMilliseconds > (double)(settings.ExpectedInputPeriodNanoseconds * 3 / 1000000m);
                 pins[i].Statistics.Text = Stats("Intervals", s) + "\nOverwritten: " + analysis.Overwritten(i) + (stalled ? " | Input signal stalled" : "");
             }
             tdcStats.Text = Stats("TDC (ns)", analysis.TdcStatistics) + string.Format(CultureInfo.InvariantCulture,
