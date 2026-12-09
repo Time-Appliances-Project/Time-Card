@@ -67,7 +67,7 @@ $manifest=@"
       <uap:VisualElements DisplayName="Time Card Control Center" Description="Local and remote Time Card hardware dashboard and diagnostics" BackgroundColor="#081725" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" />
       <Extensions><uap3:Extension Category="windows.appExecutionAlias" Executable="TimeCardControlCenter.exe" EntryPoint="Windows.FullTrustApplication"><uap3:AppExecutionAlias><desktop:ExecutionAlias Alias="TimeCardControlCenter.exe" /></uap3:AppExecutionAlias></uap3:Extension></Extensions>
     </Application>
-    <Application Id="RemoteBridge" Executable="RemoteBridge\TimeCardRemoteBridge.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="RemoteBridge" Executable="RemoteBridge\TimeCardRemoteBridge.exe" EntryPoint="Windows.FullTrustApplication" desktop4:Subsystem="console" desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="Time Card Remote Bridge" Description="Optional SSH console helper for Time Card hardware" AppListEntry="none" BackgroundColor="#081725" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" />
       <Extensions>
         <uap5:Extension Category="windows.appExecutionAlias" Executable="RemoteBridge\TimeCardRemoteBridge.exe" EntryPoint="Windows.FullTrustApplication">
