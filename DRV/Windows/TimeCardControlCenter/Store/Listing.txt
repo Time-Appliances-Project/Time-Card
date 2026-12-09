@@ -28,4 +28,4 @@ Hardware information is processed on your client and the hardware host you selec
 Developed by Ahmad Byagowi. Hardware setup and support: clk@wiwistamp.com.
 
 Release notes
-Version 1.54.0 adds Remote Time Card over SSH for Windows, macOS and Linux hardware hosts, explicit card selection, live raw PHC telemetry, supported timing I/O status and JSON snapshot export. Remote access is read-only by default; supported changes require review and confirmation. The Windows host helper is included. Local hardware access continues to use the separate signed hardware setup and broker.
+Version 1.54.1 fixes Windows remote-host activation through a registered console launch alias. The helper stays inside its protected Store package. Version 1.54 adds Remote Time Card over SSH for Windows, macOS and Linux hardware hosts, explicit card selection, live raw PHC telemetry, supported timing I/O status and JSON snapshot export. Remote access is read-only by default; supported changes require review and confirmation. The Windows host helper is included. Local hardware access continues to use the separate signed hardware setup and broker.

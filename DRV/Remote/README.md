@@ -6,8 +6,9 @@ This development feature lets a Control Center client read a Time Card hosted
 on Windows, macOS or Linux. It uses the macOS development app's existing
 protocol-1 JSON-lines helper over an authenticated SSH channel. No network
 listener, automatic firewall rule, password storage or host-key bypass is added.
-The published Windows Store app 1.53 and hardware setup are unchanged. Windows
-client 1.54 is a development build until qualification and Store publication.
+Windows Store client 1.54 is published. Version 1.54.1 adds the registered
+console alias required to host its packaged helper through Windows SSH. The
+kernel driver and signed hardware setup remain unchanged.
 
 ## Hardware hosts
 
@@ -22,18 +23,26 @@ SSH account's existing permissions. It never elevates itself or grants access.
 | Linux | `/usr/local/bin/timecard-remote-bridge` | Python 3, `ptp_ocp`, read permission on the selected `/dev/ptpN`, and sysfs access |
 
 Build the Windows helper with `DRV/Windows/build-gui.cmd release`. Store app
-1.54 packages it under `RemoteBridge/TimeCardRemoteBridge.exe`; Microsoft signs
-the containing MSIX after certification. It is not included in hardware setup
-1.53. On a Windows host, install the app for the SSH account and obtain its
-installed helper path with:
+1.54.1 packages it under `RemoteBridge/TimeCardRemoteBridge.exe` and registers
+its console execution alias; Microsoft signs the containing MSIX after
+certification. It is not included in hardware setup 1.53. On a Windows host,
+install the app for the SSH account and obtain that account's package-specific
+alias in PowerShell:
 
 ```powershell
-(Get-AppxPackage AhmadByagowi.TimeCardControlCenter).InstallLocation + '\RemoteBridge\TimeCardRemoteBridge.exe'
+$package = Get-AppxPackage AhmadByagowi.TimeCardControlCenter
+Join-Path $env:LOCALAPPDATA ('Microsoft\WindowsApps\' + $package.PackageFamilyName + '\TimeCardRemoteBridge.exe')
 ```
 
-Enter that absolute path in the client or the SSH key's forced command. Update
-the configured path when an app update changes the installed package directory.
-Keep the helper inside the installed package. It does not run automatically,
+Enter that absolute alias path in the client or the SSH key's forced command.
+The alias activates the console helper with package identity and retains its
+stdin/stdout transport. Direct execution of the payload under
+`Program Files\WindowsApps` fails with `Access is denied` in a Store install.
+The package-specific alias remains stable across app updates and avoids alias
+collisions with other packages. If disabled, enable `TimeCardRemoteBridge.exe`
+in Windows Settings, Apps, Advanced app settings, App execution aliases.
+Do not change WindowsApps permissions or move the helper out of its package.
+It does not run automatically,
 enable SSH, or configure permissions. A standalone helper distributed outside
 that package requires separate signing for production distribution.
 For Linux, install the executable `timecard-remote-bridge` from this directory
@@ -43,7 +52,7 @@ an explicit `--control` helper session.
 
 ## Clients
 
-**Windows development app:** choose **Remote Time Card**, select the host OS,
+**Windows app:** choose **Remote Time Card**, select the host OS,
 enter an SSH alias or `user@host`, check the host-side helper path, and Connect.
 The remote window pauses local polling. Multiple cards require an explicit
 selection. Configuration is off by default; enable reviewed changes before
@@ -62,7 +71,7 @@ preserving the current App Store edition's exclusion of SSH mode.
 ```sh
 timecard-control-center --remote-host user@host --remote-bridge /usr/local/bin/timecard-remote-bridge
 timecard-control-center-tui --remote-host user@mac --remote-bridge /Applications/TimeCardTerminalBridge.app/Contents/MacOS/timecard-terminal-bridge --plain
-timecard-control-center-tui --remote-host user@windows --remote-bridge 'C:/Program Files/Time Card/Remote Bridge/TimeCardRemoteBridge.exe' --plain
+timecard-control-center-tui --remote-host user@windows --remote-bridge 'C:/Users/USERNAME/AppData/Local/Microsoft/WindowsApps/TimeCardRemoteBridge.exe' --plain
 ```
 
 The Linux dashboard and terminal client provide remote observation. Their
@@ -159,3 +168,5 @@ offsets and the intentionally launched Windows OpenSSH process.
 
 The public 1.53 release remains the supported installation until the new
 cross-platform build completes hardware qualification and release signing.
+
+Windows activation references: [packaging extensions](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/desktop-to-uwp-extensions#start-your-application-by-using-an-alias) and [console alias schema](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-uap5-appexecutionalias).

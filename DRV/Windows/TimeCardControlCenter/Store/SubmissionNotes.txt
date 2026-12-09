@@ -1,4 +1,4 @@
-Time Card Control Center 1.54.0 reviewer notes
+Time Card Control Center 1.54.1 reviewer notes
 Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
 Product: 9NQJ789T89VQ
@@ -32,14 +32,18 @@ operation. The new Windows and Linux helpers exclude firmware, EEPROM and
 Windows host-clock writes. Unsupported host operations remain unavailable.
 
 The MSIX contains an optional console helper at
-RemoteBridge/TimeCardRemoteBridge.exe. It is invoked only by an administrator
+RemoteBridge/TimeCardRemoteBridge.exe. Version 1.54.1 adds a separate hidden
+application entry and console execution alias, TimeCardRemoteBridge.exe. SSH
+hosts launch its package-specific alias under the account's LocalAppData,
+Microsoft/WindowsApps directory. The alias supplies package identity and
+console stdin/stdout; direct Store-payload execution returned Access is denied. It is invoked only by an administrator
 who explicitly configures a Windows hardware host for SSH access. It uses the
 existing native driver or local hardware broker under the calling account's
 existing permissions. It does not elevate or start automatically. Its default
 mode rejects changes; --control is required in addition to the normal host
 permissions and per-operation confirmation. This helper is packaged inside
-the MSIX so Store package integrity protects its distribution. An installed
-package path can change on update, so host setup documents path verification.
+the MSIX so Store package integrity protects its distribution. The account's package-specific alias remains stable across updates. Host setup
+documents alias verification without changing WindowsApps permissions.
 
 Local hardware access retains the published 1.53 architecture: a separate
 ASIX-signed Time Card Hardware Setup installs the Microsoft WHCP-signed 1.52
@@ -55,7 +59,7 @@ Remote access requires an administrator-configured lab host and is optional;
 it does not auto-connect to any endpoint. A remote-only client needs no local
 Time Card or kernel driver.
 
-WACK 10.0.26100.9457 reports overall PASS: all required checks pass, with 23
+The preceding 1.54.0 candidate passed WACK 10.0.26100.9457 overall: all required checks pass, with 23
 of 24 individual checks passing. The optional Blocked executables check has
 verified binary-data false positives: UI offset 0xb9e7 is the IL ldstr opcode
 and metadata token 0x70006765 for "Hierarchy:    ", not a reg command. The cmD
