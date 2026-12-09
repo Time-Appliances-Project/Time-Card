@@ -367,7 +367,7 @@ Assert-Sequence $timestamp @(
     'STATUS_DEVICE_DATA_ERROR') `
     'timestamp configuration does not restore its prior state on failure'
 
-Write-Host '=== 1.52 driver / 1.43 compatible user-space metadata ==='
+Write-Host '=== 1.52 driver / ABI 15 compatible user-space metadata ==='
 Assert-Match $inf 'DriverVer\s*=\s*11/14/2026,1\.52\.0\.0' `
     'INF version is not 1.52.0.0'
 Assert-Match $inf 'Standard,NTamd64\.10\.0\.1\.\.22000' `
@@ -380,9 +380,12 @@ Assert-Match $providerResource 'FILEVERSION\s+1,43,0,0' `
 Assert-Match $providerBuild `
     'rc\.exe[\s\S]*?timecard_time_provider\.rc[\s\S]*?timecard_time_provider\.res' `
     'the W32Time provider build does not link its version resource'
-Assert-Match $controlAssembly `
-    'AssemblyFileVersion\("1\.43\.0\.0"\)' `
-    'Control Center file version is not 1.43.0.0'
+$controlVersion = [regex]::Match($controlAssembly,
+    'AssemblyFileVersion\("([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)"\)')
+if (-not $controlVersion.Success -or
+    [version]$controlVersion.Groups[1].Value -lt [version]'1.43.0.0') {
+    throw 'Control Center file metadata is missing or predates ABI 15 support.'
+}
 Assert-Match $serviceAssembly `
     'AssemblyFileVersion\("1\.43\.0\.0"\)' `
     'oscillatord service file version is not 1.43.0.0'
