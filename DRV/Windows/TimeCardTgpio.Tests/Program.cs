@@ -169,6 +169,13 @@ internal static class Program
         a.ResetStatistics();
         Check(a.Intervals(0).Count == 0 && a.Overwritten(0) == 0, "reset statistics");
         Check(a.Process(S(C(0, 105, 143750000))).Timestamps.Count == 0, "reset statistics retains capture baseline");
+        a = new TgpioAnalysis(25000000); a.Process(S(C(0, 0, 0)));
+        b = a.Process(S(C(0, 1, 2500000000000UL)));
+        Check(b.Timestamps[0].IntervalNanoseconds == null && a.Intervals(0).Count == 0, "first edge after an empty latch is not an interval since ART zero");
+        b = a.Process(S(C(0, 2, 2500025000000UL)));
+        Check(b.Timestamps[0].IntervalNanoseconds == 1000000000m, "second edge starts valid fresh-input interval statistics");
+        a.ResetPin(0); a.Process(S(C(0, 20, 25000000))); b = a.Process(S(C(0, 21, 2500000000000UL)));
+        Check(b.Timestamps[0].IntervalNanoseconds == null, "rearming discards an old latch from the previous input epoch");
     }
     private static TgpioAnalysis Armed(uint start)
     {

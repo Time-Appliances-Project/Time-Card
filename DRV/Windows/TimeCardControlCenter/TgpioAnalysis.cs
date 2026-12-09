@@ -32,7 +32,7 @@ namespace TimeCardControlCenter
     {
         private sealed class Pin
         {
-            internal bool Baseline;
+            internal bool Baseline, HasCapture, SkipBaselineInterval;
             internal ulong Count, Art;
             internal DateTime LastObservedUtc, StartedUtc;
             internal readonly TgpioStatistics Intervals = new TgpioStatistics();
@@ -76,7 +76,7 @@ namespace TimeCardControlCenter
         }
         public void ResetPin(uint block)
         {
-            Pin p = GetPin(block); p.Baseline = false; p.Lost = 0;
+            Pin p = GetPin(block); p.Baseline = false; p.HasCapture = false; p.SkipBaselineInterval = true; p.Lost = 0;
             p.Intervals.Reset(); p.Phases.Reset(); p.LastObservedUtc = p.StartedUtc = DateTime.MinValue;
             pending = false;
         }
@@ -102,19 +102,21 @@ namespace TimeCardControlCenter
                 if (!pin.Baseline)
                 {
                     pin.StartedUtc = snapshot.ObservedUtc; pin.Baseline = true; pin.Count = capture.EventCount; pin.Art = capture.ArtCycles;
+                    pin.HasCapture = !pin.SkipBaselineInterval && (capture.EventCount != 0 || capture.ArtCycles != 0);
+                    pin.SkipBaselineInterval = false;
                     continue;
                 }
                 ulong delta = unchecked(capture.EventCount - pin.Count);
                 if (delta == 0) continue;
                 if (delta > ulong.MaxValue / 2 || capture.ArtCycles < pin.Art)
                 {
-                    pin.Count = capture.EventCount; pin.Art = capture.ArtCycles;
+                    pin.Count = capture.EventCount; pin.Art = capture.ArtCycles; pin.HasCapture = capture.EventCount != 0 || capture.ArtCycles != 0;
                     pending = false; batch.ResetBlocks.Add(block); continue;
                 }
                 ulong lost = delta - 1;
                 pin.Lost = AddSaturated(pin.Lost, lost);
-                decimal span = Nanoseconds((decimal)capture.ArtCycles - pin.Art);
-                decimal? interval = delta == 1 ? (decimal?)span : null;
+                decimal? span = pin.HasCapture ? (decimal?)Nanoseconds((decimal)capture.ArtCycles - pin.Art) : null;
+                decimal? interval = delta == 1 ? span : null;
                 if (interval.HasValue) pin.Intervals.Add(interval.Value);
                 decimal phase = Nanoseconds(capture.ArtCycles % frequency);
                 if (phase >= 500000000m) phase -= 1000000000m;
@@ -128,7 +130,7 @@ namespace TimeCardControlCenter
                 };
                 batch.Timestamps.Add(record);
                 if (tdcEnabled) Pair(capture, lost, snapshot.ObservedUtc, batch);
-                pin.Count = capture.EventCount; pin.Art = capture.ArtCycles;
+                pin.Count = capture.EventCount; pin.Art = capture.ArtCycles; pin.HasCapture = true;
             }
             return batch;
         }
