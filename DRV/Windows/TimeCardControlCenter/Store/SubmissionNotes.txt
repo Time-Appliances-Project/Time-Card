@@ -3,85 +3,27 @@ Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
 Product: 9NQJ789T89VQ
 
-This update adds optional SSH access to a Time Card on a Windows, macOS or
-Linux hardware host. The app continues to run as the interactive user. Its
-only restricted capability is the previously approved runFullTrust. It does
-not request allowElevation, restart through UAC, install a driver or service,
-enable SSH, create a network listener, or change firewall or account policy.
+This update fixes Windows SSH hosting of the packaged remote helper. It retains the existing ControlCenter application identity, desktop launch and standard-user broker access. The only restricted capability is the previously approved runFullTrust. The MSIX does not install drivers or services, request allowElevation, restart through UAC, enable SSH, create a listener, or change firewall or account policy.
 
-The app invokes the Windows OpenSSH client only after the user enters a host
-and absolute helper path and selects Connect. It uses existing SSH keys,
-BatchMode, strict known-host verification, and disabled SSH forwarding. A
-first-use host identity must be verified separately with OpenSSH. The app
-never asks for or stores an SSH password. No company-hosted service or app
-account is required. A disconnected session does not reconnect or replay
-writes automatically.
+Remote access is optional. The client invokes Windows OpenSSH only after the user enters a host and absolute helper path and selects Connect. It uses existing SSH keys, BatchMode, strict known-host verification, and disabled forwarding. Users verify a new host separately with OpenSSH. The app never asks for or stores an SSH password. No company-hosted endpoint or app account is required. Disconnect does not automatically reconnect or replay changes.
 
-The Remote Time Card window is read-only by default. When multiple cards are
-present it requires an explicit selection, and never silently changes cards
-if one disappears. The helper returns bounded protocol-1 JSON frames. PHC
-seconds and card IDs retain exact integer values; the UI labels the clock as
-raw PHC with an unqualified epoch. Network latency is not reported as timing
-accuracy. Snapshot exports occur only on request.
+Remote Time Card is read-only by default. Multiple cards require explicit selection; a missing card never causes automatic selection of another. The helper exchanges bounded protocol-1 JSON frames. PHC seconds and 64-bit card IDs are decimal strings. The UI labels raw PHC with an unqualified epoch and does not present network latency as clock accuracy. Export requires a user action.
 
-Optional source, SMA and frequency configuration requires the user to enable
-reviewed changes before connecting, normal host-side permission, an expiring
-card-bound review, and typed APPLY confirmation. Reviews are single-use and
-validate the selected card and unchanged baseline immediately before the
-operation. The new Windows and Linux helpers exclude firmware, EEPROM and
-Windows host-clock writes. Unsupported host operations remain unavailable.
+Optional source, SMA and frequency changes require enabling reviewed changes before connection, normal host permission, an expiring card-bound review, and typed APPLY confirmation. Reviews are single-use and recheck identity and the unchanged setting before applying once. The Windows and Linux helpers exclude firmware, EEPROM and host-clock writes. Unsupported controls stay unavailable.
 
-The MSIX contains an optional console helper at
-RemoteBridge/TimeCardRemoteBridge.exe. Version 1.54.1 adds a console execution
-alias, TimeCardRemoteBridge.exe, under the existing ControlCenter app entry.
-The package declares exactly one application. SSH
-hosts launch its package-specific alias under the account's LocalAppData,
-Microsoft/WindowsApps directory. The alias supplies package identity and
-console stdin/stdout; direct Store-payload execution returned Access is denied. It is invoked only by an administrator
-who explicitly configures a Windows hardware host for SSH access. It uses the
-existing administrator token to open the native driver's device interface.
-Windows SSH tokens carry NETWORK membership, which the local-only broker
-intentionally rejects. The helper's administrator path does not modify either
-ACL, request elevation or change the desktop UI's broker policy. Limited local
-interactive helper sessions still use the broker; standard-user SSH hosting
-is unsupported. It does not elevate or start automatically. Its default
-mode rejects changes; --control is required in addition to the normal host
-permissions and per-operation confirmation. This helper is packaged inside
-the MSIX so Store package integrity protects its distribution. The account's package-specific alias remains stable across updates. Host setup
-documents alias verification without changing WindowsApps permissions.
+The MSIX includes RemoteBridge/TimeCardRemoteBridge.exe. Version 1.54.1 registers its console execution alias under the existing application, so the manifest still declares exactly one app. The account's package-specific alias under LocalAppData/Microsoft/WindowsApps supplies package identity and preserves redirected stdin/stdout. Direct Store-payload execution failed Access is denied. The helper stays inside its protected package; no WindowsApps ACL change is required. Independent console instances keep SSH sessions isolated. The former dashboard command-line alias is replaced by the helper alias; normal Start/Store launch is unchanged.
 
-Local hardware access retains the published 1.53 architecture: a separate
-ASIX-signed Time Card Hardware Setup installs the Microsoft WHCP-signed 1.52
-kernel driver (ABI 15) and authenticated local broker. The MSIX does not
-contain or install that driver or service. The broker accepts local named-pipe
-connections only and its delegated-write policy is unchanged.
+Windows hosting requires an explicitly configured administrator SSH account. Its NETWORK logon token is intentionally rejected by the local-only hardware broker. The console helper therefore uses the account's existing enabled administrator token to open the driver's device interface. It never elevates or changes either ACL. Limited local interactive helper sessions and the packaged desktop UI retain broker access. Standard-user SSH hosting is unsupported. The helper does not start automatically; its default mode rejects configuration, and --control additionally requires normal driver permission and per-operation confirmation.
 
-Testing without hardware
-Open Settings and enable Demo to display clearly labeled synthetic data.
-Demo requires neither the driver nor administrator permission. No external
-endpoint, password or hardware is needed to test navigation and demo views.
-Remote access requires an administrator-configured lab host and is optional;
-it does not auto-connect to any endpoint. A remote-only client needs no local
-Time Card or kernel driver.
+Local hardware retains the published 1.53 architecture: the separate ASIX-signed hardware setup installs Microsoft WHCP-signed driver 1.52 (ABI 15) and an authenticated local broker. Neither is inside the MSIX. The broker's local-only connection and delegated-write policies are unchanged.
 
-The preceding 1.54.0 candidate passed WACK 10.0.26100.9457 overall: all required checks pass, with 23
-of 24 individual checks passing. The optional Blocked executables check has
-verified binary-data false positives: UI offset 0xb9e7 is the IL ldstr opcode
-and metadata token 0x70006765 for "Hierarchy:    ", not a reg command. The cmD
-bytes at UI offsets 0x1170c9 and 0x3f0c92, and helper offset 0x29292, are inside
-PNG icon data (RT_ICON 3/5/0 and its identical managed resource). Neither
-executable launches reg or cmd. Process.Start intentionally launches the
-Windows OpenSSH client. The complete WACK report and byte-level evidence are
-retained with this candidate's qualification records.
+Without hardware, open Settings and enable Demo for clearly labeled synthetic data. Demo needs no driver, administrator, external endpoint or password. A remote-only client needs no local Time Card or kernel driver. Native host/client feature coverage depends on hardware and advertised capabilities; not every OS/hardware pairing has been physically qualified.
 
-The listing, in-package QuickStart and dated privacy policy explain native
-hardware requirements, optional remote transfers, SSH host trust, feature
-availability, and the limits of raw clock data. Live development checks have
-read Windows-hosted WiWi and Orolia/Safran ART from Windows and macOS clients;
-the Rust terminal client has read Windows-hosted WiWi. All native host/client
-hardware combinations have not been physically qualified.
+Qualification: native Windows product, protocol, WPF and packaging checks pass. Installed-helper checks run from unpackaged limited-user PowerShell and administrator SSH, covering both WiWi and Orolia/Safran ART, advancing clocks, independent sessions, read-only denial, missing targets and EOF. A macOS client reads both cards through the installed alias. Windows Store client remote observation is also checked on a separate PC.
+
+WACK 10.0.26100.9457 passes overall, full run: all required checks pass, 23/24 individual checks pass. The optional Blocked executables flag is verified binary data: UI 0xb9e7 is IL ldstr plus token 0x70006765 for "Hierarchy:    "; cmD at UI 0x1170e5/0x3f0c92 and helper 0x29292 is PNG icon data. Neither executable launches reg or cmd. Process.Start launches Windows OpenSSH. Full reports and byte-level evidence are retained.
 
 Store: https://apps.microsoft.com/detail/9NQJ789T89VQ
 Hardware setup: https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0
 Remote setup: https://github.com/Time-Appliances-Project/Time-Card/tree/master/DRV/Remote
-Privacy policy: https://github.com/Time-Appliances-Project/Time-Card/blob/master/DRV/Windows/TimeCardControlCenter/Store/PrivacyPolicy.txt
+Privacy: https://github.com/Time-Appliances-Project/Time-Card/blob/master/DRV/Windows/TimeCardControlCenter/Store/PrivacyPolicy.txt
