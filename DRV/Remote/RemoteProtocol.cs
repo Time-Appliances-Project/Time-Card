@@ -125,6 +125,7 @@ namespace TimeCardRemote
         }
         public Dictionary<string, object> Handle(Dictionary<string, object> request)
         {
+            if (change != null && Stopwatch.GetTimestamp() > expires) Cancel();
             var op = Json.Text(request, "op");
             if (op == "cancel") { Cancel(); return Json.Object("cancelled", true); }
             if (op != "snapshot" && op != "prepare" && op != "apply") throw new InvalidDataException("Unknown operation.");

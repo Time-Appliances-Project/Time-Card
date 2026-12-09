@@ -36,6 +36,8 @@ enter an SSH alias or `user@host`, check the host-side helper path, and Connect.
 The remote window pauses local polling. Multiple cards require an explicit
 selection. Configuration is off by default; enable reviewed changes before
 connecting to use supported actions. Review the target, then type `APPLY`.
+Choose **Cancel review** to discard it and resume monitoring. Expired reviews
+are canceled automatically; removed cards disable configuration controls.
 
 **macOS development app:** select **Remote Time Card** and choose the host's
 helper in connection settings. The compatibility patch in
@@ -98,6 +100,16 @@ accepts one leading UTF-8 preamble, matching the macOS and Linux JSON parsers;
 - `DRV/Windows/tools/test-remote-timecard.ps1` on Windows
 - Linux core/TUI `cargo test` and `cargo clippy` with `--no-default-features`
 - macOS development app `make check-remote`
+
+Live development qualification has exercised the macOS client and Rust
+terminal client against Windows-hosted WiWi revision 02 firmware `0x8011`
+and Orolia/Safran ART. Repeated snapshots preserved exact nanoseconds, card
+identity and read-only access. Windows WPF fixtures cover all three host
+schemas, review cancellation and expiry, removed cards and uncertain writes.
+The macOS and Linux SSH helpers have also been checked with no native card
+available; that establishes connection and discovery behavior, not physical
+hardware qualification on those operating systems. Full hardware coverage
+for every client/host combination remains separate release qualification.
 
 The public 1.53 release remains the supported installation until the new
 cross-platform build completes hardware qualification and release signing.

@@ -9,11 +9,11 @@ internal sealed class RemoteTests
 {
     private sealed class Hardware : IRemoteHardware
     {
-        internal bool Removed; internal int Writes;
+        internal bool Removed; internal int Writes, Disposals;
         public IList<Dictionary<string, object>> Cards() { return new[] { Json.Object("id", Removed ? "43" : "42", "name", "test card") }; }
         public Dictionary<string, object> Snapshot(string id) { return Json.Object("phc_seconds", "1796799999", "phc_nanoseconds", 123456789); }
         public RemoteChange Prepare(string service, string action, string[] args)
-        { if (action != "source") throw new ArgumentException("unsupported"); return new RemoteChange { Summary = "test", Detail = "test", Apply = () => { Writes++; return Json.Object("done", true); } }; }
+        { if (action != "source") throw new ArgumentException("unsupported"); return new RemoteChange { Summary = "test", Detail = "test", Apply = () => { Writes++; return Json.Object("done", true); }, Dispose = () => Disposals++ }; }
     }
     private static void Assert(bool valid, string message) { if (!valid) throw new Exception(message); }
     private static void Reject(Action action, string label) { try { action(); } catch (Exception) { return; } throw new Exception("Accepted " + label); }
@@ -30,6 +30,10 @@ internal sealed class RemoteTests
             var request = Json.Object("op", "apply", "service", "42", "token", Json.Text(review, "token"));
             session.Handle(request); Assert(hardware.Writes == 1, "apply not executed exactly once");
             Reject(() => session.Handle(request), "replayed token"); Assert(hardware.Writes == 1, "replay wrote");
+            Assert(hardware.Disposals == 1, "Applied review retained its handle");
+            session.Handle(Json.Object("op", "prepare", "action", "source", "args", new[] { "3" }));
+            typeof(BridgeSession).GetField("expires", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(session, 0L);
+            session.Handle(Json.Object("op", "snapshot")); Assert(hardware.Disposals == 2, "Expired review retained its handle after refresh");
             hardware.Removed = true; var missing = session.Handle(Json.Object("op", "snapshot"));
             Assert((bool)Json.Value(missing, "connected") == false, "silently retargeted missing card");
             Reject(() => session.Handle(Json.Object("op", "shell", "args", new[] { "whoami" })), "arbitrary operation");
@@ -40,7 +44,6 @@ internal sealed class RemoteTests
             Assert(RemoteSSH.Command("C:/Program Files/Time Card/a'b.exe", false).Contains("-EncodedCommand"), "Windows helper command");
             Reject(() => RemoteSSH.Command("relative/path", false), "relative helper");
             Reject(() => RemoteSSH.Command("/tmp/helper\nother", false), "helper injection");
-            using (var preamble = new MemoryStream(System.Text.Encoding.UTF8.GetPreamble()))
             {
                 var bytes = System.Text.Encoding.UTF8.GetPreamble();
                 var body = System.Text.Encoding.UTF8.GetBytes("{\"op\":\"cancel\"}\n");

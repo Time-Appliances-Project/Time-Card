@@ -22,7 +22,7 @@ namespace TimeCardControlCenter
         private readonly TextBox args = new TextBox(), confirm = new TextBox(), detail = new TextBox();
         private readonly TextBlock status = new TextBlock(), clock = new TextBlock(), reviewText = new TextBlock();
         private readonly CheckBox control = new CheckBox { Content = "Allow reviewed hardware changes" };
-        private readonly Button connect = new Button { Content = "Connect" }, prepare = new Button { Content = "Review change" }, apply = new Button { Content = "Apply once" };
+        private readonly Button connect = new Button { Content = "Connect" }, prepare = new Button { Content = "Review change" }, apply = new Button { Content = "Apply once" }, cancel = new Button { Content = "Cancel review" };
         private readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         private readonly Func<string, string, bool, IRemoteTransport> factory;
         private IRemoteTransport transport;
@@ -63,10 +63,15 @@ namespace TimeCardControlCenter
             bottom.Children.Add(prepare); prepare.Click += async (s, e) => await Prepare();
             reviewText.TextWrapping = TextWrapping.Wrap; reviewText.Margin = new Thickness(0, 8, 0, 6); bottom.Children.Add(reviewText);
             Row(bottom, "Type APPLY after reviewing the target and effects", confirm); bottom.Children.Add(apply); apply.Click += async (s, e) => await Apply();
+            bottom.Children.Add(cancel); cancel.Click += async (s, e) => await CancelReview();
             confirm.TextChanged += (s, e) => UpdateControls(); args.TextChanged += (s, e) => ClearReview(); action.SelectionChanged += (s, e) => ClearReview();
             detail.IsReadOnly = true; detail.FontFamily = new FontFamily("Consolas"); detail.TextWrapping = TextWrapping.Wrap;
             detail.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; detail.Background = Brushes.Transparent; detail.Foreground = Brushes.White; root.Children.Add(detail);
-            timer.Tick += async (s, e) => { if (!busy && token == null) await Refresh(); else UpdateControls(); };
+            timer.Tick += async (s, e) => {
+                if (!busy && token != null && Stopwatch.GetTimestamp() > deadline) await CancelReview();
+                else if (!busy && token == null) await Refresh();
+                else UpdateControls();
+            };
             Closed += (s, e) => Disconnect("Closed."); UpdateControls();
             status.Text = "Read-only until you explicitly allow reviewed changes. Authentication uses existing OpenSSH keys and known hosts; no passwords are saved.";
         }
@@ -79,15 +84,18 @@ namespace TimeCardControlCenter
         {
             bool connected = transport != null; host.IsEnabled = helper.IsEnabled = platform.IsEnabled = control.IsEnabled = !connected && !busy;
             connect.IsEnabled = !connected && !busy; cards.IsEnabled = connected && !busy && token == null;
-            prepare.IsEnabled = connected && !busy && selected != null && control.IsChecked == true && action.SelectedItem != null;
+            bool liveCard = snapshot != null && Json.Value(snapshot, "connected") is bool && (bool)Json.Value(snapshot, "connected");
+            prepare.IsEnabled = connected && liveCard && !busy && selected != null && control.IsChecked == true && action.SelectedItem != null;
             apply.IsEnabled = connected && !busy && token != null && confirm.Text == "APPLY" && Stopwatch.GetTimestamp() <= deadline;
+            cancel.IsEnabled = connected && !busy && token != null;
             args.IsEnabled = action.IsEnabled = connected && !busy && token == null;
         }
         private void ClearReview() { token = null; confirm.Text = ""; reviewText.Text = ""; UpdateControls(); }
         private void Disconnect(string message)
         {
             generation++; timer.Stop(); var previous = transport; transport = null; if (previous != null) previous.Dispose();
-            busy = false; selected = null; ClearReview(); snapshot = null; clock.Text = "No live remote data"; detail.Text = ""; status.Text = message; UpdateControls();
+            busy = false; selected = null; ClearReview(); snapshot = null; cards.ItemsSource = null; action.ItemsSource = null;
+            clock.Text = "No live remote data"; detail.Text = ""; status.Text = message; UpdateControls();
         }
         private async Task Connect()
         {
@@ -152,6 +160,19 @@ namespace TimeCardControlCenter
             finally { if (current == generation) { busy = false; UpdateControls(); } }
             if (current == generation) await Refresh();
         }
+        private async Task CancelReview()
+        {
+            if (transport == null || busy || token == null) return;
+            busy = true; UpdateControls(); int current = generation; var session = transport;
+            try
+            {
+                await Task.Run(() => session.Request(Json.Object("op", "cancel")));
+                if (current == generation) { ClearReview(); status.Text = "Review canceled. No change was applied. Monitoring resumed."; }
+            }
+            catch (Exception ex) { if (current == generation) Disconnect("Review cancellation failed. No apply was sent. " + Json.Clean(ex.Message)); }
+            finally { if (current == generation) { busy = false; UpdateControls(); } }
+            if (current == generation) await Refresh();
+        }
         private static string Describe(Dictionary<string, object> data)
         {
             var lines = new List<string>();
@@ -176,7 +197,11 @@ namespace TimeCardControlCenter
         {
             if (snapshot == null) return;
             var dialog = new SaveFileDialog { Filter = "JSON snapshot|*.json", FileName = "TimeCard-remote-snapshot.json" };
-            if (dialog.ShowDialog(this) == true) File.WriteAllText(dialog.FileName, Json.Serializer().Serialize(Json.Object("host", host.Text, "received_at", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture), "snapshot", snapshot)));
+            if (dialog.ShowDialog(this) == true)
+            {
+                try { File.WriteAllText(dialog.FileName, Json.Serializer().Serialize(Json.Object("host", host.Text, "received_at", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture), "snapshot", snapshot))); }
+                catch (Exception ex) { status.Text = "Snapshot export failed: " + Json.Clean(ex.Message); }
+            }
         }
         private sealed class RemoteCard { public string Id { get; set; } public string Name { get; set; } }
     }

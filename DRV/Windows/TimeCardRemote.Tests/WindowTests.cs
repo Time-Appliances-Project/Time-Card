@@ -14,21 +14,22 @@ internal sealed class RemoteWindowTests
     private sealed class Fixture : IRemoteTransport
     {
         internal string Platform;
-        internal bool FailRead, FailApply, Closed;
-        internal int Writes;
+        internal bool FailRead, FailApply, Closed, Missing;
+        internal int Writes, Cancels;
         public Dictionary<string, object> Request(Dictionary<string, object> request)
         {
             string op = Json.Text(request, "op");
             if (op == "snapshot")
             {
                 if (FailRead) throw new IOException("fixture transport failure");
+                if (Missing) return Json.Object("connected", false, "cards", new[] { Json.Object("id", "43", "name", "another card") });
                 return Json.Object("connected", true, "cards", new[] { Json.Object("id", "42", "name", "fixture") },
                     "service", "42", "platform", Platform, "board", "fixture", "phc_seconds", "1796799999", "phc_nanoseconds", 123456789,
                     "actions", new[] { "source" }, "clock", Json.Object("name", "PPS"));
             }
             if (op == "prepare") return Json.Object("review", Json.Object("service", "42", "token", "fixture-token", "expires_seconds", 120, "summary", "Fixture source review", "detail", "No hardware is used"));
             if (op == "apply") { Writes++; if (FailApply) throw new IOException("Unknown outcome fixture"); return Json.Object("done", true); }
-            return Json.Object("cancelled", true);
+            Cancels++; return Json.Object("cancelled", true);
         }
         public void Dispose() { Closed = true; }
     }
@@ -70,9 +71,24 @@ internal sealed class RemoteWindowTests
             Check(changing.Writes == 0, "UI preparation wrote hardware");
             Field<TextBox>(edit, "confirm").Text = "apply"; Check(!Field<Button>(edit, "apply").IsEnabled, "Inexact confirmation accepted");
             Field<TextBox>(edit, "confirm").Text = "APPLY"; Check(Field<Button>(edit, "apply").IsEnabled, "Exact reviewed confirmation unavailable");
+            Run(edit, "CancelReview");
+            Check(changing.Cancels == 1 && changing.Writes == 0 && !Field<Button>(edit, "apply").IsEnabled, "Cancel applied or retained a review");
+            Check(Field<TextBlock>(edit, "clock").Text.Contains("1796799999.123456789"), "Cancel did not resume monitoring");
+            Run(edit, "Prepare");
+            edit.GetType().GetField("deadline", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(edit, 0L);
+            Field<TextBox>(edit, "confirm").Text = "APPLY";
+            Check(!Field<Button>(edit, "apply").IsEnabled, "Expired confirmation accepted");
+            Run(edit, "CancelReview"); Run(edit, "Prepare"); Field<TextBox>(edit, "confirm").Text = "APPLY";
             Run(edit, "Apply"); Check(changing.Writes == 1 && changing.Closed, "Uncertain write retried or retained connection");
             Check(Field<TextBlock>(edit, "status").Text.Contains("unknown"), "Missing uncertain-outcome warning"); edit.Close();
-            Console.WriteLine("Remote WPF UI checks passed for Windows/macOS/Linux snapshots, read-only access, exact confirmation and disconnect/unknown-write handling."); return 0;
+            var missing = new Fixture { Platform = "windows" };
+            Func<string, string, bool, IRemoteTransport> missingFactory = (host, helper, control) => missing;
+            var removed = (Window)Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { missingFactory }, null);
+            removed.Show(); Field<CheckBox>(removed, "control").IsChecked = true; Run(removed, "Connect");
+            Field<ComboBox>(removed, "action").SelectedItem = "source"; Check(Field<Button>(removed, "prepare").IsEnabled, "Live card review unavailable");
+            missing.Missing = true; Run(removed, "Refresh");
+            Check(!Field<Button>(removed, "prepare").IsEnabled && !Field<TextBlock>(removed, "clock").Text.Contains("1796799999"), "Removed card retained live controls"); removed.Close();
+            Console.WriteLine("Remote WPF UI checks passed for Windows/macOS/Linux snapshots, read-only access, cancellation, expiry, removed cards, exact confirmation and disconnect/unknown-write handling."); return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
