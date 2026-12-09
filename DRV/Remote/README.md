@@ -81,6 +81,15 @@ SSH round-trip duration is transport telemetry, not clock accuracy. Missing
 fields remain unavailable. Snapshot exports can contain host and card
 identifiers; review them before sharing.
 
+## Windows stream compatibility
+
+The Windows helper reads its native standard-input handle through `FileStream`.
+.NET Framework's console stream can stall on the overlapped named pipes supplied
+by Windows OpenSSH. The issue reproduces with a plain echo program and is
+[documented in Win32-OpenSSH issue 1314](https://github.com/PowerShell/Win32-OpenSSH/issues/1314).
+The helper bypasses that console-specific wait; it does not change SSH server
+configuration, authentication, or the kernel driver.
+
 ## Development checks
 
 - `python3 DRV/Remote/Tests/test_bridge.py`

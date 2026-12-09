@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Diagnostics;
+using System.Reflection;
 using TimeCardRemote;
 internal sealed class RemoteTests
 {
@@ -15,8 +17,9 @@ internal sealed class RemoteTests
     }
     private static void Assert(bool valid, string message) { if (!valid) throw new Exception(message); }
     private static void Reject(Action action, string label) { try { action(); } catch (Exception) { return; } throw new Exception("Accepted " + label); }
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--stdio") { BridgeSession.Run(new Hardware(), false); return 0; }
         try
         {
             var hardware = new Hardware(); var session = new BridgeSession(hardware, true);
@@ -38,6 +41,21 @@ internal sealed class RemoteTests
             Reject(() => RemoteSSH.Command("relative/path", false), "relative helper");
             Reject(() => RemoteSSH.Command("/tmp/helper\nother", false), "helper injection");
             using (var truncated = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{}"))) Reject(() => Json.ReadLine(truncated, 128), "unterminated frame");
+            using (var child = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "--stdio") {
+                UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true }))
+            {
+                try
+                {
+                    for (int i = 0; i < 3; i++)
+                    {
+                        child.StandardInput.WriteLine("{\"op\":\"cancel\"}"); child.StandardInput.Flush();
+                        var read = child.StandardOutput.ReadLineAsync();
+                        Assert(read.Wait(3000) && read.Result != null && read.Result.Contains("cancelled"), "persistent redirected input stalled");
+                    }
+                    child.StandardInput.Close(); Assert(child.WaitForExit(3000) && child.ExitCode == 0, "bridge EOF cleanup");
+                }
+                finally { if (!child.HasExited) child.Kill(); }
+            }
             Console.WriteLine("Remote protocol tests passed: identity, nanoseconds, authorization, review replay, no retarget, framing and shell quoting."); return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }

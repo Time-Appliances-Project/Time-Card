@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import Foundation
+import Darwin
 
 @main enum MacInteropCheck {
     @MainActor static func main() async throws {
+        setbuf(stdout, nil)
         guard CommandLine.arguments.count == 3 else { throw RemoteConnectionError.invalid("Usage: MacInteropCheck user@host absolute-helper-path") }
         let keys = [RemoteConnectionPreferences.modeKey, "timeCardRemoteHost", "timeCardRemoteBridge"]
         let previous = keys.map { UserDefaults.standard.object(forKey: $0) }

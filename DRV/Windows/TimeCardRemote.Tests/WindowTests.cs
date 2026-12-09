@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -46,6 +47,7 @@ internal sealed class RemoteWindowTests
     {
         try
         {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             var type = typeof(IRemoteTransport).Assembly.GetType("TimeCardControlCenter.RemoteWindow", true);
             foreach (string platform in new[] { "windows", "macos", "linux" })
             {

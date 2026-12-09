@@ -9,6 +9,8 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace TimeCardRemote
 {
@@ -36,6 +38,18 @@ namespace TimeCardRemote
         {
             return new string((value ?? "").Select(c => char.IsControl(c) && c != '\n' && c != '\t' ||
                 c >= '\u202a' && c <= '\u202e' || c >= '\u2066' && c <= '\u2069' ? ' ' : c).ToArray());
+        }
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr GetStdHandle(int number);
+        public static Stream StandardInput()
+        {
+            // Windows OpenSSH supplies an overlapped named pipe. Framework
+            // Console.OpenStandardInput can block after its first read in
+            // WaitForAvailableConsoleInput. FileStream uses the real handle
+            // without that console-specific wait (Win32-OpenSSH issue 1314).
+            IntPtr handle = GetStdHandle(-10);
+            try { return new FileStream(new SafeFileHandle(handle, false), FileAccess.Read, 4096, true); }
+            catch (ArgumentException) { return new FileStream(new SafeFileHandle(handle, false), FileAccess.Read, 4096, false); }
         }
         public static string ReadLine(Stream stream, int limit)
         {
@@ -150,7 +164,7 @@ namespace TimeCardRemote
         public static void Run(IRemoteHardware hardware, bool control)
         {
             var session = new BridgeSession(hardware, control); var serializer = Json.Serializer();
-            var input = Console.OpenStandardInput();
+            var input = Json.StandardInput();
             using (var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true })
             try { while (true)
             {
