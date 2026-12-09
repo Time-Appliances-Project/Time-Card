@@ -46,13 +46,14 @@ internal sealed class RemoteTests
             {
                 try
                 {
+                    var writer = new StreamWriter(child.StandardInput.BaseStream, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
                     for (int i = 0; i < 3; i++)
                     {
-                        child.StandardInput.WriteLine("{\"op\":\"cancel\"}"); child.StandardInput.Flush();
+                        writer.WriteLine("{\"op\":\"cancel\"}");
                         var read = child.StandardOutput.ReadLineAsync();
-                        Assert(read.Wait(3000) && read.Result != null && read.Result.Contains("cancelled"), "persistent redirected input stalled");
+                        Assert(read.Wait(3000) && read.Result != null && read.Result.Contains("cancelled"), "persistent redirected input failed: " + (read.IsCompleted ? read.Result : "timeout"));
                     }
-                    child.StandardInput.Close(); Assert(child.WaitForExit(3000) && child.ExitCode == 0, "bridge EOF cleanup");
+                    writer.Close(); Assert(child.WaitForExit(3000) && child.ExitCode == 0, "bridge EOF cleanup");
                 }
                 finally { if (!child.HasExited) child.Kill(); }
             }
