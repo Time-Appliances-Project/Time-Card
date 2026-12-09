@@ -1,4 +1,4 @@
-Time Card Control Center 1.53.0 qualification candidate
+Time Card Control Center 1.53.0 release record
 Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
 
@@ -24,8 +24,17 @@ Firmware and other maintenance actions keep their explicit user confirmations.
 The service has no TCP endpoint. The optional oscillatord remote feature is
 separately selected by the user and uses the configured service endpoint.
 
-Release gate: finish Windows build, protocol and authorization tests, installer
-qualification, real hardware regression, packaged UI checks, and WACK. The
-external service and installer require production Authenticode signing before
-distribution. This file describes the candidate architecture and does not assert
-Microsoft Store approval or completed hardware qualification.
+Release status, December 8, 2026: published in Microsoft Store as Time Card
+Control Center, product 9NQJ789T89VQ. Windows build, protocol and authorization
+tests, installer lifecycle, packaged UI qualification, and all 24 WACK tests
+passed. The ASIX-signed production setup passed WiWi revision 02 firmware
+0x8011 and Orolia/Safran ART hardware smoke tests before and after a warm
+restart, with normal-user app access and no new WHEA events on the test host.
+The signed broker, installer timestamps, and unchanged Microsoft driver payload
+were independently verified before publication.
+
+Store: https://apps.microsoft.com/detail/9NQJ789T89VQ
+Hardware setup: https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0
+
+Future builds require their own validation and signing before distribution.
+The current published packages are not replaced by rebuilding this source.

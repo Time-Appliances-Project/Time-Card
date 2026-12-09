@@ -2,7 +2,7 @@ name: Time Card Windows driver verification
 
 on:
   push:
-    branches: [windows/wiwi-rev02]
+    branches: [master, windows/wiwi-rev02]
     paths:
       - .github/workflows/windows-driver-verification.yml
       - DRV/Windows/*.c

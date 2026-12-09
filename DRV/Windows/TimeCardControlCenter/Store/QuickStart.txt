@@ -5,8 +5,7 @@ Open the app normally. Settings > Demo shows clearly labeled synthetic data
 without hardware or administrator access.
 
 Live hardware requires Windows 11 x64. Install a supported PCIe Time Card and
-the separate Time
-Card Hardware Setup package from your hardware supplier. An administrator
+the separate Time Card Hardware Setup package from the release link below. An administrator
 runs that installer once. It contains the Microsoft-signed Time Card 1.52
 kernel driver (ABI 15) and the Time Card Hardware Broker service. Neither the
 driver nor its installer is included in this Store app.
@@ -29,7 +28,12 @@ connections. The hardware broker accepts local connections only.
 
 Support: clk@wiwistamp.com
 Documentation and source:
-https://github.com/Time-Appliances-Project/Time-Card/tree/windows/control-center-broker/DRV/Windows/TimeCardControlCenter
+https://github.com/Time-Appliances-Project/Time-Card/tree/master/DRV/Windows/TimeCardControlCenter
 Issues: https://github.com/Time-Appliances-Project/Time-Card/issues
 
 Third-party notices and license files are included with the app.
+
+Microsoft Store:
+https://apps.microsoft.com/detail/9NQJ789T89VQ
+Signed hardware setup:
+https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0

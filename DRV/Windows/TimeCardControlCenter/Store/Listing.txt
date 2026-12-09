@@ -1,24 +1,28 @@
-Name: TimeCardControlCenter
+Name: Time Card Control Center
 Suggested category: Developer tools
 Author: Ahmad Byagowi
 Support contact: clk@wiwistamp.com
+Store: https://apps.microsoft.com/detail/9NQJ789T89VQ
 
 Short description
-Monitor and manage your Time Card hardware from Windows.
+A Windows dashboard for Time Card hardware clocks, GNSS, supported timing interfaces, and local diagnostics. Includes a hardware-free demo.
 
 Description
-TimeCardControlCenter brings Time Card clock readings, hardware status, GNSS information, supported timing interfaces, and engineering diagnostics into one Windows dashboard.
+Monitor and manage Time Card PCIe timing hardware from one Windows dashboard.
 
-Choose a connected card, inspect its precision hardware clock, compare it with Windows time, explore available subsystems, and record or export local diagnostic data. Multiple connected cards retain separate identities and workspaces. A synthetic demo is available without hardware.
+Select a connected card, inspect its precision hardware clock, compare it with Windows time, explore supported GNSS and timing subsystems, and export local diagnostic reports. Each connected card has its own identity and workspace. A clearly labeled synthetic demo is available without hardware.
 
-Features depend on the card model, FPGA firmware, connected instruments, and installed driver. The application supports the Time Card driver ABI 15, including WiWi revision 02, Meta, Celestica, and Orolia/Safran ART profiles. Not every board exposes the same registers or peripherals.
+Live hardware requirements
+Windows 11 x64, a supported PCIe Time Card, and the separate Time Card Hardware Setup package. An administrator runs that setup once to install the Microsoft-signed Time Card 1.52 driver (ABI 15) and the Time Card Hardware Broker service, and assign account permissions. The Store app runs with normal user permissions. Demo mode requires neither component.
 
-Requirements
-Windows 10 version 2004 or later, x64; a supported Time Card PCIe device and a separately installed compatible driver for live hardware use. Administrator approval is required to access the hardware driver. GNSS reception requires an appropriate antenna and reception conditions. Demo mode does not require a card.
+Signed hardware setup:
+https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0
+
+Feature availability depends on the board model, FPGA firmware, connected peripherals and driver capabilities. Board profiles include WiWi revision 02, Meta, Celestica and Orolia/Safran ART. GNSS timing requires an appropriate antenna and reception conditions. Live status shows the hardware synchronization state; a connection alone does not establish timing accuracy.
+
+Hardware information and requested exports are processed locally. The optional oscillatord client connects to a service endpoint configured by the user.
+
+Developed by Ahmad Byagowi. Hardware setup and support: clk@wiwistamp.com.
 
 Release notes
-Version 1.53.0 uses the separate Time Card Hardware Broker for live hardware access while the app runs with normal user permissions. Configuration and maintenance permissions are assigned by an administrator.
-
-Do not publish until the actual Partner Center identity, privacy-policy URL, support URL, screenshots, age rating, availability, and elevation-capability approval have been completed and the packaged application has passed installation, update, removal, standard-user, elevation, and Windows App Certification Kit checks.
-
-Hardware requirements: live operation requires Windows 11 x64, a supported PCIe Time Card and the separate Time Card Hardware Setup package from your hardware supplier. The administrator-run setup installs the Microsoft-signed Time Card 1.52 driver and local hardware service. These components are not installed by the Store app. Hardware-free demo mode is included. Support: clk@wiwistamp.com.
+Version 1.53.0 uses the separate signed Time Card Hardware Broker for live hardware access while the app runs with normal user permissions. Configuration and maintenance permissions are assigned by an administrator. The app is published in Microsoft Store as Time Card Control Center.

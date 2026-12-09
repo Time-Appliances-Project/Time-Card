@@ -3,8 +3,14 @@ name: Windows driver signing inputs
 on:
   push:
     branches:
+      - master
+      - windows/published-release
       - windows/asix-signing-cab-20261027
       - windows/wiwi-rev02
+    paths:
+      - DRV/Windows/**
+      - .github/workflows/windows-driver-signing.yml
+  pull_request:
     paths:
       - DRV/Windows/**
       - .github/workflows/windows-driver-signing.yml

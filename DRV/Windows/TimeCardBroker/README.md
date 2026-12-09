@@ -2,7 +2,11 @@
 
 Author: Ahmad Byagowi. Support: clk@wiwistamp.com.
 
-Version 1.53.0 is a qualification candidate. The Store UI uses the local
+Version 1.53.0 is released. Get the app from
+[Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) and the
+ASIX-signed installer and service from the
+[hardware setup release](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0).
+The Store UI uses the local
 `TimeCardHardwareBroker` Windows service. The separate administrator-run
 Time Card Hardware Setup includes the complete, unchanged Microsoft-signed
 TimeCard-OCP 1.52 kernel package and the broker. The MSIX contains neither.
@@ -80,9 +84,17 @@ the driver or service. Logs and exported user files are retained.
 
 ## Release checks
 
-Before distribution: pass native Windows CI and authorization tests, installer
+The released 1.53.0 package passed Windows build and authorization tests,
+installer lifecycle checks, packaged app qualification, and all 24 Windows App
+Certification Kit tests. The signed production setup passed hardware smoke
+checks on WiWi revision 02 firmware `0x8011` and Orolia/Safran ART before and
+after a warm restart. Microsoft Store publication is complete. The installer
+and embedded service have verified ASIX signatures and trusted timestamps;
+the embedded driver matches the returned Microsoft-signed baseline.
+
+For future releases, before distribution: pass native Windows CI and authorization tests, installer
 install/repair/removal checks, packaged standard-user telemetry and authorized
 controls on WiWi and ART, multi-card switching and warm restart regression,
 then the Windows App Certification Kit. Verify signing and hashes of both
 artifacts. Submit the MSIX and dependency disclosure for Store review only after
-qualification. No change to the current Store submission is made by this code.
+qualification. A source build does not update the published Store package.

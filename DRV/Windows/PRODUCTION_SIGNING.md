@@ -1,5 +1,21 @@
 # Windows production signing
 
+## Published production package
+
+The released **Time Card Hardware Setup 1.53.0** includes the unchanged
+Microsoft-signed **TimeCard-OCP 1.52.0.0** driver and the ASIX-signed hardware
+broker. Download the signed installer and checksums from the
+[production release](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0).
+The exact returned kernel package is retained in `signed/1.52.0.0`, with
+SHA-256 values in `signed/1.52.0.0.sha256.json`.
+
+The instructions below describe rebuilding and preparing a future submission.
+Rebuilding the driver creates a new unsigned binary, not the released
+Microsoft-signed package. Keep the returned INF, SYS, catalog, and icons
+unchanged when redistributing it.
+
+## Source build policy
+
 The checked-in Release configuration does not create or embed a WDK test
 signature. Microsoft supplies the production signature after a successful
 Hardware Dev Center submission.
