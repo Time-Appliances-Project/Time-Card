@@ -49,7 +49,11 @@
      @Published private(set) var errorMessage = ""
      @Published private(set) var log: [String] = []
      @Published private(set) var editing = false
-@@ -76,6 +76,7 @@
+@@ -73,9 +73,11 @@
+     var sessionActive: Bool { connected && hardwareSession?.active == true }
+     var supportsSessions: Bool { snapshot["features"].items.contains(.string("sessions-v1")) }
+     var supportsMonitoring: Bool { snapshot["features"].items.contains(.string("monitoring-v1")) }
++    var supportsProfiles: Bool { snapshot["platform"].string == nil || snapshot["features"].items.contains(.string("profiles-v1")) }
      var ownsAutomaticSession: Bool { sessionActive && hardwareSession?.id == automaticSessionID }
      func canEdit(_ action: RemoteAction) -> Bool {
          guard controlsEnabled, !busy, !editing, !stoppingSession else { return false }
@@ -57,6 +61,15 @@
          if action.isRoutineMonitoring && !supportsMonitoring { return false }
          if action.startsSession { return supportsSessions && (!sessionActive || ownsAutomaticSession) }
          if action == .serialSend { return sessionActive && hardwareSession?.kind == .serial && hardwareSession?.state == "running" }
+@@ -304,7 +306,7 @@
+         resumeMonitoringAfterEditor()
+     }
+     func captureProfile() async {
+-        guard cardReady, !busy, !editing, !sessionActive, let selectedService else { return }
++        guard cardReady, supportsProfiles, !busy, !editing, !sessionActive, let selectedService else { return }
+         if let data = await rpc(["op": .string("profile-capture"), "service": .string(selectedService)]) {
+             storeRecord(data); message = "Remote native profile captured. Export to save it."
+         }
 --- a/DRV/MacOS/App/RemoteControlCenterView.swift
 +++ b/DRV/MacOS/App/RemoteControlCenterView.swift
 @@ -13,11 +13,11 @@
@@ -105,7 +118,7 @@
                      Text("Update the remote terminal helper to build 4 for automatic monitoring and one-click reads. Configuration controls still require confirmation.")
                          .font(.callout).foregroundStyle(.orange)
                  }
-@@ -147,8 +152,8 @@
+@@ -147,10 +152,10 @@
          }
      }
      private var connectionHelp: some View {
@@ -114,8 +127,20 @@
 +        ControlCenterPanel(title: "Connect to a remote Time Card", subtitle: "A secure SSH session, with hardware access confined to the hardware host") {
 +            Text("Enter the hardware host above and select Connect. Then open GNSS, Atomic Clock or Sensors and IMU for live graphs and status. The hardware host needs its approved Time Card driver and signed helper.")
              DisclosureGroup("Advanced connection setup") {
-                 Text("The current encrypted transport uses your existing SSH keys. This release supports a Mac hardware host, not Linux sysfs or a Windows service.").font(.callout).foregroundStyle(.secondary)
+-                Text("The current encrypted transport uses your existing SSH keys. This release supports a Mac hardware host, not Linux sysfs or a Windows service.").font(.callout).foregroundStyle(.secondary)
++                Text("The encrypted transport uses your existing SSH keys. Choose the helper for the Windows, macOS or Linux hardware host. Available workspaces and controls depend on that host's advertised capabilities.").font(.callout).foregroundStyle(.secondary)
                  Text("ssh -o BatchMode=yes " + remote.host + " true").font(.callout.monospaced()).textSelection(.enabled)
+             }
+             Text("Install Terminal Edition helper 4 on the hardware Mac. Connect once, then open workspaces to load live telemetry. Routine reads need no confirmation. Changes to outputs, timing and device settings are confirmed separately.")
+@@ -364,7 +369,7 @@
+     private var profiles: some View {
+         ControlCenterPanel(title: "Remote configuration profiles", subtitle: "Native JSON profiles, reviewed against the selected remote card") {
+             HStack {
+-                Button("Capture profile") { Task { await remote.captureProfile() } }.disabled(!remote.cardReady || remote.busy || remote.editing || remote.sessionActive)
++                Button("Capture profile") { Task { await remote.captureProfile() } }.disabled(!remote.cardReady || !remote.supportsProfiles || remote.busy || remote.editing || remote.sessionActive)
+                 Button("Import and review…") { importProfile() }.disabled(!remote.canEdit(.profileApply))
+                 if let value = remote.records["profiles"]?.value["profile"], value != .null {
+                     Button("Export profile…") { export(value, name: "TimeCard-remote-profile.json") }
 @@ -382,7 +387,7 @@
                      PointMark(x: .value("Received", point.date), y: .value("Round trip (ms)", point.roundTripMS)).foregroundStyle(.blue)
                  }.frame(height: 200).chartYAxisLabel("ms")
@@ -158,3 +183,21 @@
          let encoded = try JSONEncoder().encode(snapshot())
          let decoded = try JSONDecoder().decode(RemoteJSON.self, from: encoded)
          check(decoded["phc_seconds"].string == "9007199254740993", "PHC precision")
+@@ -346,6 +352,17 @@
+         check(mock.operations.filter { $0 == "monitor" }.count == failedMonitoringCount && !monitor.sessionActive, "Failed automatic acquisition never loops or retries")
+         monitor.disconnect()
+         print("PASS seamless connection, automatic workspace ownership, explicit stop, manual serial preservation and setter denial")
++        capable["platform"] = .string("windows")
++        capable["actions"] = .array([.string("source")])
++        capable["features"] = .array([])
++        mock.responder = { _ in ok(.object(capable)) }
++        await monitor.connect()
++        check(!monitor.supportsProfiles, "Windows helper without native profiles disables capture")
++        let beforeProfile = mock.operations.count
++        await monitor.captureProfile()
++        check(mock.operations.count == beforeProfile, "Unsupported profile capture sent an operation")
++        monitor.disconnect()
++        print("PASS host-specific profile capture capability gate")
+         print("All remote desktop tests passed.")
+     }
+ }

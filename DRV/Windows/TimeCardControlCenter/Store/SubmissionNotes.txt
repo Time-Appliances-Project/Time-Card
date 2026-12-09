@@ -1,40 +1,68 @@
-Time Card Control Center 1.53.0 release record
+Time Card Control Center 1.54.0 reviewer notes
 Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
+Product: 9NQJ789T89VQ
 
-This version replaces the app's UAC restart with an authenticated local hardware
-broker. The app runs as the interactive user and declares runFullTrust. It does
-not declare allowElevation, launch an administrator process, install a service,
-or install a driver from the MSIX.
+This update adds optional SSH access to a Time Card on a Windows, macOS or
+Linux hardware host. The app continues to run as the interactive user. Its
+only restricted capability is the previously approved runFullTrust. It does
+not request allowElevation, restart through UAC, install a driver or service,
+enable SSH, create a network listener, or change firewall or account policy.
 
-Live hardware requires a supported Time Card and a separate hardware setup
-package, distributed by the hardware supplier. That administrator-run setup
-contains the existing Microsoft WHCP-signed Time Card 1.52 kernel package and
-a local Windows service. The kernel package and its administrator/SYSTEM-only
-device ACL are unchanged. The dependency is disclosed in the listing and help.
-Demo mode is available without the hardware setup.
+The app invokes the Windows OpenSSH client only after the user enters a host
+and absolute helper path and selects Connect. It uses existing SSH keys,
+BatchMode, strict known-host verification, and disabled SSH forwarding. A
+first-use host identity must be verified separately with OpenSSH. The app
+never asks for or stores an SSH password. No company-hosted service or app
+account is required. A disconnected session does not reconnect or replay
+writes automatically.
 
-The local service validates the client's Windows identity and, for delegated
-write access, this Store package's family identity and administrator-configured
-account permission. Status, configuration, and maintenance are separate roles.
-The protocol has fixed typed operations, bounded frames, timeouts, local-only
-pipes, and SCM server identity verification. It does not accept executable
-paths, scripts, arbitrary files, raw register addresses, or arbitrary IOCTLs.
-Firmware and other maintenance actions keep their explicit user confirmations.
-The service has no TCP endpoint. The optional oscillatord remote feature is
-separately selected by the user and uses the configured service endpoint.
+The Remote Time Card window is read-only by default. When multiple cards are
+present it requires an explicit selection, and never silently changes cards
+if one disappears. The helper returns bounded protocol-1 JSON frames. PHC
+seconds and card IDs retain exact integer values; the UI labels the clock as
+raw PHC with an unqualified epoch. Network latency is not reported as timing
+accuracy. Snapshot exports occur only on request.
 
-Release status, December 8, 2026: published in Microsoft Store as Time Card
-Control Center, product 9NQJ789T89VQ. Windows build, protocol and authorization
-tests, installer lifecycle, packaged UI qualification, and all 24 WACK tests
-passed. The ASIX-signed production setup passed WiWi revision 02 firmware
-0x8011 and Orolia/Safran ART hardware smoke tests before and after a warm
-restart, with normal-user app access and no new WHEA events on the test host.
-The signed broker, installer timestamps, and unchanged Microsoft driver payload
-were independently verified before publication.
+Optional source, SMA and frequency configuration requires the user to enable
+reviewed changes before connecting, normal host-side permission, an expiring
+card-bound review, and typed APPLY confirmation. Reviews are single-use and
+validate the selected card and unchanged baseline immediately before the
+operation. The new Windows and Linux helpers exclude firmware, EEPROM and
+Windows host-clock writes. Unsupported host operations remain unavailable.
+
+The MSIX contains an optional console helper at
+RemoteBridge/TimeCardRemoteBridge.exe. It is invoked only by an administrator
+who explicitly configures a Windows hardware host for SSH access. It uses the
+existing native driver or local hardware broker under the calling account's
+existing permissions. It does not elevate or start automatically. Its default
+mode rejects changes; --control is required in addition to the normal host
+permissions and per-operation confirmation. This helper is packaged inside
+the MSIX so Store package integrity protects its distribution. An installed
+package path can change on update, so host setup documents path verification.
+
+Local hardware access retains the published 1.53 architecture: a separate
+ASIX-signed Time Card Hardware Setup installs the Microsoft WHCP-signed 1.52
+kernel driver (ABI 15) and authenticated local broker. The MSIX does not
+contain or install that driver or service. The broker accepts local named-pipe
+connections only and its delegated-write policy is unchanged.
+
+Testing without hardware
+Open Settings and enable Demo to display clearly labeled synthetic data.
+Demo requires neither the driver nor administrator permission. No external
+endpoint, password or hardware is needed to test navigation and demo views.
+Remote access requires an administrator-configured lab host and is optional;
+it does not auto-connect to any endpoint. A remote-only client needs no local
+Time Card or kernel driver.
+
+The listing, in-package QuickStart and dated privacy policy explain native
+hardware requirements, optional remote transfers, SSH host trust, feature
+availability, and the limits of raw clock data. Live development checks have
+read Windows-hosted WiWi and Orolia/Safran ART from Windows and macOS clients;
+the Rust terminal client has read Windows-hosted WiWi. All native host/client
+hardware combinations have not been physically qualified.
 
 Store: https://apps.microsoft.com/detail/9NQJ789T89VQ
 Hardware setup: https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0
-
-Future builds require their own validation and signing before distribution.
-The current published packages are not replaced by rebuilding this source.
+Remote setup: https://github.com/Time-Appliances-Project/Time-Card/tree/master/DRV/Remote
+Privacy policy: https://github.com/Time-Appliances-Project/Time-Card/blob/master/DRV/Windows/TimeCardControlCenter/Store/PrivacyPolicy.txt

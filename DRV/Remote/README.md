@@ -21,9 +21,21 @@ SSH account's existing permissions. It never elevates itself or grants access.
 | macOS | `/Applications/TimeCardTerminalBridge.app/Contents/MacOS/timecard-terminal-bridge` | Approved DriverKit extension and signed development Terminal Edition helper |
 | Linux | `/usr/local/bin/timecard-remote-bridge` | Python 3, `ptp_ocp`, read permission on the selected `/dev/ptpN`, and sysfs access |
 
-Build the Windows helper with `DRV/Windows/build-gui.cmd release`. It is a
-separate development executable and is not included in the existing signed
-hardware installer. Production distribution requires its own signing step.
+Build the Windows helper with `DRV/Windows/build-gui.cmd release`. Store app
+1.54 packages it under `RemoteBridge/TimeCardRemoteBridge.exe`; Microsoft signs
+the containing MSIX after certification. It is not included in hardware setup
+1.53. On a Windows host, install the app for the SSH account and obtain its
+installed helper path with:
+
+```powershell
+(Get-AppxPackage AhmadByagowi.TimeCardControlCenter).InstallLocation + '\RemoteBridge\TimeCardRemoteBridge.exe'
+```
+
+Enter that absolute path in the client or the SSH key's forced command. Update
+the configured path when an app update changes the installed package directory.
+Keep the helper inside the installed package. It does not run automatically,
+enable SSH, or configure permissions. A standalone helper distributed outside
+that package requires separate signing for production distribution.
 For Linux, install the executable `timecard-remote-bridge` from this directory
 at the listed path. Use an absolute custom path while testing without installation.
 Writes additionally require the account's normal driver/sysfs permissions and
@@ -101,15 +113,40 @@ accepts one leading UTF-8 preamble, matching the macOS and Linux JSON parsers;
 - Linux core/TUI `cargo test` and `cargo clippy` with `--no-default-features`
 - macOS development app `make check-remote`
 
-Live development qualification has exercised the macOS client and Rust
-terminal client against Windows-hosted WiWi revision 02 firmware `0x8011`
-and Orolia/Safran ART. Repeated snapshots preserved exact nanoseconds, card
-identity and read-only access. Windows WPF fixtures cover all three host
-schemas, review cancellation and expiry, removed cards and uncertain writes.
+Live development qualification has exercised the Windows WPF and macOS
+clients against Windows-hosted WiWi revision 02 firmware `0x8011` and
+Orolia/Safran ART. The Rust terminal client has also read the Windows-hosted
+WiWi. Repeated snapshots preserved exact nanoseconds, card identity and
+read-only access. Windows WPF fixtures cover all three host schemas, review
+cancellation and expiry, removed cards and uncertain writes.
 The macOS and Linux SSH helpers have also been checked with no native card
 available; that establishes connection and discovery behavior, not physical
 hardware qualification on those operating systems. Full hardware coverage
 for every client/host combination remains separate release qualification.
+
+### Windows remote desktop qualification, 2026-12-09
+
+The portable 1.54 client was tested on a second Windows 11 PC without a local
+Time Card driver. The hardware host retained Microsoft-signed driver 1.52
+and its existing production broker. Tests used a temporary SSH key restricted
+to the client address and a forced read-only helper command.
+
+| Check | Result |
+| --- | --- |
+| Discover two cards without choosing one automatically | Passed |
+| Select WiWi and receive repeated exact raw PHC samples | Passed |
+| Switch to Orolia/Safran ART and retain its distinct identity and clock | Passed |
+| Keep the card picker stable during background refresh | Passed |
+| Display telemetry and connection controls at 200% scaling | Passed |
+| Export a connected JSON snapshot for each selected card | Passed |
+| Disconnect clears live telemetry; reconnect requires a new selection | Passed |
+| Read-only helper restriction denies a general remote-shell command | Passed |
+| Revoke the temporary authorization and restore the original authorized-keys bytes | Passed |
+
+Both exports reported ABI 15 and an empty telemetry-error list. The test did
+not qualify GNSS lock, UTC accuracy or hardware configuration writes. The
+temporary client identity was retired, the temporary helper copy was removed,
+and the transfer server was stopped after collecting the exports.
 
 The public 1.53 release remains the supported installation until the new
 cross-platform build completes hardware qualification and release signing.

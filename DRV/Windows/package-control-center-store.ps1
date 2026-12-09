@@ -32,6 +32,10 @@ Copy-Item $exe,($exe+'.config'),(Join-Path $release 'THIRD_PARTY_NOTICES.md'),(J
 Copy-Item (Join-Path $PSScriptRoot '..\..\LICENSE.md') $stage
 Copy-Item (Join-Path $PSScriptRoot 'TimeCardControlCenter\Store\QuickStart.txt') $stage
 Copy-Item (Join-Path $PSScriptRoot 'TimeCardControlCenter\Store\PrivacyPolicy.txt') $stage
+$remoteBridge=Join-Path $PSScriptRoot 'TimeCardRemoteBridge\bin\Release\TimeCardRemoteBridge.exe'
+if(-not (Test-Path -LiteralPath $remoteBridge)){throw 'Build the remote hardware helper before packaging'}
+$null=New-Item -ItemType Directory -Path (Join-Path $stage 'RemoteBridge')
+Copy-Item $remoteBridge (Join-Path $stage 'RemoteBridge\TimeCardRemoteBridge.exe')
 Add-Type -AssemblyName System.Drawing
 $source=[Drawing.Image]::FromFile((Join-Path $PSScriptRoot 'assets\timecard-app-icon.png'))
 try{
@@ -55,10 +59,10 @@ $manifest=@"
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" IgnorableNamespaces="uap uap3 desktop rescap">
   <Identity Name="$identityXml" Publisher="$publisherXml" Version="$tag" ProcessorArchitecture="x64" />
-  <Properties><DisplayName>TimeCardControlCenter</DisplayName><PublisherDisplayName>$displayXml</PublisherDisplayName><Description>Time Card hardware dashboard and diagnostics</Description><Logo>Assets\Logo50.png</Logo></Properties>
+  <Properties><DisplayName>Time Card Control Center</DisplayName><PublisherDisplayName>$displayXml</PublisherDisplayName><Description>Local and remote Time Card hardware dashboard and diagnostics</Description><Logo>Assets\Logo50.png</Logo></Properties>
   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26200.0" /></Dependencies>
   <Resources><Resource Language="en-us" /></Resources>
-  <Applications><Application Id="ControlCenter" Executable="TimeCardControlCenter.exe" EntryPoint="Windows.FullTrustApplication"><uap:VisualElements DisplayName="TimeCardControlCenter" Description="Time Card hardware dashboard and diagnostics" BackgroundColor="#081725" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" /><Extensions><uap3:Extension Category="windows.appExecutionAlias" Executable="TimeCardControlCenter.exe" EntryPoint="Windows.FullTrustApplication"><uap3:AppExecutionAlias><desktop:ExecutionAlias Alias="TimeCardControlCenter.exe" /></uap3:AppExecutionAlias></uap3:Extension></Extensions></Application></Applications>
+  <Applications><Application Id="ControlCenter" Executable="TimeCardControlCenter.exe" EntryPoint="Windows.FullTrustApplication"><uap:VisualElements DisplayName="Time Card Control Center" Description="Local and remote Time Card hardware dashboard and diagnostics" BackgroundColor="#081725" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" /><Extensions><uap3:Extension Category="windows.appExecutionAlias" Executable="TimeCardControlCenter.exe" EntryPoint="Windows.FullTrustApplication"><uap3:AppExecutionAlias><desktop:ExecutionAlias Alias="TimeCardControlCenter.exe" /></uap3:AppExecutionAlias></uap3:Extension></Extensions></Application></Applications>
   <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
 </Package>
 "@
