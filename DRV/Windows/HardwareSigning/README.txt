@@ -1,4 +1,4 @@
-Time Card Hardware Setup 1.53.0: external signing
+Time Card Hardware Setup 1.55.0: external signing
 Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
 
@@ -23,7 +23,7 @@ the signed broker, signs the installer, and verifies the returned files.
 Option B, an existing signing pipeline or HSM:
 1. Copy TimeCardBroker.unsigned.exe to TimeCardBroker.exe and sign that copy.
 2. Run Complete-Signing.ps1 without certificate arguments. It verifies the
-   signed broker and builds TimeCardHardwareSetup-1.53.0-x64.exe, unsigned.
+   signed broker and builds TimeCardHardwareSetup-1.55.0-x64.exe, unsigned.
 3. Sign that installer using your normal signing pipeline.
 4. Run Verify-ReturnedPackage.ps1.
 
@@ -34,7 +34,7 @@ Microsoft-signed driver files. Production compilation omits QUALIFICATION.
 
 Please return:
 - TimeCardBroker.exe, with its embedded Authenticode signature and timestamp.
-- TimeCardHardwareSetup-1.53.0-x64.exe, signed and timestamped.
+- TimeCardHardwareSetup-1.55.0-x64.exe, signed and timestamped.
 - TimeCardHardwareSetup.unsigned.exe for independent payload comparison.
 - signing-result.json and verification.json.
 - SignTool output or your signing pipeline's verification logs.

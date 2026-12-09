@@ -18,6 +18,7 @@ namespace TimeCardControlCenter
         private readonly CancellationTokenSource cancellation = new CancellationTokenSource();
         private readonly SemaphoreSlim slots = new SemaphoreSlim(16);
         private readonly object gate = new object();
+        private readonly TgpioCoordinator tgpioCoordinator = new TgpioCoordinator();
         private readonly HashSet<NamedPipeServerStream> clients = new HashSet<NamedPipeServerStream>();
         private readonly List<Task> workers = new List<Task>();
         private readonly Dictionary<string, int> sessions = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -65,10 +66,11 @@ namespace TimeCardControlCenter
         private async Task HandleAsync(NamedPipeServerStream pipe)
         {
             TimeCardClient device = null;
+            TgpioSession tgpio = null;
             string sessionSid = null;
             try
             {
-                BrokerAccess access = 0;
+                BrokerAccess access = 0, tgpioAccess = 0;
                 int sequence = 0;
                 while (!cancellation.IsCancellationRequested)
                 {
@@ -85,7 +87,7 @@ namespace TimeCardControlCenter
                     if (sequence == 1)
                     {
                         string sid;
-                        access = Authorize(pipe, out sid);
+                        access = Authorize(pipe, out sid, out tgpioAccess);
                         lock (gate)
                         {
                             int used;
@@ -99,7 +101,23 @@ namespace TimeCardControlCenter
                     int error = 0;
                     try
                     {
-                        if (header[2] == BrokerProtocol.Discover)
+                        if (TgpioProtocol.IsOperation(header[2]))
+                        {
+                            Require(tgpioAccess, TgpioProtocol.Validate(header[2], input));
+                            if (header[2] == TgpioProtocol.Open)
+                            {
+                                if (tgpio != null) throw new InvalidDataException("TGPIO session already open.");
+                                tgpio = new TgpioSession(tgpioCoordinator, new TgpioHardware(), tgpioAccess);
+                                output = tgpio.Information();
+                            }
+                            else
+                            {
+                                if (tgpio == null) throw new InvalidDataException("Open a TGPIO session first.");
+                                output = tgpio.Execute(header[2], input);
+                                if (header[2] == TgpioProtocol.Close) { tgpio.Dispose(); tgpio = null; }
+                            }
+                        }
+                        else if (header[2] == BrokerProtocol.Discover)
                         {
                             if (input.Length != 0) throw new InvalidDataException("Unexpected inventory arguments.");
                             IList<string> paths = TimeCardClient.EnumerateDevicePaths();
@@ -173,6 +191,7 @@ namespace TimeCardControlCenter
             finally
             {
                 if (device != null) device.Dispose();
+                if (tgpio != null) tgpio.Dispose();
                 lock (gate)
                 {
                     clients.Remove(pipe);
@@ -190,7 +209,7 @@ namespace TimeCardControlCenter
         {
             if ((granted & required) != required) throw new UnauthorizedAccessException();
         }
-        private static BrokerAccess Authorize(NamedPipeServerStream pipe, out string authenticatedSid)
+        private static BrokerAccess Authorize(NamedPipeServerStream pipe, out string authenticatedSid, out BrokerAccess tgpioAccess)
         {
             string sid = null;
             bool administrator = false;
@@ -205,11 +224,16 @@ namespace TimeCardControlCenter
                 }
             });
             authenticatedSid = sid;
-            if (administrator) return EvaluateAccess(true, null, sid);
+            if (administrator)
+            {
+                tgpioAccess = EvaluateTgpioAccess(true, null, sid);
+                return EvaluateAccess(true, null, sid);
+            }
             string package = null;
             try { package = BrokerNative.ClientPackage(pipe); }
             catch (Win32Exception) { } // Identity lookup failures never grant delegated writes.
             catch (UnauthorizedAccessException) { }
+            tgpioAccess = EvaluateTgpioAccess(false, package, sid);
             return EvaluateAccess(false, package, sid);
         }
         internal static BrokerAccess EvaluateAccess(bool administrator, string package, string sid)
@@ -222,6 +246,12 @@ namespace TimeCardControlCenter
             if (PolicyAllows("Operators", sid)) access |= BrokerAccess.Configure;
             if (PolicyAllows("Maintainers", sid)) access |= BrokerAccess.Configure | BrokerAccess.Maintain;
             return access;
+        }
+        internal static BrokerAccess EvaluateTgpioAccess(bool administrator, string package, string sid)
+        {
+            if (administrator) return BrokerAccess.Read | BrokerAccess.Configure | BrokerAccess.Maintain;
+            if (!string.Equals(package, BrokerProtocol.PackageFamily, StringComparison.Ordinal)) return BrokerAccess.Read;
+            return PolicyAllows("TgpioOperators", sid) ? BrokerAccess.Read | BrokerAccess.Configure : BrokerAccess.Read;
         }
         private static bool PolicyAllows(string role, string sid)
         {

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:TimeCardControlCenter"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="TimeCardControlCenter"
+        Title="Time Card Studio"
         Width="1440" Height="900" MinWidth="1180" MinHeight="720"
         WindowStartupLocation="CenterScreen" WindowStyle="None"
         Background="#07111F" AllowsTransparency="False"
@@ -92,7 +92,7 @@
                         </Border>
                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="TIME CARD" FontFamily="Segoe UI Semibold" FontSize="13" />
-                            <TextBlock Text="CONTROL CENTER" Foreground="{DynamicResource MutedBrush}" FontSize="9" />
+                            <TextBlock Text="STUDIO" Foreground="{DynamicResource MutedBrush}" FontSize="9" />
                         </StackPanel>
                     </StackPanel>
                     <TextBlock x:Name="TopPageTitle" Grid.Column="1" Text="Overview" VerticalAlignment="Center"
@@ -300,6 +300,8 @@
                                          Content="&#xE756;" ToolTip="UART Console" Checked="Navigate_Checked" />
                             <RadioButton x:Name="SmaNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Sma"
                                          Content="&#xE9CA;" ToolTip="SMA Connectors" Checked="Navigate_Checked" />
+                            <RadioButton x:Name="TgpioNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="TGPIO"
+                                         Content="&#xE9D9;" ToolTip="TGPIO Timing Studio" Checked="Navigate_Checked" />
                             <RadioButton x:Name="TimingNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Timing"
                                          Content="&#xE9D2;" ToolTip="Generators &amp; Freq." Checked="Navigate_Checked" />
                             <RadioButton x:Name="FpgaNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Fpga"
@@ -339,6 +341,7 @@
 
                 <Grid Grid.Column="1" Background="{DynamicResource WindowBrush}">
                     <!-- OVERVIEW -->
+                    <local:TgpioWorkspace x:Name="TgpioPage" Visibility="Collapsed" />
                     <ScrollViewer x:Name="OverviewPage" VerticalScrollBarVisibility="Auto">
                         <Grid Margin="32,28,32,34">
                             <Grid.RowDefinitions>

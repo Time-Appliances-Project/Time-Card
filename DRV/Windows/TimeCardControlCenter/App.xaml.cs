@@ -25,7 +25,7 @@ namespace TimeCardControlCenter
                 MainWindow controlCenter = new MainWindow();
                 await Task.Delay(950);
 
-                splash.SetStatus("Control Center ready");
+                splash.SetStatus("Time Card Studio ready");
                 await Task.Delay(550);
 
                 MainWindow = controlCenter;
@@ -44,7 +44,7 @@ namespace TimeCardControlCenter
                 catch
                 {
                 }
-                MessageBox.Show("Time Card Control Center could not start.\n\n" + ex.Message,
+                MessageBox.Show("Time Card Studio could not start.\n\n" + ex.Message,
                     "Startup failed", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown(-1);
             }

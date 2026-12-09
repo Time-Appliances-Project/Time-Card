@@ -1,4 +1,4 @@
-Name: Time Card Control Center
+Name: Time Card Studio
 Suggested category: Developer tools
 Author: Ahmad Byagowi
 Support contact: clk@wiwistamp.com

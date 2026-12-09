@@ -59,12 +59,12 @@ $manifest=@"
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4" IgnorableNamespaces="uap uap3 uap5 desktop desktop4 rescap">
   <Identity Name="$identityXml" Publisher="$publisherXml" Version="$tag" ProcessorArchitecture="x64" />
-  <Properties><DisplayName>Time Card Control Center</DisplayName><PublisherDisplayName>$displayXml</PublisherDisplayName><Description>Local and remote Time Card hardware dashboard and diagnostics</Description><Logo>Assets\Logo50.png</Logo></Properties>
+  <Properties><DisplayName>Time Card Studio</DisplayName><PublisherDisplayName>$displayXml</PublisherDisplayName><Description>Time Card and TGPIO timing, measurement and diagnostics</Description><Logo>Assets\Logo50.png</Logo></Properties>
   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26200.0" /></Dependencies>
   <Resources><Resource Language="en-us" /></Resources>
   <Applications>
     <Application Id="ControlCenter" Executable="TimeCardControlCenter.exe" EntryPoint="Windows.FullTrustApplication" desktop4:Subsystem="windows" desktop4:SupportsMultipleInstances="true">
-      <uap:VisualElements DisplayName="Time Card Control Center" Description="Local and remote Time Card hardware dashboard and diagnostics" BackgroundColor="#081725" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" />
+      <uap:VisualElements DisplayName="Time Card Studio" Description="Time Card and TGPIO timing, measurement and diagnostics" BackgroundColor="#081725" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" />
       <Extensions>
         <uap5:Extension Category="windows.appExecutionAlias" Executable="RemoteBridge\TimeCardRemoteBridge.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:AppExecutionAlias desktop4:Subsystem="console"><uap5:ExecutionAlias Alias="TimeCardRemoteBridge.exe" /></uap5:AppExecutionAlias>

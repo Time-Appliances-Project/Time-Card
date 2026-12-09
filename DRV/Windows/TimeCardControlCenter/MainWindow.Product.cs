@@ -243,6 +243,7 @@ namespace TimeCardControlCenter
                 workspace == "Oscillatord" ? OscillatordNav :
                 workspace == "Uart" ? UartNav :
                 workspace == "Sma" ? SmaNav :
+                workspace == "TGPIO" ? TgpioNav :
                 workspace == "Timing" ? TimingNav :
                 workspace == "Fpga" ? FpgaNav :
                 workspace == "Sensors" ? SensorsNav :
@@ -1335,7 +1336,7 @@ namespace TimeCardControlCenter
                         Pass("ART mRO-50 feature set available") :
                         Warning("ABI " + first.AbiVersion +
                             " connected; the direct mRO-50 bridge requires ABI 9");
-                return first.AbiVersion >= 8 ? Pass("Full Control Center feature set available") :
+                return first.AbiVersion >= 8 ? Pass("Full Time Card Studio feature set available") :
                     Warning("ABI " + first.AbiVersion + " connected; sensor features require ABI 8");
             });
             RunCheck(results, "PHC advances", delegate
@@ -1541,7 +1542,7 @@ namespace TimeCardControlCenter
         private string BuildSelfTestReport()
         {
             StringBuilder report = new StringBuilder();
-            report.AppendLine("TimeCardControlCenter - Self-Test Report");
+            report.AppendLine("Time Card Studio - Self-Test Report");
             report.AppendLine("Generated: " + DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
             report.AppendLine();
             if (lastSelfTestResults.Count == 0)

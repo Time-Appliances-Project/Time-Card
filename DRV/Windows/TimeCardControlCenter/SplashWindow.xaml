@@ -1,7 +1,7 @@
 <Window x:Class="TimeCardControlCenter.SplashWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="TimeCardControlCenter"
+        Title="Time Card Studio"
         Width="760" Height="460"
         WindowStyle="None" ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
@@ -189,7 +189,7 @@
                             <TextBlock Text="Time Card" Margin="0,12,0,0"
                                        Foreground="#F4F8FC" FontFamily="Segoe UI Semibold"
                                        FontSize="42" />
-                            <TextBlock Text="Control Center" Margin="1,-3,0,0"
+                            <TextBlock Text="Studio" Margin="1,-3,0,0"
                                        Foreground="#A9BED0" FontFamily="Segoe UI Light"
                                        FontSize="24" />
                             <Border Width="58" Height="3" CornerRadius="2" Margin="1,18,0,17"
@@ -216,7 +216,7 @@
                                     </Ellipse.Effect>
                                 </Ellipse>
                                 <TextBlock x:Name="SplashStatusText" Grid.Column="1"
-                                           Text="Starting Control Center" Foreground="#C7D8E6"
+                                           Text="Starting Time Card Studio" Foreground="#C7D8E6"
                                            FontSize="12" VerticalAlignment="Center" />
                                 <TextBlock x:Name="VersionText" Grid.Column="2"
                                            Foreground="#617A90" FontSize="10"

@@ -42,6 +42,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\TimeCardControlCenter\BrokerAccess.cs"><Link>Shared\BrokerAccess.cs</Link></Compile>
     <Compile Include="Program.cs" />
     <Compile Include="..\..\Remote\RemoteProtocol.cs"><Link>Shared\RemoteProtocol.cs</Link></Compile>
     <Compile Include="..\TimeCardOscillatord\CelesticaSensorMath.cs"><Link>Shared\CelesticaSensorMath.cs</Link></Compile>

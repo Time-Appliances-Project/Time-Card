@@ -1,0 +1,70 @@
+# TGPIO in Time Card Studio
+
+Author: Ahmad Byagowi
+
+Time Card Studio 1.55 adds a motherboard timing workspace alongside the PCIe
+Time Card workspaces. It uses the separately installed hardware broker and the
+unchanged Microsoft-signed TGPIO-TSync 18.0.0.4 driver. A PCIe Time Card is not
+required for TGPIO. Firmware ACPI enumeration is optional.
+
+## Coverage of the upstream feature overview
+
+The [TGPIO overview](https://github.com/ahmadexp/TGPIO#feature-overview) primarily
+describes Linux. The following table records the Windows coverage of each group.
+Linux instrument measurements are not Windows qualification results.
+
+| Upstream feature group | Windows coverage in this candidate |
+| --- | --- |
+| Periodic output | Both blocks, symmetric hardware generation, delayed starts, clock-grid alignment and explicit polarity correction. |
+| Asymmetric duty | Requires a driver extension. The signed driver accepts equal high and low intervals; the app enforces that limit. |
+| One-shot pulse | Requires a driver extension. Pulse controls are disabled unless a driver advertises native support. |
+| Timestamp input | Independent directions, rising/falling/both edges, exact raw ART counters, interval/phase traces, CSV exports and gap detection. |
+| TDC mode | Selectable Start pin, signed Stop minus Start, latest repeated edge, raw and cable-corrected values, statistics and CSV. |
+| PPS sources | Hardware input records through the local broker and timestamp export. Windows does not expose the Linux RFC 2783 device nodes. |
+| Clock modes | Raw ART, an adjustable software ART mapping, and Windows UTC pairing for output scheduling. These mappings do not steer the Windows system clock. |
+| Discipline | Manual offset/rate calibration for subsequent output arms. Linux clock servos and continuous waveform steering are not included in this signed-driver integration. |
+| Precise crosststamps | The Windows driver returns a TSC-bracketed ART/system-time sample. The app reports its pairing-window estimate; this is not the Linux precise-offset ioctl. |
+| Observability | Live block state, bounded activity and timestamp logs, statistics, rounding information, skipped-poll counts and input-stall indication. Native output watchdog requires a driver extension. |
+| Control Center TUI | A graphical Windows workspace provides configuration, capture, plots and filtered per-feature views. Linux module reload/journal commands do not apply. |
+| Calibration and persistence | Manual phase/polarity correction, reviewed loopback phase proposal, cable correction, offset/rate settings and JSON import/export. Saving or importing never arms pins automatically. |
+
+## Capture and analysis
+
+A hardware block retains the most recent capture, not a FIFO of every edge.
+The application polls it at the configured interval and compares event counters.
+When more than one event occurred, it reports overwritten captures and the
+observed span, without inventing individual intervals or adding the gap to
+jitter statistics. The history limits apply independently to each displayed log.
+CSV exports contain the retained rows only.
+
+TDC differences use decimal arithmetic on the original 64-bit ART values before
+conversion to nanoseconds. Arrival UTC is observation metadata. It does not
+participate in interval or TDC calculations. Resolution is one ART tick per
+edge, not an external accuracy guarantee.
+
+## Access and lifecycle
+
+The Store app never opens the kernel device directly. The local service accepts
+fixed, validated requests over the existing authenticated pipe. TGPIO
+configuration requires its own account grant in Hardware Setup; a Time Card
+operator grant alone does not authorize motherboard pin changes.
+
+Pin ownership is exclusive to one broker connection. Arming TDC reserves both
+pins before either is changed. Read-only connections and their cleanup do not
+change pins owned by other sessions. An unexpected disconnect retires the
+session's pins. The explicit Disconnect action can retain outputs when requested;
+inputs are still released. Driver power transitions stop output generation.
+
+The installer includes the original signed TGPIO package and its license. TGPIO
+installation is optional and restricted to the verified ASUS W890 and Z890 board
+profiles. Existing Time Card and TGPIO drivers are not modified by this app update.
+Precision output scheduling requires a qualified boot without the Windows
+hypervisor. The app does not change Windows security settings or reboot settings.
+
+## Validation
+
+`tools/test-tgpio.ps1` checks analysis, 64-bit serialization, malformed requests,
+clock mapping, settings and session ownership using an in-memory hardware backend.
+The regular Windows workflow also builds the app, validates the MSIX and tests
+installer signing and lifecycle on an isolated runner. Hardware and Store
+qualification results must be recorded separately before release.

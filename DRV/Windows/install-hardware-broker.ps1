@@ -6,6 +6,8 @@ param(
     [ValidatePattern('^S-1-5-21-[0-9-]+$')][string]$OperatorSid,
     [switch]$Maintenance,
     [switch]$ReadOnly,
+    [switch]$TgpioConfiguration,
+    [ValidateSet('W890','Z890')][string]$TgpioProfile,
     [switch]$Qualification,
     [switch]$Uninstall
 )
@@ -44,9 +46,9 @@ if ($Uninstall) {
 }
 $payload = [IO.Path]::GetFullPath($PayloadDirectory)
 $manifest = Get-Content -LiteralPath (Join-Path $payload 'payload.json') -Raw | ConvertFrom-Json
-if ($manifest.Version -ne '1.53.0.0') { throw 'Unsupported hardware setup payload version' }
+if ($manifest.Version -ne '1.55.0.0') { throw 'Unsupported hardware setup payload version' }
 foreach ($file in $manifest.Files) {
-    if ($file.Path -notmatch '^(Driver|Broker)\\[A-Za-z0-9_.-]+$') { throw 'Unexpected payload path' }
+    if ($file.Path -notmatch '^(Driver|Broker)\\[A-Za-z0-9_.-]+$' -and $file.Path -notmatch '^Tgpio\\(?:[A-Za-z0-9_.-]+\\)*[A-Za-z0-9_.-]+$' -or $file.Path.Split('\') -contains '..') { throw 'Unexpected payload path' }
     $path = Join-Path $payload $file.Path
     if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $file.SHA256) { throw "Payload hash mismatch: $($file.Path)" }
 }
@@ -64,6 +66,9 @@ if (-not $Qualification) {
     if (-not [Environment]::Is64BitProcess -or $operatingSystem.ProductType -ne 1 -or [int]$operatingSystem.BuildNumber -lt 22000) {
         throw 'Time Card hardware setup requires Windows 11 x64. Demo mode in the Store app can run without this hardware setup.'
     }
+}
+if ($TgpioProfile) {
+    & (Join-Path $payload 'Tgpio\Install-SignedDriver.ps1') -Profile $TgpioProfile -ValidateOnly | Write-Output
 }
 Protect-Directory $base
 $lock = [IO.File]::Open((Join-Path $base 'setup.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
@@ -123,6 +128,13 @@ try {
         if (-not (Test-Path $role)) { $null = New-Item $role -Force }
         if ($ReadOnly) { Remove-ItemProperty $role -Name $OperatorSid -ErrorAction SilentlyContinue }
         else { $null = New-ItemProperty $role -Name $OperatorSid -Value 1 -PropertyType DWord -Force }
+        $tgpioRole = Join-Path $policy 'TgpioOperators'
+        if ($TgpioConfiguration -and -not $ReadOnly) {
+            if (-not (Test-Path $tgpioRole)) { $null = New-Item $tgpioRole -Force }
+            $null = New-ItemProperty $tgpioRole -Name $OperatorSid -Value 1 -PropertyType DWord -Force
+        } elseif ($ReadOnly -and (Test-Path $tgpioRole)) {
+            Remove-ItemProperty $tgpioRole -Name $OperatorSid -ErrorAction SilentlyContinue
+        }
         $maintainers = Join-Path $policy 'Maintainers'
         if ($Maintenance -and -not $ReadOnly) {
             if (-not (Test-Path $maintainers)) { $null = New-Item $maintainers -Force }
@@ -139,7 +151,7 @@ try {
     Copy-Item -LiteralPath $setup -Destination $installedSetup -Force
     $registrationTouched = $true
     if (-not (Test-Path $registration)) { $null = New-Item $registration -Force }
-    $values = @{DisplayName='Time Card Hardware Setup';DisplayVersion='1.53.0.0';Publisher='Ahmad Byagowi';
+    $values = @{DisplayName='Time Card Hardware Setup';DisplayVersion='1.55.0.0';Publisher='Ahmad Byagowi';
         HelpLink='mailto:clk@wiwistamp.com';InstallLocation=$target;
         UninstallString=('"'+$installedSetup+'" /uninstall');ModifyPath=('"'+$installedSetup+'"');NoModify=0;NoRepair=0}
     foreach ($key in $values.Keys) { Set-ItemProperty $registration $key $values[$key] }
@@ -172,6 +184,9 @@ public static class TimeCardDriverSetup {
     if (-not [TimeCardDriverSetup]::DiInstallDriver([IntPtr]::Zero,(Join-Path $payload 'Driver\timecard.inf'),0,[ref]$reboot)) {
         throw (New-Object ComponentModel.Win32Exception([Runtime.InteropServices.Marshal]::GetLastWin32Error()))
     }
+    }
+    if ($TgpioProfile) {
+        & (Join-Path $payload 'Tgpio\Install-SignedDriver.ps1') -Profile $TgpioProfile | Write-Output
     }
     Write-Output ('Time Card hardware setup completed. Restart required: ' + $reboot)
     if ($reboot) { exit 3010 }

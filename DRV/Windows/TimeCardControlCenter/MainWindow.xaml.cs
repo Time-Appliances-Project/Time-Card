@@ -377,7 +377,7 @@ namespace TimeCardControlCenter
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            Log("TimeCardControlCenter started.");
+            Log("Time Card Studio started.");
             string capturePath = StartupArgumentValue(startupArguments, "--capture");
             refreshTimer.Start();
             if (productSettings.DemoMode)
@@ -438,13 +438,14 @@ namespace TimeCardControlCenter
                 return;
             e.Cancel = true;
             MessageBox.Show(this,
-                "The FPGA flash update is still running. Keep the card powered and wait for verification to finish before closing the Control Center.",
+                "The FPGA flash update is still running. Keep the card powered and wait for verification to finish before closing Time Card Studio.",
                 "Firmware update in progress", MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
 
         private void Window_Closed(object sender, EventArgs e)
         {
+            TgpioPage.Dispose();
             CloseDeviceSelection();
             refreshTimer.Stop();
             imuCubeShowcaseTimer.Stop();
@@ -5560,7 +5561,7 @@ namespace TimeCardControlCenter
                     "This computer is running driver " +
                     (lastSnapshot == null ? "an unknown version" :
                      lastSnapshot.DriverVersion) + ".\n\n" +
-                     "Install the current driver 1.14 package, then restart the Control Center.",
+                     "Install the current driver 1.14 package, then restart Time Card Studio.",
                     "Driver update required", MessageBoxButton.OK,
                     MessageBoxImage.Information);
                 return;
@@ -7568,6 +7569,7 @@ namespace TimeCardControlCenter
             OscillatordPage.Visibility = name == "Oscillatord" ? Visibility.Visible : Visibility.Collapsed;
             UartPage.Visibility = name == "Uart" ? Visibility.Visible : Visibility.Collapsed;
             SmaPage.Visibility = name == "Sma" ? Visibility.Visible : Visibility.Collapsed;
+            TgpioPage.Visibility = name == "TGPIO" ? Visibility.Visible : Visibility.Collapsed;
             TimingPage.Visibility = name == "Timing" ? Visibility.Visible : Visibility.Collapsed;
             FpgaPage.Visibility = name == "Fpga" ? Visibility.Visible : Visibility.Collapsed;
             SensorsPage.Visibility = name == "Sensors" ? Visibility.Visible : Visibility.Collapsed;
@@ -7582,6 +7584,7 @@ namespace TimeCardControlCenter
                 name == "Oscillatord" ? "Oscillator Discipline" :
                 name == "Uart" ? "UART Console" :
                 name == "Sma" ? "SMA Connectors" :
+                name == "TGPIO" ? "TGPIO Timing Studio" :
                 name == "Timing" ? "Generators & Frequency" :
                 name == "Fpga" ? "FPGA Engines" :
                 name == "Sensors" ? "Sensors & IMU" :

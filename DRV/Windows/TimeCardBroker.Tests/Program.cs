@@ -66,6 +66,10 @@ namespace TimeCardControlCenter
                 using (RegistryKey key = Registry.LocalMachine.CreateSubKey(policy + @"\Operators")) key.SetValue(sid, 1, RegistryValueKind.DWord);
                 Check(BrokerServer.EvaluateAccess(false, "Unrelated.Package", sid) == BrokerAccess.Read, "wrong package cannot use grant");
                 Check(BrokerServer.EvaluateAccess(false, BrokerProtocol.PackageFamily, sid) == (BrokerAccess.Read | BrokerAccess.Configure), "authorized Store operator");
+                Check(BrokerServer.EvaluateTgpioAccess(false, BrokerProtocol.PackageFamily, sid) == BrokerAccess.Read, "Time Card grant does not grant motherboard configuration");
+                using (RegistryKey key = Registry.LocalMachine.CreateSubKey(policy + @"\TgpioOperators")) key.SetValue(sid, 1, RegistryValueKind.DWord);
+                Check(BrokerServer.EvaluateTgpioAccess(false, BrokerProtocol.PackageFamily, sid) == (BrokerAccess.Read | BrokerAccess.Configure), "explicit TGPIO operator");
+                Check(BrokerServer.EvaluateTgpioAccess(false, "Unrelated.Package", sid) == BrokerAccess.Read, "TGPIO delegation requires installed Store identity");
                 using (RegistryKey key = Registry.LocalMachine.CreateSubKey(policy + @"\Maintainers")) key.SetValue(sid, 1, RegistryValueKind.DWord);
                 Check(BrokerServer.EvaluateAccess(false, BrokerProtocol.PackageFamily, sid) == (BrokerAccess.Read | BrokerAccess.Configure | BrokerAccess.Maintain), "authorized Store maintainer");
                 using (RegistryKey key = Registry.LocalMachine.OpenSubKey(policy + @"\Operators", true)) key.SetValue(sid, 2, RegistryValueKind.DWord);

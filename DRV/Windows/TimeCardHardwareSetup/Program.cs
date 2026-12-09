@@ -12,24 +12,26 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Ahmad Byagowi")]
 [assembly: AssemblyProduct("Time Card Hardware Setup")]
 [assembly: AssemblyCopyright("Copyright Ahmad Byagowi and Time Card contributors")]
-[assembly: AssemblyVersion("1.53.0.0")]
-[assembly: AssemblyFileVersion("1.53.0.0")]
+[assembly: AssemblyVersion("1.55.0.0")]
+[assembly: AssemblyFileVersion("1.55.0.0")]
 namespace TimeCardHardwareSetup
 {
     internal sealed class SetupWindow : Form
     {
         private readonly TextBox account = new TextBox { Width = 530 };
         private readonly ComboBox permissions = new ComboBox { Width = 530, DropDownStyle = ComboBoxStyle.DropDownList };
+        private readonly CheckBox tgpioConfiguration = new CheckBox { Text = "Allow this account to configure TGPIO pins", AutoSize = true };
+        private readonly ComboBox tgpioProfile = new ComboBox { Width = 530, DropDownStyle = ComboBoxStyle.DropDownList };
         private readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 545, Height = 155 };
         private readonly Button install = new Button { Text = "Install / repair", AutoSize = true };
         private readonly Button remove = new Button { Text = "Remove broker", AutoSize = true };
         private bool busy;
         internal SetupWindow(bool uninstall)
         {
-            Text = "Time Card Hardware Setup"; ClientSize = new Size(595, 415);
+            Text = "Time Card Hardware Setup"; ClientSize = new Size(595, 510);
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
             var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(20), WrapContents = false };
-            string notice = "Installs the Microsoft-signed Time Card driver and local hardware service.\nThe Store app runs with normal user permissions. Support: clk@wiwistamp.com.";
+            string notice = "Installs the Microsoft-signed Time Card driver, optional TGPIO driver and local hardware service.\nThe Store app runs with normal user permissions. Support: clk@wiwistamp.com.";
 #if QUALIFICATION
             notice += "\nLAB QUALIFICATION BUILD: the setup and broker are not production signed.";
 #endif
@@ -39,6 +41,10 @@ namespace TimeCardHardwareSetup
             permissions.Items.AddRange(new object[] { "Read only (revoke configuration and maintenance)", "Configuration", "Configuration and maintenance (firmware, EEPROM, Windows clock)" });
             permissions.SelectedIndex = 1;
             panel.Controls.Add(account); panel.Controls.Add(permissions);
+            panel.Controls.Add(tgpioConfiguration);
+            panel.Controls.Add(new Label { Text = "Optional TGPIO driver installation (choose the actual motherboard):", AutoSize = true });
+            tgpioProfile.Items.AddRange(new object[] { "Keep current TGPIO installation", "ASUS Pro WS W890E-SAGE SE", "ASUS ROG MAXIMUS Z890 EXTREME" });
+            tgpioProfile.SelectedIndex = 0; panel.Controls.Add(tgpioProfile);
             panel.Controls.Add(install); panel.Controls.Add(remove); panel.Controls.Add(log); Controls.Add(panel);
             install.Click += async (sender, e) => await Execute(false);
             remove.Click += async (sender, e) => {
@@ -58,17 +64,19 @@ namespace TimeCardHardwareSetup
                     sid = ((SecurityIdentifier)new NTAccount(account.Text.Trim()).Translate(typeof(SecurityIdentifier))).Value;
                 if (sid != null && !sid.StartsWith("S-1-5-21-", StringComparison.Ordinal))
                     throw new InvalidOperationException("Choose a local or domain Windows user account.");
-                busy = true; install.Enabled = remove.Enabled = account.Enabled = permissions.Enabled = false;
+                busy = true; install.Enabled = remove.Enabled = account.Enabled = permissions.Enabled = tgpioProfile.Enabled = tgpioConfiguration.Enabled = false;
                 bool grantMaintenance = permissions.SelectedIndex == 2;
                 bool readOnly = permissions.SelectedIndex == 0;
+                bool tgpioGrant = tgpioConfiguration.Checked;
+                string profile = tgpioProfile.SelectedIndex == 1 ? "W890" : tgpioProfile.SelectedIndex == 2 ? "Z890" : null;
                 log.Text = "Checking and installing hardware components...";
-                string result = await Task.Run(() => RunSetup(uninstall, sid, grantMaintenance, readOnly));
+                string result = await Task.Run(() => RunSetup(uninstall, sid, grantMaintenance, readOnly, tgpioGrant, profile));
                 log.Text = result;
             }
             catch (Exception ex) { log.Text = ex.Message; MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); }
-            finally { busy = false; install.Enabled = remove.Enabled = account.Enabled = permissions.Enabled = true; }
+            finally { busy = false; install.Enabled = remove.Enabled = account.Enabled = permissions.Enabled = tgpioProfile.Enabled = tgpioConfiguration.Enabled = true; }
         }
-        private static string RunSetup(bool uninstall, string sid, bool maintenance, bool readOnly)
+        private static string RunSetup(bool uninstall, string sid, bool maintenance, bool readOnly, bool tgpioGrant, string profile)
         {
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Time Card", "Hardware Setup", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
@@ -92,7 +100,7 @@ namespace TimeCardHardwareSetup
                 var process = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe")) {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
                     Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\" -PayloadDirectory \"" + root + "\"" +
-                        (uninstall ? " -Uninstall" : (sid == null ? "" : " -OperatorSid " + sid) + (maintenance ? " -Maintenance" : "") + (readOnly ? " -ReadOnly" : ""))
+                        (uninstall ? " -Uninstall" : (sid == null ? "" : " -OperatorSid " + sid) + (maintenance ? " -Maintenance" : "") + (readOnly ? " -ReadOnly" : "") + (tgpioGrant ? " -TgpioConfiguration" : "") + (profile == null ? "" : " -TgpioProfile " + profile))
 #if QUALIFICATION
                         + " -Qualification"
 #endif

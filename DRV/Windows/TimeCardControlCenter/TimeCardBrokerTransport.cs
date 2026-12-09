@@ -12,9 +12,6 @@ using System.Threading.Tasks;
 
 namespace TimeCardControlCenter
 {
-    [Flags]
-    public enum BrokerAccess { Read = 1, Configure = 2, Maintain = 4 }
-
     internal sealed class BrokerOperation
     {
         internal readonly int Id, InputSize, OutputSize;

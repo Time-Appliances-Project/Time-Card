@@ -8,8 +8,8 @@ using System.ServiceProcess;
 [assembly: AssemblyCompany("Ahmad Byagowi")]
 [assembly: AssemblyProduct("Time Card Hardware Setup")]
 [assembly: AssemblyCopyright("Copyright Ahmad Byagowi and Time Card contributors")]
-[assembly: AssemblyVersion("1.53.0.0")]
-[assembly: AssemblyFileVersion("1.53.0.0")]
+[assembly: AssemblyVersion("1.55.0.0")]
+[assembly: AssemblyFileVersion("1.55.0.0")]
 [assembly: ComVisible(false)]
 namespace TimeCardControlCenter
 {

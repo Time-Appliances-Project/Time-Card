@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $payload = Join-Path $root 'out\hardware-setup-stage'
-$setup = Join-Path $root 'out\TimeCardHardwareSetup-1.53.0-x64-qualification.exe'
+$setup = Join-Path $root 'out\TimeCardHardwareSetup-1.55.0-x64-qualification.exe'
 $script = Join-Path $root 'install-hardware-broker.ps1'
 $policy = 'HKLM:\SOFTWARE\TimeCard\HardwareBroker'
 $name = 'TimeCardHardwareBroker'
@@ -21,16 +21,18 @@ function Run-Setup([string[]]$Options) {
     if ($LASTEXITCODE -notin @(0,3010)) { throw "Setup exited $LASTEXITCODE" }
 }
 try {
-    Run-Setup -Options @('-Qualification','-OperatorSid',$sid,'-Maintenance')
+    Run-Setup -Options @('-Qualification','-OperatorSid',$sid,'-Maintenance','-TgpioConfiguration')
     if ((Get-Service $name).Status -ne 'Running') { throw 'Installed service is not running' }
     if ((Get-ItemProperty ($policy+'\Maintainers')).$sid -ne 1) { throw 'Maintenance grant missing' }
+    if ((Get-ItemProperty ($policy+'\TgpioOperators')).$sid -ne 1) { throw 'TGPIO grant missing' }
     $otherSid = 'S-1-5-21-111111-222222-333333-44444'
     $null = New-ItemProperty ($policy+'\Operators') -Name $otherSid -Value 1 -PropertyType DWord
     Run-Setup -Options @('-Qualification','-OperatorSid',$sid,'-ReadOnly')
     if ((Get-ItemProperty ($policy+'\Operators')).$otherSid -ne 1) { throw 'Repair removed another operator permission' }
     if ((Get-ItemProperty ($policy+'\Operators')).PSObject.Properties.Name -contains $sid) { throw 'Configuration permission was not revoked' }
     if ((Get-ItemProperty ($policy+'\Maintainers') -ErrorAction SilentlyContinue).PSObject.Properties.Name -contains $sid) { throw 'Maintenance permission was not revoked' }
-    $binary = Join-Path $env:ProgramFiles 'Time Card\Hardware Broker\1.53.0.0\TimeCardBroker.exe'
+    if ((Get-ItemProperty ($policy+'\TgpioOperators') -ErrorAction SilentlyContinue).PSObject.Properties.Name -contains $sid) { throw 'TGPIO configuration permission was not revoked' }
+    $binary = Join-Path $env:ProgramFiles 'Time Card\Hardware Broker\1.55.0.0\TimeCardBroker.exe'
     if (-not (Test-Path (Join-Path (Split-Path $binary) 'LICENSES.txt'))) { throw 'Redistribution notices are missing' }
     $hash = (Get-FileHash $binary).Hash
     if ($hash -ne (Get-FileHash (Join-Path $payload 'Broker\TimeCardBroker.exe')).Hash) { throw 'Installed broker differs from built broker' }

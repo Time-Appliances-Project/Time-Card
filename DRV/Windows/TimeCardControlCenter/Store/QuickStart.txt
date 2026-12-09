@@ -1,4 +1,4 @@
-Time Card Control Center
+Time Card Studio
 Author: Ahmad Byagowi
 
 Open the app normally. Settings > Demo shows clearly labeled synthetic data
