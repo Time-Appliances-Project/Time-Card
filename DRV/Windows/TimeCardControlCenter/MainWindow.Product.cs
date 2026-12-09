@@ -2102,6 +2102,7 @@ namespace TimeCardControlCenter
             if (SidebarColumn == null || productSettings == null)
                 return;
             bool compact = productSettings.CompactNavigation || ActualWidth < 1280;
+            RemoteTimeCardLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             SidebarColumn.Width = new GridLength(compact ? 82 : 240);
             TitleBrandColumn.Width = new GridLength(compact ? 82 : 240);
             SidebarLogoPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
@@ -2118,6 +2119,11 @@ namespace TimeCardControlCenter
                     UpdateDemoProduct();
                 else
                     await RefreshSnapshotAsync(true);
+                e.Handled = true;
+            }
+            else if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.K)
+            {
+                OpenRemoteTimeCard_Click(sender, new RoutedEventArgs());
                 e.Handled = true;
             }
             else if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 && e.Key == Key.R)
