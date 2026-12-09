@@ -36,6 +36,8 @@ Read-only is the default. Optional configuration requires reviewed changes,
 a matching host-side permission, and a typed APPLY confirmation.
 
 Store version 1.54.1 registers a console launch alias for the Windows host helper.
+Launch the dashboard from Start or the Store. Its former command-line Store
+alias is replaced by the helper alias; the desktop app identity is unchanged.
 An administrator who has installed this app for the SSH account can find its
 package-specific alias in that account's PowerShell session:
   $package = Get-AppxPackage AhmadByagowi.TimeCardControlCenter

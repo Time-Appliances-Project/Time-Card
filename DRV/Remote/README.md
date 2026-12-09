@@ -41,6 +41,14 @@ stdin/stdout transport. Direct execution of the payload under
 The package-specific alias remains stable across app updates and avoids alias
 collisions with other packages. If disabled, enable `TimeCardRemoteBridge.exe`
 in Windows Settings, Apps, Advanced app settings, App execution aliases.
+The Store package has one application entry, with its execution alias assigned
+to the console helper. Launch the dashboard from Start or the Store. Scripts
+that previously used the `TimeCardControlCenter.exe` Store alias can instead use:
+
+```powershell
+Start-Process explorer.exe 'shell:AppsFolder\AhmadByagowi.TimeCardControlCenter_s2byz2h66brw4!ControlCenter'
+```
+
 Do not change WindowsApps permissions or move the helper out of its package.
 Windows SSH hosting requires an account with an existing enabled administrator
 token. The console helper uses that token to open the driver's administrator-only
@@ -49,6 +57,12 @@ hardware broker deliberately denies. The helper does not elevate or relax this
 restriction. The packaged desktop UI and limited interactive helper sessions
 continue to use the broker. A standard-user SSH session cannot host the Windows
 helper with the current hardware setup.
+To check an installed host, run `DRV/Windows/tools/test-installed-remote-bridge.ps1`
+from ordinary unpackaged PowerShell. Repeat it in the administrator SSH session
+that will host the card. The check reads each card three times, verifies package
+activation and independent sessions, rejects read-only configuration requests,
+and confirms that a missing selected card stays disconnected. It performs no
+hardware configuration or access changes.
 It does not run automatically,
 enable SSH, or configure permissions. A standalone helper distributed outside
 that package requires separate signing for production distribution.

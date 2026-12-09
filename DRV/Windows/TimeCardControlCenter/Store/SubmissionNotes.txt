@@ -32,8 +32,9 @@ operation. The new Windows and Linux helpers exclude firmware, EEPROM and
 Windows host-clock writes. Unsupported host operations remain unavailable.
 
 The MSIX contains an optional console helper at
-RemoteBridge/TimeCardRemoteBridge.exe. Version 1.54.1 adds a separate hidden
-application entry and console execution alias, TimeCardRemoteBridge.exe. SSH
+RemoteBridge/TimeCardRemoteBridge.exe. Version 1.54.1 adds a console execution
+alias, TimeCardRemoteBridge.exe, under the existing ControlCenter app entry.
+The package declares exactly one application. SSH
 hosts launch its package-specific alias under the account's LocalAppData,
 Microsoft/WindowsApps directory. The alias supplies package identity and
 console stdin/stdout; direct Store-payload execution returned Access is denied. It is invoked only by an administrator
