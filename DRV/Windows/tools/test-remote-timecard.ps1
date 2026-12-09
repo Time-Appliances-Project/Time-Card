@@ -10,3 +10,13 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if ($LASTEXITCODE) { throw 'Remote protocol test compilation failed' }
 & $out
 if ($LASTEXITCODE) { throw 'Remote protocol tests failed' }
+$ui = Join-Path $root 'TimeCardControlCenter\bin\Release\TimeCardControlCenter.exe'
+$uiTests = Join-Path $root 'TimeCardControlCenter\bin\Release\TimeCardRemote.WindowTests.exe'
+$framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\WPF'
+& $csc /nologo /target:exe /platform:x64 /warnaserror+ /r:System.Web.Extensions.dll `
+    "/r:$ui" "/r:$(Join-Path $framework 'WindowsBase.dll')" `
+    "/r:$(Join-Path $framework 'PresentationCore.dll')" "/r:$(Join-Path $framework 'PresentationFramework.dll')" `
+    "/out:$uiTests" (Join-Path $root 'TimeCardRemote.Tests\WindowTests.cs')
+if ($LASTEXITCODE) { throw 'Remote UI test compilation failed' }
+& $uiTests
+if ($LASTEXITCODE) { throw 'Remote WPF checks failed' }

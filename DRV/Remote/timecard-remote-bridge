@@ -121,11 +121,11 @@ class LinuxHardware:
             attribute, value = f'freq{channel}/seconds', str(seconds)
         else:
             raise ValueError('Unsupported action or invalid arguments. Firmware, EEPROM and host-clock writes are not exposed')
-        path = card / attribute
+        identity = card.resolve()
+        path = identity / attribute
         baseline = text(path)
         if baseline is None:
             raise ValueError('Setting is unavailable')
-        identity = card.resolve()
 
         def apply():
             if self.find(service).resolve() != identity or text(path) != baseline:

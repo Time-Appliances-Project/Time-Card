@@ -249,10 +249,10 @@ impl Worker for CardTelemetryWorker {
 
     fn init(config: Self::Init, _sender: ComponentSender<Self>) -> Self {
         let backend: Box<dyn TimeCardBackend> = if let Some(host) = config.remote_host {
-            Box::new(crate::remote::RemoteTimeCardBackend::new(
-                host,
-                config.remote_bridge,
-            ))
+            Box::new(
+                crate::remote::RemoteTimeCardBackend::new(host, config.remote_bridge)
+                    .with_device(config.remote_device.unwrap_or_default()),
+            )
         } else if config.mock {
             Box::new(MockTimeCardBackend::new())
         } else {

@@ -24,7 +24,8 @@ namespace TimeCardControlCenter
         private readonly CheckBox control = new CheckBox { Content = "Allow reviewed hardware changes" };
         private readonly Button connect = new Button { Content = "Connect" }, prepare = new Button { Content = "Review change" }, apply = new Button { Content = "Apply once" };
         private readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        private RemoteSSH transport;
+        private readonly Func<string, string, bool, IRemoteTransport> factory;
+        private IRemoteTransport transport;
         private string selected, token;
         private long deadline;
         private int generation;
@@ -34,8 +35,10 @@ namespace TimeCardControlCenter
             "C:/Program Files/Time Card/Remote Bridge/TimeCardRemoteBridge.exe",
             "/Applications/TimeCardTerminalBridge.app/Contents/MacOS/timecard-terminal-bridge",
             "/usr/local/bin/timecard-remote-bridge" };
-        public RemoteWindow()
+        public RemoteWindow() : this((host, helper, control) => new RemoteSSH(host, helper, control)) { }
+        internal RemoteWindow(Func<string, string, bool, IRemoteTransport> factory)
         {
+            this.factory = factory;
             Title = "Remote Time Card"; Width = 980; Height = 780; MinWidth = 700; MinHeight = 600;
             Background = new SolidColorBrush(Color.FromRgb(12, 23, 37)); Foreground = Brushes.White;
             var root = new DockPanel { Margin = new Thickness(22) }; Content = root;
@@ -93,7 +96,7 @@ namespace TimeCardControlCenter
             try
             {
                 string targetHost = host.Text.Trim(), targetHelper = helper.Text; bool allowControl = control.IsChecked == true;
-                var started = await Task.Run(() => new RemoteSSH(targetHost, targetHelper, allowControl));
+                var started = await Task.Run(() => factory(targetHost, targetHelper, allowControl));
                 if (current != generation) { started.Dispose(); return; }
                 transport = started; busy = false; await Refresh(); if (transport != null) timer.Start();
             }
@@ -116,7 +119,7 @@ namespace TimeCardControlCenter
                 if (!(bool)Json.Value(data, "connected")) { clock.Text = "Select an available card"; detail.Text = ""; status.Text = "SSH connected. No card is selected or the selected card disappeared. No fallback was selected."; return; }
                 clock.Text = Json.Text(data, "phc_seconds") + "." + Convert.ToUInt32(Json.Value(data, "phc_nanoseconds"), CultureInfo.InvariantCulture).ToString("D9", CultureInfo.InvariantCulture) + " (raw PHC)";
                 status.Text = "Received " + DateTime.Now.ToString("T", CultureInfo.CurrentCulture) + " from " + host.Text + ". Raw PHC epoch is unqualified; SSH delay is not timing accuracy.";
-                detail.Text = Json.Clean(Json.Serializer().Serialize(data));
+                detail.Text = Describe(data);
                 var advertised = Json.Array(Json.Value(data, "actions")).OfType<string>().ToList();
                 if (!data.ContainsKey("actions")) advertised.AddRange(new[] { "source", "sma", "frequency" });
                 var old = action.SelectedItem as string; action.ItemsSource = advertised.Where(a => new[] { "source", "sma", "frequency" }.Contains(a)).ToList(); action.SelectedItem = old;
@@ -133,6 +136,7 @@ namespace TimeCardControlCenter
                 var data = await Task.Run(() => session.Request(request)); if (current != generation) return;
                 var review = Json.Map(Json.Value(data, "review")); int seconds = Convert.ToInt32(Json.Value(review, "expires_seconds"), CultureInfo.InvariantCulture);
                 if (Json.Text(review, "service") != selected || seconds < 1 || seconds > 120 || string.IsNullOrEmpty(Json.Text(review, "token"))) throw new InvalidDataException("Mismatched review; nothing was applied.");
+                status.Text = "Review pending. Monitoring is paused; the displayed sample is historical until the review finishes.";
                 token = Json.Text(review, "token"); deadline = Stopwatch.GetTimestamp() + seconds * Stopwatch.Frequency;
                 reviewText.Text = Json.Clean(Json.Text(review, "summary") + "\n" + Json.Text(review, "detail"));
             }
@@ -147,6 +151,26 @@ namespace TimeCardControlCenter
             catch (Exception ex) { if (current == generation) { Disconnect("Remote change failed or its outcome is unknown. Inspect the card before retrying. " + Json.Clean(ex.Message)); return; } }
             finally { if (current == generation) { busy = false; UpdateControls(); } }
             if (current == generation) await Refresh();
+        }
+        private static string Describe(Dictionary<string, object> data)
+        {
+            var lines = new List<string>();
+            foreach (var field in new[] { "board", "serial", "platform", "driver", "layout", "clock_sync", "gnss_fix", "satellites_seen", "satellites_locked", "sample_window_ns" })
+                lines.Add(field.Replace('_', ' ') + ": " + Convert.ToString(Json.Value(data, field) ?? "Unavailable", CultureInfo.InvariantCulture));
+            lines.Add("Clock source: " + (Json.Text(Json.Map(Json.Value(data, "clock")), "name") ?? "Unavailable"));
+            lines.Add("\nSMA routing");
+            foreach (var route in Json.Array(Json.Value(data, "sma")))
+            {
+                var r = Json.Map(route); lines.Add("SMA " + Json.Value(r, "connector") + ": " + Json.Text(r, "direction") + " / " + Json.Text(r, "function_name"));
+            }
+            lines.Add("\nFrequency counters");
+            foreach (var counter in Json.Array(Json.Value(data, "frequency")))
+            {
+                var f = Json.Map(counter); lines.Add("Counter " + Json.Value(f, "counter") + ": " + (Json.Value(f, "measurement_hz") ?? "Unavailable") + " Hz (" + Json.Text(f, "state") + ")");
+            }
+            lines.Add("\n" + Json.Text(data, "time_qualification"));
+            foreach (var error in Json.Array(Json.Value(data, "errors"))) lines.Add("Notice: " + error);
+            return Json.Clean(string.Join("\n", lines));
         }
         private void Export()
         {

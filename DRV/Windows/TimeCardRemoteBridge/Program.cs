@@ -122,18 +122,21 @@ namespace TimeCardControlCenter
             }
             else throw new ArgumentException("Unsupported action or wrong argument count. Flash, EEPROM and host-clock writes are not exposed.");
             if (action != "source" && channel == 0) throw new ArgumentException("Channel must be 1 to 4.");
-            string baseline;
-            using (var card = new TimeCardClient(descriptor.DevicePath))
+            string baseline; var prepared = new TimeCardClient(descriptor.DevicePath);
+            try
             {
-                if (action == "source" && card.GetCapabilities().BoardProfile == 2) throw new ArgumentException("Clock-source configuration is unavailable on ART.");
-                baseline = Baseline(card, action, channel);
-                if (action == "sma" && card.GetSmaConnector(channel).IsDirectionFixed) throw new ArgumentException("This SMA route has a fixed direction.");
+                if (action == "source" && prepared.GetCapabilities().BoardProfile == 2) throw new ArgumentException("Clock-source configuration is unavailable on ART.");
+                baseline = Baseline(prepared, action, channel);
+                if (action == "sma" && prepared.GetSmaConnector(channel).IsDirectionFixed) throw new ArgumentException("This SMA route has a fixed direction.");
             }
+            catch { prepared.Dispose(); throw; }
             return new RemoteChange { Summary = action + " on " + descriptor.DisplayName + ": " + string.Join(", ", args),
                 Detail = "Changes hardware immediately. Disconnect external sources before selecting an output. Target and current setting are rechecked before applying once. No automatic retry.",
+                Dispose = prepared.Dispose,
                 Apply = () => {
-                    if (Find(service).DevicePath != descriptor.DevicePath) throw new IOException("Card identity changed.");
-                    using (var card = new TimeCardClient(descriptor.DevicePath))
+                    var current = Find(service);
+                    if (current.DevicePath != descriptor.DevicePath || current.SerialNumber != descriptor.SerialNumber) throw new IOException("Card identity changed.");
+                    var card = prepared;
                     {
                         if (Baseline(card, action, channel) != baseline) throw new IOException("Hardware changed since review. Prepare again.");
                         if (action == "source") card.SetClockSource(value);

@@ -18,6 +18,10 @@ pub struct TuiConfig {
     #[arg(long, conflicts_with = "mock")]
     pub remote_host: Option<String>,
 
+    /// Explicit remote card ID, useful for multi-card hosts and plain output.
+    #[arg(long, requires = "remote_host")]
+    pub remote_device: Option<String>,
+
     /// Absolute host-side helper path (use C:/... for Windows).
     #[arg(
         long,

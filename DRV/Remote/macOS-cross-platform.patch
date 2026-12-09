@@ -73,18 +73,23 @@
                          .textFieldStyle(.roundedBorder).frame(minWidth: 160, maxWidth: 300)
                          .disabled(remote.connected || remote.busy)
                          .onSubmit { Task { await remote.connect() } }
-@@ -33,6 +33,11 @@
-                                 Text("Native macOS bridge over your existing SSH keys. Password prompts and first-use host trust must be completed in Terminal before connecting.")
+@@ -30,10 +30,15 @@
+                         .popover(isPresented: $settings) {
+                             VStack(alignment: .leading, spacing: 14) {
+                                 Text("Remote connection").font(.headline)
+-                                Text("Native macOS bridge over your existing SSH keys. Password prompts and first-use host trust must be completed in Terminal before connecting.")
++                                Text("Host-specific hardware helper over your existing SSH keys. Password prompts and first-use host trust must be completed in Terminal before connecting.")
                                      .font(.callout).foregroundStyle(.secondary)
                                  TextField("Absolute remote helper path", text: $remote.bridge)
+                                     .textFieldStyle(.roundedBorder)
 +                                Menu("Choose host helper") {
 +                                    Button("Windows") { remote.bridge = "C:/Program Files/Time Card/Remote Bridge/TimeCardRemoteBridge.exe" }
 +                                    Button("macOS") { remote.bridge = RemoteEndpoint.defaultBridge }
 +                                    Button("Linux") { remote.bridge = "/usr/local/bin/timecard-remote-bridge" }
 +                                }.disabled(remote.connected)
-                                     .textFieldStyle(.roundedBorder)
                                  Text("Connect and use the workspaces normally. Live monitoring loads when you open GNSS, Atomic Clock or Sensors and IMU; LED status refreshes while its page is open. Timing, output and persistent configuration changes require confirmation. Disconnect before changing the helper path. No passwords are saved.")
                                      .font(.caption).foregroundStyle(.secondary)
+                             }.disabled(remote.connected || remote.busy).padding(20).frame(width: 450)
 @@ -127,12 +132,12 @@
              }
              Text(remote.endpoint?.host ?? remote.host).font(.system(.title, design: .rounded).weight(.semibold))
@@ -138,3 +143,18 @@
                          if !action.isRoutineMonitoring {
                              Text("Prepare reads the remote baseline and presents the exact operation. No requested changes are applied until you type APPLY and confirm.").font(.caption).foregroundStyle(.secondary)
                          }
+--- a/DRV/MacOS/Tests/RemoteConnectionTests.swift
++++ b/DRV/MacOS/Tests/RemoteConnectionTests.swift
+@@ -67,6 +67,12 @@
+         let quoted = try RemoteEndpoint(host: "macpro", bridge: "/Applications/Name's App/helper;literal").arguments(control: true)
+         check(quoted.last == "'/Applications/Name'\\''s App/helper;literal' --control", "Shell-safe helper quoting")
+         check(quoted.contains("StrictHostKeyChecking=yes") && quoted.contains("BatchMode=yes") && quoted.contains("ForwardAgent=no"), "SSH security flags")
++        let windows = try RemoteEndpoint(host: "user@windows", bridge: "C:/Program Files/Time Card/a'b.exe").arguments(control: true)
++        check(windows.last?.hasPrefix("powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ") == true, "Windows helper uses an encoded PowerShell command")
++        let command = windows.last!.components(separatedBy: " ").last!
++        check(String(data: Data(base64Encoded: command)!, encoding: .utf16LittleEndian) == "& 'C:/Program Files/Time Card/a''b.exe' --control", "Windows helper path quoting and control flag")
++        let linux = try RemoteEndpoint(host: "user@linux", bridge: "/usr/local/bin/timecard-remote-bridge").arguments(control: false)
++        check(linux.last == "'/usr/local/bin/timecard-remote-bridge'", "Linux helper command")
+         let encoded = try JSONEncoder().encode(snapshot())
+         let decoded = try JSONDecoder().decode(RemoteJSON.self, from: encoded)
+         check(decoded["phc_seconds"].string == "9007199254740993", "PHC precision")

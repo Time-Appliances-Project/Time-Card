@@ -95,10 +95,10 @@ fn run_interactive(config: TuiConfig) -> Result<(), TuiError> {
 
 fn create_backend(config: &TuiConfig) -> Box<dyn TimeCardBackend> {
     if let Some(host) = &config.remote_host {
-        Box::new(crate::remote::RemoteTimeCardBackend::new(
-            host.clone(),
-            config.remote_bridge.clone(),
-        ))
+        Box::new(
+            crate::remote::RemoteTimeCardBackend::new(host.clone(), config.remote_bridge.clone())
+                .with_device(config.remote_device.clone().unwrap_or_default()),
+        )
     } else if config.mock {
         Box::new(MockTimeCardBackend::new())
     } else {
@@ -666,6 +666,7 @@ mod tests {
         let config = TuiConfig {
             mock: true,
             remote_host: None,
+            remote_device: None,
             remote_bridge: crate::remote::LINUX_HELPER.into(),
             sysfs_root: PathBuf::from("/unused"),
             hwmon_root: PathBuf::from("/unused"),

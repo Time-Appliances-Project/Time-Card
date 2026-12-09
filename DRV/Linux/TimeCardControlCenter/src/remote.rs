@@ -209,6 +209,14 @@ impl RemoteTimeCardBackend {
             failure: None,
         }
     }
+    #[must_use]
+    pub fn with_device(mut self, device: String) -> Self {
+        if !device.is_empty() && device.parse::<u64>().is_err() {
+            self.failure = Some("Invalid remote card ID".into());
+        }
+        self.selected = device;
+        self
+    }
     fn poll(&mut self) -> Result<TimeCardSnapshot, String> {
         if let Some(error) = &self.failure {
             return Err(error.clone());
@@ -292,7 +300,7 @@ pub fn convert_snapshot(
         connected,
         backend_name: format!(
             "Remote {} via SSH ({host})",
-            data["platform"].as_str().unwrap_or("macOS")
+            data["platform"].as_str().unwrap_or("host")
         ),
         available_devices: ids,
         device_id: service.into(),

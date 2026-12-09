@@ -80,6 +80,7 @@ namespace TimeCardRemote
     {
         public string Summary, Detail;
         public Func<Dictionary<string, object>> Apply;
+        public Action Dispose;
     }
     public interface IRemoteHardware
     {
@@ -96,7 +97,11 @@ namespace TimeCardRemote
         private long expires;
         public BridgeSession(IRemoteHardware hardware, bool control)
         { this.hardware = hardware; this.control = control; }
-        private void Cancel() { token = null; change = null; reviewService = null; }
+        private void Cancel(bool cleanup = true)
+        {
+            var previous = change; token = null; change = null; reviewService = null;
+            if (cleanup && previous != null && previous.Dispose != null) previous.Dispose();
+        }
         public Dictionary<string, object> Handle(Dictionary<string, object> request)
         {
             var op = Json.Text(request, "op");
@@ -122,10 +127,14 @@ namespace TimeCardRemote
             if (op == "apply")
             {
                 var pending = change; var key = token; var target = reviewService; var deadline = expires;
-                Cancel();
-                if (pending == null || key != Json.Text(request, "token") || target != selected || Stopwatch.GetTimestamp() > deadline)
-                    throw new InvalidDataException("Review expired, consumed or target changed. Nothing was retried.");
-                return pending.Apply();
+                Cancel(false);
+                try
+                {
+                    if (pending == null || key != Json.Text(request, "token") || target != selected || Stopwatch.GetTimestamp() > deadline)
+                        throw new InvalidDataException("Review expired, consumed or target changed. Nothing was retried.");
+                    return pending.Apply();
+                }
+                finally { if (pending != null && pending.Dispose != null) pending.Dispose(); }
             }
             Cancel();
             var raw = Json.Array(Json.Value(request, "args"));
@@ -143,7 +152,7 @@ namespace TimeCardRemote
             var session = new BridgeSession(hardware, control); var serializer = Json.Serializer();
             var input = Console.OpenStandardInput();
             using (var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true })
-            while (true)
+            try { while (true)
             {
                 string line;
                 try { line = Json.ReadLine(input, Json.RequestLimit); }
@@ -160,7 +169,7 @@ namespace TimeCardRemote
                 var encoded = serializer.Serialize(response);
                 if (Encoding.UTF8.GetByteCount(encoded) >= Json.ResponseLimit) throw new InvalidDataException("Response exceeds limit.");
                 output.WriteLine(encoded);
-            }
+            } } finally { session.Cancel(); }
         }
     }
 }

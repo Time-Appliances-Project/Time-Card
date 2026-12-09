@@ -6,17 +6,22 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using System.Threading;
 
 namespace TimeCardRemote
 {
-    public sealed class RemoteSSH : IDisposable
+    public interface IRemoteTransport : IDisposable
+    {
+        Dictionary<string, object> Request(Dictionary<string, object> request);
+    }
+    public sealed class RemoteSSH : IRemoteTransport
     {
         private readonly Process child;
         private readonly StreamWriter input;
         private readonly Stream output;
         private readonly object gate = new object();
         private readonly StringBuilder errors = new StringBuilder();
-        private bool closed;
+        private int closed;
         public static string UnixQuote(string text) { return "'" + text.Replace("'", "'\\''") + "'"; }
         public static string Command(string bridge, bool control)
         {
@@ -56,7 +61,7 @@ namespace TimeCardRemote
         {
             lock (gate)
             {
-                if (closed) throw new IOException("Disconnected. Reconnect explicitly.");
+                if (Volatile.Read(ref closed) != 0) throw new IOException("Disconnected. Reconnect explicitly.");
                 try
                 {
                     var serializer = Json.Serializer(); var text = serializer.Serialize(request);
@@ -78,9 +83,9 @@ namespace TimeCardRemote
         }
         public void Dispose()
         {
-            if (closed) return; closed = true;
-            try { input.Close(); } catch (IOException) { }
+            if (Interlocked.Exchange(ref closed, 1) != 0) return;
             try { if (!child.HasExited) child.Kill(); } catch (InvalidOperationException) { }
+            try { input.Close(); } catch (IOException) { } catch (ObjectDisposedException) { }
             child.Dispose();
         }
     }
