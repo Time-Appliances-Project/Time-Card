@@ -3,3 +3,6 @@
 *.yaml text eol=lf
 Software/oscillatord/systemd/*.in text eol=lf
 Software/oscillatord/example_configurations/*.conf text eol=lf
+
+# Preserve the published TGPIO payload and its checksum provenance byte for byte.
+DRV/Windows/signed/TGPIO-18.0.0.4/** -text
