@@ -59,7 +59,14 @@ namespace TimeCardRemote
                 {
                     if (bytes.Length >= limit) throw new InvalidDataException("JSON frame exceeds limit.");
                     bytes.WriteByte((byte)n);
-                    if (n == 10) return new UTF8Encoding(false, true).GetString(bytes.ToArray());
+                    if (n == 10)
+                    {
+                        var text = new UTF8Encoding(false, true).GetString(bytes.ToArray());
+                        // Framework Process.StandardInput may emit its console
+                        // encoding's preamble when AutoFlush is initialized.
+                        // Accept one leading UTF-8 BOM, as the other helpers do.
+                        return text.Length > 0 && text[0] == '\ufeff' ? text.Substring(1) : text;
+                    }
                 }
                 if (bytes.Length != 0) throw new InvalidDataException("JSON frame lacks newline.");
                 return null;

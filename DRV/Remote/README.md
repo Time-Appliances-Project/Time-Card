@@ -88,7 +88,9 @@ The Windows helper reads its native standard-input handle through `FileStream`.
 by Windows OpenSSH. The issue reproduces with a plain echo program and is
 [documented in Win32-OpenSSH issue 1314](https://github.com/PowerShell/Win32-OpenSSH/issues/1314).
 The helper bypasses that console-specific wait; it does not change SSH server
-configuration, authentication, or the kernel driver.
+configuration, authentication, or the kernel driver. The frame reader also
+accepts one leading UTF-8 preamble, matching the macOS and Linux JSON parsers;
+.NET Framework can emit that preamble when initializing redirected input.
 
 ## Development checks
 

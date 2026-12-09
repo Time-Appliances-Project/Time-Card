@@ -40,6 +40,13 @@ internal sealed class RemoteTests
             Assert(RemoteSSH.Command("C:/Program Files/Time Card/a'b.exe", false).Contains("-EncodedCommand"), "Windows helper command");
             Reject(() => RemoteSSH.Command("relative/path", false), "relative helper");
             Reject(() => RemoteSSH.Command("/tmp/helper\nother", false), "helper injection");
+            using (var preamble = new MemoryStream(System.Text.Encoding.UTF8.GetPreamble()))
+            {
+                var bytes = System.Text.Encoding.UTF8.GetPreamble();
+                var body = System.Text.Encoding.UTF8.GetBytes("{\"op\":\"cancel\"}\n");
+                var frame = new byte[bytes.Length + body.Length]; bytes.CopyTo(frame, 0); body.CopyTo(frame, bytes.Length);
+                using (var data = new MemoryStream(frame)) Assert(Json.ReadLine(data, 128).StartsWith("{"), "UTF-8 preamble interoperability");
+            }
             using (var truncated = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{}"))) Reject(() => Json.ReadLine(truncated, 128), "unterminated frame");
             using (var child = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "--stdio") {
                 UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true }))
