@@ -51,7 +51,14 @@ internal static class Program
         byte[] data = TgpioProtocol.EncodeSnapshot(CompleteSnapshot());
         TgpioSnapshot s = TgpioProtocol.DecodeSnapshot(data);
         Check(data.Length == 192 && s.Captures[0].ArtCycles == 9007199254740993UL && s.Captures[0].EventCount == ulong.MaxValue && s.Captures[1] == null, "binary capture preserves every uint64 bit");
-        for (int op = TgpioProtocol.Open; op <= TgpioProtocol.Close; op++)
+        Check(TgpioBoardProfile.FirstAddress("Pro WS W890E-SAGE SE") == 0xF6801210UL && TgpioBoardProfile.FirstAddress("ROG MAXIMUS Z890 EXTREME") == 0xFE001210UL, "verified motherboard profiles");
+        Check(TgpioBoardProfile.FirstAddress("Unverified board") == 0 && TgpioBoardProfile.FirstAddress(null) == 0, "unverified boards are unavailable");
+        var availability = TgpioProtocol.DecodeAvailability(TgpioProtocol.EncodeAvailability(new TgpioAvailability { Supported = true, Ready = true, Board = "Pro WS W890E-SAGE SE", Reason = "Ready" }));
+        Check(availability.Ready && availability.Supported && availability.Board == "Pro WS W890E-SAGE SE", "availability round trip");
+        Check(TgpioProtocol.Validate(TgpioProtocol.Availability, null) == BrokerAccess.Read, "compatibility query is read-only");
+        byte[] badFlags = TgpioProtocol.EncodeAvailability(new TgpioAvailability()); badFlags[4] = 2;
+        Throws<InvalidDataException>(() => TgpioProtocol.DecodeAvailability(badFlags), "ready cannot be reported on an unsupported platform");
+        for (int op = TgpioProtocol.Open; op <= TgpioProtocol.Availability; op++)
         {
             int copy = op;
             Throws<InvalidDataException>(() => TgpioProtocol.Validate(copy, new byte[33]), "reject malformed operation " + op);

@@ -372,6 +372,7 @@ namespace TimeCardControlCenter
                 page.Equals("Subsystems", StringComparison.OrdinalIgnoreCase) ? SubsystemsNav :
                 page.Equals("Diagnostics", StringComparison.OrdinalIgnoreCase) ? DiagnosticsNav :
                 OverviewNav;
+            if (navigation == TgpioNav && !TgpioNav.IsEnabled) return;
             navigation.IsChecked = true;
             ShowPage(Convert.ToString(navigation.Tag, CultureInfo.InvariantCulture));
         }
@@ -379,6 +380,7 @@ namespace TimeCardControlCenter
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
             Log("Time Card Studio started.");
+            await RefreshTgpioAvailabilityAsync();
             string capturePath = StartupArgumentValue(startupArguments, "--capture");
             refreshTimer.Start();
             if (productSettings.DemoMode)
@@ -7525,6 +7527,25 @@ namespace TimeCardControlCenter
                     vector.X, vector.Y, vector.Z);
         }
 
+        private async Task RefreshTgpioAvailabilityAsync()
+        {
+            try
+            {
+                TgpioAvailability availability = await Task.Run(() => TgpioClient.Probe());
+                TgpioNav.IsEnabled = availability.Ready;
+                TgpioNav.Opacity = availability.Ready ? 1 : 0.4;
+                TgpioNav.ToolTip = "TGPIO Control Panel: " + availability.Reason;
+            }
+            catch (Exception ex)
+            {
+                TgpioNav.IsEnabled = false; TgpioNav.Opacity = 0.4;
+                var windows = ex as Win32Exception;
+                TgpioNav.ToolTip = windows != null && windows.NativeErrorCode == 87 ?
+                    "TGPIO Control Panel requires Time Card Hardware Setup 1.55 or later. Install or repair it, then rescan." :
+                    "TGPIO Control Panel is unavailable. " + ex.Message;
+            }
+        }
+
         private async void Navigate_Checked(object sender, RoutedEventArgs e)
         {
             RadioButton button = sender as RadioButton;
@@ -7585,7 +7606,7 @@ namespace TimeCardControlCenter
                 name == "Oscillatord" ? "Oscillator Discipline" :
                 name == "Uart" ? "UART Console" :
                 name == "Sma" ? "SMA Connectors" :
-                name == "TGPIO" ? "TGPIO Timing Studio" :
+                name == "TGPIO" ? "TGPIO Control Panel" :
                 name == "Timing" ? "Generators & Frequency" :
                 name == "Fpga" ? "FPGA Engines" :
                 name == "Sensors" ? "Sensors & IMU" :

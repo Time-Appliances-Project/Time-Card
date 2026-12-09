@@ -17,6 +17,9 @@ namespace TimeCardControlCenter
         public TgpioInformation Information { get; private set; }
         internal TgpioHardware()
         {
+            string board = ReadBoard();
+            ulong expectedAddress = TgpioBoardProfile.FirstAddress(board);
+            if (expectedAddress == 0) throw new Win32Exception(50, "TGPIO is not qualified for this motherboard: " + board);
             handle = CreateFile(@"\\.\TGPIO", 0xc0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
             if (handle.IsInvalid)
             {
@@ -37,6 +40,8 @@ namespace TimeCardControlCenter
                 if (Information.BlockCount < 1 || Information.BlockCount > 2 || Information.ArtFrequencyHz == 0 ||
                     Information.TscNumerator == 0 || Information.TscDenominator == 0)
                     throw new InvalidDataException("The TGPIO driver returned invalid hardware information.");
+                if (Information.Addresses[0] != expectedAddress || Information.BlockCount == 2 && Information.Addresses[1] != expectedAddress + 0x100)
+                    throw new Win32Exception(50, "The installed TGPIO board profile does not match this motherboard. Repair the driver using Hardware Setup.");
                 try
                 {
                     byte[] capabilities = Io(8, null, 32);
@@ -47,6 +52,39 @@ namespace TimeCardControlCenter
                 catch (Win32Exception ex) { if (ex.NativeErrorCode != 1 && ex.NativeErrorCode != 50 && ex.NativeErrorCode != 87) throw; }
             }
             catch { handle.Dispose(); throw; }
+        }
+        private static string ReadBoard()
+        {
+            using (var query = new ManagementObjectSearcher("SELECT Product FROM Win32_BaseBoard"))
+            {
+                query.Options.Timeout = TimeSpan.FromSeconds(5);
+                using (ManagementObjectCollection rows = query.Get())
+                    foreach (ManagementObject row in rows)
+                        using (row)
+                        {
+                            string board = Convert.ToString(row["Product"], System.Globalization.CultureInfo.InvariantCulture).Trim();
+                            if (board.Length > 128) board = board.Substring(0, 128);
+                            return board;
+                        }
+            }
+            return "Unknown motherboard";
+        }
+        internal static TgpioAvailability Probe()
+        {
+            var result = new TgpioAvailability { Board = "Unknown motherboard" };
+            try
+            {
+                result.Board = ReadBoard(); result.Supported = TgpioBoardProfile.FirstAddress(result.Board) != 0;
+                if (!result.Supported) { result.Reason = "TGPIO is not qualified for " + result.Board + ". The verified profiles are ASUS W890E-SAGE SE and ROG MAXIMUS Z890 EXTREME."; return result; }
+                using (var hardware = new TgpioHardware())
+                {
+                    result.Ready = true;
+                    result.Reason = result.Board + ": TGPIO-TSync " + hardware.Information.DriverVersion + ". " +
+                        (hardware.Information.HypervisorPresent ? "Capture is available; precision output requires a qualified bare-metal boot." : "Hardware timing is available.");
+                }
+            }
+            catch (Exception ex) { result.Reason = "TGPIO is unavailable. " + ex.Message; }
+            return result;
         }
         private static bool HypervisorPresent()
         {

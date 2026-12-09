@@ -104,7 +104,9 @@ namespace TimeCardControlCenter
                         if (TgpioProtocol.IsOperation(header[2]))
                         {
                             Require(tgpioAccess, TgpioProtocol.Validate(header[2], input));
-                            if (header[2] == TgpioProtocol.Open)
+                            if (header[2] == TgpioProtocol.Availability)
+                                output = TgpioProtocol.EncodeAvailability(TgpioHardware.Probe());
+                            else if (header[2] == TgpioProtocol.Open)
                             {
                                 if (tgpio != null) throw new InvalidDataException("TGPIO session already open.");
                                 tgpio = new TgpioSession(tgpioCoordinator, new TgpioHardware(), tgpioAccess);

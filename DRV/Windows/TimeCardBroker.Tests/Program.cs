@@ -82,6 +82,8 @@ namespace TimeCardControlCenter
             using (BrokerConnection service = new BrokerConnection())
             {
                 Check(service.Request(BrokerProtocol.Discover, null).Length <= BrokerProtocol.MaximumPayload, "service discovery");
+                TgpioAvailability platform = TgpioProtocol.DecodeAvailability(service.Request(TgpioProtocol.Availability, null));
+                Check(!platform.Ready && !platform.Supported, "unverified runner disables motherboard controls without a driver open");
                 try { service.Request(999, null); throw new Exception("unknown service command accepted"); }
                 catch (Win32Exception ex) { Check(ex.NativeErrorCode == 87, "unknown service command rejected"); }
                 Check(service.Request(BrokerProtocol.Discover, null) != null, "session survives rejected request");

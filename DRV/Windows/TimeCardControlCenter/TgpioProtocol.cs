@@ -9,16 +9,16 @@ namespace TimeCardControlCenter
     {
         internal const int Open = 1100, Snapshot = 1101, Input = 1102,
             Output = 1103, Stop = 1104, Invert = 1105, Inputs = 1106,
-            Pulse = 1107, Phase = 1108, Watchdog = 1109, StopAll = 1110, Close = 1111;
-        internal static bool IsOperation(int op) { return op >= Open && op <= Close; }
+            Pulse = 1107, Phase = 1108, Watchdog = 1109, StopAll = 1110, Close = 1111, Availability = 1112;
+        internal static bool IsOperation(int op) { return op >= Open && op <= Availability; }
         internal static BrokerAccess Validate(int op, byte[] data)
         {
             if (data == null) data = new byte[0];
-            int length = op == Open || op == Snapshot || op == StopAll ? 0 :
+            int length = op == Open || op == Snapshot || op == StopAll || op == Availability ? 0 :
                 op == Input || op == Phase || op == Watchdog ? 16 :
                 op == Output || op == Pulse ? 32 : op == Inputs ? 8 : 4;
             if (!IsOperation(op) || data.Length != length) throw new InvalidDataException("Invalid TGPIO request schema.");
-            if (op == Open || op == Snapshot) return BrokerAccess.Read;
+            if (op == Open || op == Snapshot || op == Availability) return BrokerAccess.Read;
             if (op == Close)
             {
                 if (U32(data, 0) > 3) throw new InvalidDataException("Invalid retained-output mask.");
@@ -61,6 +61,40 @@ namespace TimeCardControlCenter
             var data = new byte[words.Length * 4];
             for (int i = 0; i < words.Length; i++) Buffer.BlockCopy(BitConverter.GetBytes(words[i]), 0, data, i * 4, 4);
             return data;
+        }
+        internal static byte[] EncodeAvailability(TgpioAvailability availability)
+        {
+            using (var data = new MemoryStream()) using (var writer = new BinaryWriter(data, Encoding.UTF8))
+            {
+                writer.Write(1u); writer.Write((availability.Supported ? 1u : 0u) | (availability.Ready ? 2u : 0u));
+                foreach (string value in new[] { availability.Board, availability.Reason })
+                {
+                    byte[] bytes = Encoding.UTF8.GetBytes(value ?? string.Empty);
+                    if (bytes.Length > 1024) throw new InvalidDataException("TGPIO availability text is too long.");
+                    writer.Write(bytes.Length); writer.Write(bytes);
+                }
+                return data.ToArray();
+            }
+        }
+        internal static TgpioAvailability DecodeAvailability(byte[] data)
+        {
+            if (data == null || data.Length < 16 || data.Length > 2064) throw new InvalidDataException("Invalid TGPIO availability response.");
+            using (var reader = new BinaryReader(new MemoryStream(data)))
+            {
+                if (reader.ReadUInt32() != 1) throw new InvalidDataException("Unsupported TGPIO availability schema.");
+                uint flags = reader.ReadUInt32();
+                if (flags > 3 || flags == 2) throw new InvalidDataException("Invalid TGPIO platform flags.");
+                var values = new string[2];
+                for (int i = 0; i < values.Length; i++)
+                {
+                    int count = reader.ReadInt32();
+                    if (count < 0 || count > 1024 || count > reader.BaseStream.Length - reader.BaseStream.Position)
+                        throw new InvalidDataException("Invalid TGPIO platform text length.");
+                    values[i] = new UTF8Encoding(false, true).GetString(reader.ReadBytes(count));
+                }
+                if (reader.BaseStream.Position != data.Length) throw new InvalidDataException("Unexpected TGPIO platform fields.");
+                return new TgpioAvailability { Supported = (flags & 1) != 0, Ready = (flags & 2) != 0, Board = values[0], Reason = values[1] };
+            }
         }
         internal static byte[] EncodeInformation(TgpioInformation info, BrokerAccess access)
         {

@@ -10,6 +10,11 @@ namespace TimeCardControlCenter
         private BrokerConnection connection;
         internal TgpioInformation Information { get; private set; }
         internal BrokerAccess Access { get; private set; }
+        internal static TgpioAvailability Probe()
+        {
+            using (var pipe = new BrokerConnection())
+                return TgpioProtocol.DecodeAvailability(pipe.Request(TgpioProtocol.Availability, null));
+        }
         internal TgpioClient()
         {
             connection = new BrokerConnection();

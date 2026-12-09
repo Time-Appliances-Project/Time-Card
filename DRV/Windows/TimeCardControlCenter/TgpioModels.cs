@@ -7,6 +7,22 @@ namespace TimeCardControlCenter
     public enum TgpioClockMode { RawArt, Adjustable, WindowsUtc }
     public enum TgpioDirection { Off = 0, Input = 1, Output = 2 }
     public enum TgpioEdge { Rising = 0, Falling = 1, Both = 2 }
+    public sealed class TgpioAvailability
+    {
+        public bool Supported { get; set; }
+        public bool Ready { get; set; }
+        public string Board { get; set; }
+        public string Reason { get; set; }
+    }
+    public static class TgpioBoardProfile
+    {
+        public static ulong FirstAddress(string board)
+        {
+            if (string.Equals(board, "Pro WS W890E-SAGE SE", StringComparison.OrdinalIgnoreCase)) return 0xF6801210UL;
+            if (string.Equals(board, "ROG MAXIMUS Z890 EXTREME", StringComparison.OrdinalIgnoreCase)) return 0xFE001210UL;
+            return 0;
+        }
+    }
     [Flags]
     public enum TgpioFeatures : uint
     {

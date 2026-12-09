@@ -28,6 +28,16 @@ Linux instrument measurements are not Windows qualification results.
 | Control Center TUI | A graphical Windows workspace provides configuration, capture, plots and filtered per-feature views. Linux module reload/journal commands do not apply. |
 | Calibration and persistence | Manual phase/polarity correction, reviewed loopback phase proposal, cable correction, offset/rate settings and JSON import/export. Saving or importing never arms pins automatically. |
 
+## Compatibility
+
+The TGPIO Control Panel navigation is disabled and dimmed when the local
+motherboard is outside the verified profiles, the required broker is absent, or
+the TGPIO driver cannot open with the correct board addresses. Its tooltip
+explains the reason. Rescan checks again after hardware setup is installed. The
+broker enforces the same board/profile check before allowing register access.
+Hypervisor presence disables precision output controls while retaining capture
+and TDC observation.
+
 ## Capture and analysis
 
 A hardware block retains the most recent capture, not a FIFO of every edge.

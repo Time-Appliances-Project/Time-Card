@@ -76,7 +76,7 @@ Signed hardware setup:
 https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0
 
 TGPIO timing workspace
-Open TGPIO Timing Studio and select Connect TGPIO. The separate hardware setup
+Open TGPIO Control Panel and select Connect TGPIO. The separate hardware setup
 must include broker 1.55 or later and Microsoft-signed TGPIO-TSync 18.0.0.4.
 TGPIO installation is optional in Hardware Setup; choose the verified motherboard
 profile and explicitly grant the Windows account TGPIO configuration permission.

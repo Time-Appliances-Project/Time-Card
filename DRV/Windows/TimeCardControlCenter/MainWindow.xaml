@@ -301,7 +301,8 @@
                             <RadioButton x:Name="SmaNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Sma"
                                          Content="&#xE9CA;" ToolTip="SMA Connectors" Checked="Navigate_Checked" />
                             <RadioButton x:Name="TgpioNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="TGPIO"
-                                         Content="&#xE9D9;" ToolTip="TGPIO Timing Studio" Checked="Navigate_Checked" />
+                                         Content="&#xE9D9;" ToolTip="Checking local TGPIO compatibility" IsEnabled="False" Opacity="0.4"
+                                         ToolTipService.ShowOnDisabled="True" Checked="Navigate_Checked" />
                             <RadioButton x:Name="TimingNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Timing"
                                          Content="&#xE9D2;" ToolTip="Generators &amp; Freq." Checked="Navigate_Checked" />
                             <RadioButton x:Name="FpgaNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Fpga"

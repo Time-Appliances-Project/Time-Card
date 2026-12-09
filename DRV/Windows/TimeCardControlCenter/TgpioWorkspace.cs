@@ -12,6 +12,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Markup;
 using System.Windows.Threading;
 
 namespace TimeCardControlCenter
@@ -26,7 +27,8 @@ namespace TimeCardControlCenter
             internal TextBox Period, Duty, Delay, Phase, Width;
             internal CheckBox Align;
             internal TextBlock State, Statistics;
-            internal Button Apply, Pulse, Shift, Invert;
+            internal Button Apply, Pulse, Shift, Invert, Stop;
+            internal StackPanel OneShot;
             internal readonly TgpioWaveform Trace = new TgpioWaveform { Height = 115, UnitLabel = "ns interval" };
         }
         private readonly PinEditor[] pins = new PinEditor[2];
@@ -40,6 +42,7 @@ namespace TimeCardControlCenter
         private readonly TextBlock tdcStats = Text("No TDC measurements yet.");
         private readonly TextBlock clockStatus = Text("Raw ART timestamps are preserved in every log.");
         private readonly Button connect, disconnect;
+        private Button stopAll, armTdc;
         private readonly ComboBox startPin = Choice("TDC Start pin", "TGPIO 0", "TGPIO 1");
         private readonly ComboBox clockMode = Choice("TGPIO clock mode", "Raw ART", "Adjustable ART clock", "Windows UTC pairing");
         private readonly TextBox cable = Entry("Cable correction in nanoseconds", "0"), poll = Entry("Capture polling in milliseconds", "10"),
@@ -58,14 +61,29 @@ namespace TimeCardControlCenter
         private long skippedPolls;
         public TgpioWorkspace()
         {
+            Resources.Add(typeof(TabItem), XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='TabItem'>
+              <Setter Property='Foreground' Value='{DynamicResource TextBrush}'/>
+              <Setter Property='Background' Value='{DynamicResource PanelRaisedBrush}'/>
+              <Setter Property='BorderBrush' Value='{DynamicResource BorderBrush}'/>
+              <Setter Property='Margin' Value='0,0,6,0'/>
+              <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='TabItem'>
+                <Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='7' Padding='{TemplateBinding Padding}'>
+                  <ContentPresenter ContentSource='Header' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+                </Border>
+              </ControlTemplate></Setter.Value></Setter>
+              <Style.Triggers>
+                <Trigger Property='IsSelected' Value='True'><Setter Property='BorderBrush' Value='{DynamicResource AccentBrush}'/><Setter Property='Foreground' Value='{DynamicResource AccentBrush}'/></Trigger>
+                <Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter Property='BorderBrush' Value='{DynamicResource CyanBrush}'/></Trigger>
+              </Style.Triggers>
+            </Style>"));
             var body = new StackPanel { Margin = new Thickness(26, 24, 26, 24) };
-            body.Children.Add(Text("TGPIO timing studio", 28));
+            body.Children.Add(Text("TGPIO Control Panel", 28));
             body.Children.Add(Text("Capture, generate and compare hardware-timed signals on the two motherboard pins.", 13));
             var toolbar = new WrapPanel { Margin = new Thickness(0, 14, 0, 8) };
             connect = Action("Connect TGPIO", ConnectAsync);
             disconnect = Action("Disconnect", DisconnectAsync); disconnect.IsEnabled = false;
             toolbar.Children.Add(connect); toolbar.Children.Add(disconnect);
-            toolbar.Children.Add(Action("Stop my pins", () => RunAsync(() => client.StopAll(), true)));
+            stopAll = Action("Stop my pins", () => RunAsync(() => client.StopAll(), true)); toolbar.Children.Add(stopAll);
             toolbar.Children.Add(Action("Reset statistics", ResetAsync));
             toolbar.Children.Add(Action("Save settings", SaveAsync));
             body.Children.Add(toolbar); body.Children.Add(status); body.Children.Add(information);
@@ -81,8 +99,8 @@ namespace TimeCardControlCenter
             timer.Tick += Poll;
             try { settings = TgpioSettingsStore.Load(TgpioSettingsStore.DefaultPath); }
             catch (Exception ex) { Log("Settings were not loaded: " + ex.Message); }
-            LoadEditors();
-            AutomationProperties.SetName(this, "TGPIO timing studio");
+            LoadEditors(); UpdateControls();
+            AutomationProperties.SetName(this, "TGPIO Control Panel");
         }
         private static TextBlock Text(string text, double size = 12)
         {
@@ -130,6 +148,7 @@ namespace TimeCardControlCenter
                     State = Text("Not connected"), Statistics = Text("No input samples")
                 };
                 pins[i] = p;
+                p.Direction.SelectionChanged += (s, e) => UpdateControls();
                 var column = new StackPanel { Margin = new Thickness(i == 0 ? 0 : 12, 0, i == 0 ? 12 : 0, 0) };
                 column.Children.Add(Text("TGPIO " + i, 20)); column.Children.Add(p.State);
                 Field(column, "Direction", p.Direction); Field(column, "Input edge", p.Edge);
@@ -139,11 +158,12 @@ namespace TimeCardControlCenter
                 Field(column, "Start delay (ns), at least 50 ms", p.Delay); Field(column, "Phase offset / shift (ns)", p.Phase); column.Children.Add(p.Align);
                 var actions = new WrapPanel();
                 p.Apply = Action("Apply pin " + i, () => ApplyPinAsync(block)); actions.Children.Add(p.Apply);
-                actions.Children.Add(Action("Stop pin " + i, () => RunAsync(() => { client.Stop(block); analysis.ResetPin(block); }, true)));
+                p.Stop = Action("Stop pin " + i, () => RunAsync(() => client.Stop(block), true)); actions.Children.Add(p.Stop);
                 p.Invert = Action("Correct polarity " + i, () => RunAsync(() => client.Invert(block), true)); actions.Children.Add(p.Invert);
                 p.Shift = Action("Shift phase " + i, () => ShiftAsync(block)); actions.Children.Add(p.Shift);
                 column.Children.Add(actions);
-                Field(column, "One-shot width (ns)", p.Width); p.Pulse = Action("Fire one-shot " + i, () => PulseAsync(block)); column.Children.Add(p.Pulse);
+                p.OneShot = new StackPanel(); Field(p.OneShot, "One-shot width (ns)", p.Width);
+                p.Pulse = Action("Fire one-shot " + i, () => PulseAsync(block)); p.OneShot.Children.Add(p.Pulse); column.Children.Add(p.OneShot);
                 column.Children.Add(p.Statistics); column.Children.Add(p.Trace);
                 Grid.SetColumn(column, (int)i); grid.Children.Add(column);
             }
@@ -163,7 +183,7 @@ namespace TimeCardControlCenter
             var panel = new StackPanel(); panel.Children.Add(Text("Bipolar time-to-digital measurement", 19));
             panel.Children.Add(Text("Both pins must be inputs. Either pin arms a pair; the next edge on the other pin completes it. Repeated edges on one pin keep the latest capture. Results are signed Stop minus Start in the shared ART clock."));
             panel.Children.Add(tdc); Field(panel, "Start pin (the other pin is Stop)", startPin); Field(panel, "Subtract cable correction (ns)", cable);
-            var actions = new WrapPanel(); actions.Children.Add(Action("Arm both inputs for TDC", ArmTdcAsync));
+            var actions = new WrapPanel(); armTdc = Action("Arm both inputs for TDC", ArmTdcAsync); actions.Children.Add(armTdc);
             actions.Children.Add(Action("Apply TDC analysis settings", ConfigureTdcAsync)); actions.Children.Add(Action("Export TDC CSV", ExportTdcAsync)); panel.Children.Add(actions);
             panel.Children.Add(tdcStats); panel.Children.Add(tdcTrace);
             panel.Children.Add(Table(measurements, new[] { "Sequence", "StartBlock", "StartArtTicks", "StopArtTicks", "SignedTicks", "RawNanoseconds", "CorrectedNanoseconds", "OverwrittenEvents", "ObservedUtc" }));
@@ -200,6 +220,10 @@ namespace TimeCardControlCenter
                 Background = new SolidColorBrush(Color.FromRgb(12, 27, 42)), Foreground = Brushes.LightGray, RowBackground = new SolidColorBrush(Color.FromRgb(12, 27, 42)),
                 AlternatingRowBackground = new SolidColorBrush(Color.FromRgb(18, 35, 50)), GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
                 HorizontalGridLinesBrush = new SolidColorBrush(Color.FromRgb(35, 61, 82)), HeadersVisibility = DataGridHeadersVisibility.Column };
+            var headers = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader));
+            headers.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("PanelRaisedBrush")));
+            headers.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("TextBrush")));
+            headers.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8))); table.ColumnHeaderStyle = headers;
             foreach (string property in properties)
                 table.Columns.Add(new DataGridTextColumn { Header = property, Binding = new Binding(property) { StringFormat = property == "ObservedUtc" ? "{0:O}" : "{0}" } });
             return table;
@@ -221,21 +245,38 @@ namespace TimeCardControlCenter
                     "Driver {0} | ART {1:N0} Hz | {2:0.###} ns/tick | {3} block(s) | {4} | {5}", client.Information.DriverVersion,
                     client.Information.ArtFrequencyHz, client.Information.ResolutionNanoseconds, client.Information.BlockCount,
                     writable ? "Configuration allowed" : "Read-only access", client.Information.HypervisorPresent ? "Hypervisor active: output timing unavailable" : "Bare-metal timing");
-                for (int i = 0; i < 2; i++)
-                {
-                    bool present = i < client.Information.BlockCount;
-                    pins[i].Apply.IsEnabled = present && writable;
-                    pins[i].Pulse.IsEnabled = present && writable && Has(TgpioFeatures.OneShot) && !client.Information.HypervisorPresent;
-                    pins[i].Shift.IsEnabled = present && writable && Has(TgpioFeatures.PhaseAdjustment) && !client.Information.HypervisorPresent;
-                    pins[i].Invert.IsEnabled = present && writable && Has(TgpioFeatures.InvertOutput);
-                    pins[i].Duty.IsReadOnly = !Has(TgpioFeatures.AsymmetricDuty);
-                    pins[i].Duty.ToolTip = Has(TgpioFeatures.AsymmetricDuty) ? "Hardware-timed duty cycle" : "The installed driver supports 50% duty only";
-                }
+                UpdateControls();
                 disconnect.IsEnabled = true; polling = true; timer.Interval = TimeSpan.FromMilliseconds(settings.PollMilliseconds); timer.Start();
                 status.Text = "Connected. Capture monitoring is running; hardware configuration is unchanged."; Log(status.Text); UpdateSnapshot(latest);
             }
             catch { if (client != null) { client.Dispose(); client = null; } throw; }
-            finally { busy = false; connect.IsEnabled = client == null; }
+            finally { busy = false; UpdateControls(); }
+        }
+        private void UpdateControls()
+        {
+            bool connected = client != null;
+            bool writable = connected && (client.Access & BrokerAccess.Configure) != 0;
+            if (connect != null) connect.IsEnabled = !connected && !busy;
+            if (disconnect != null) disconnect.IsEnabled = connected;
+            if (stopAll != null) stopAll.IsEnabled = writable;
+            if (armTdc != null) armTdc.IsEnabled = writable && client.Information.BlockCount == 2;
+            for (int i = 0; i < pins.Length; i++)
+            {
+                PinEditor pin = pins[i]; if (pin == null || pin.Apply == null) continue;
+                bool present = connected && i < client.Information.BlockCount;
+                pin.Apply.IsEnabled = present && writable && !(client.Information.HypervisorPresent && pin.Direction.SelectedIndex == 2);
+                if (pin.Stop != null) pin.Stop.IsEnabled = present && writable;
+                if (pin.Invert != null) pin.Invert.IsEnabled = present && writable && Has(TgpioFeatures.InvertOutput);
+                if (pin.Shift != null)
+                {
+                    pin.Shift.Visibility = Has(TgpioFeatures.PhaseAdjustment) ? Visibility.Visible : Visibility.Collapsed;
+                    pin.Shift.IsEnabled = present && writable && !client.Information.HypervisorPresent;
+                }
+                if (pin.OneShot != null) pin.OneShot.Visibility = Has(TgpioFeatures.OneShot) ? Visibility.Visible : Visibility.Collapsed;
+                if (pin.Pulse != null) pin.Pulse.IsEnabled = present && writable && !client.Information.HypervisorPresent;
+                pin.Duty.IsReadOnly = !Has(TgpioFeatures.AsymmetricDuty);
+                pin.Duty.ToolTip = Has(TgpioFeatures.AsymmetricDuty) ? "Hardware-timed duty cycle" : "The signed driver supports 50% duty only";
+            }
         }
         private bool Has(TgpioFeatures feature) { return client != null && (client.Information.Features & feature) != 0; }
         private async Task DisconnectAsync()
@@ -251,7 +292,7 @@ namespace TimeCardControlCenter
                 status.Text = retainMask == 0 ? "Disconnected. Pins owned by this session were stopped." : "Disconnected. Owned outputs were explicitly left running.";
                 Log(status.Text);
             }
-            finally { io.Release(); connect.IsEnabled = true; disconnect.IsEnabled = false; }
+            finally { io.Release(); UpdateControls(); }
         }
         private async void Poll(object sender, EventArgs e)
         {
@@ -276,7 +317,7 @@ namespace TimeCardControlCenter
             {
                 timer.Stop(); polling = false;
                 TgpioClient failed = client; client = null; if (failed != null) failed.Abort();
-                connect.IsEnabled = true; disconnect.IsEnabled = false; Failure(ex);
+                UpdateControls(); Failure(ex);
                 Log("The monitoring connection was closed; the broker will retire pins owned by that connection.");
             }
             finally { io.Release(); }
