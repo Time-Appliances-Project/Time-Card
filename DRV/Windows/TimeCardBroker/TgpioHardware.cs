@@ -90,9 +90,17 @@ namespace TimeCardControlCenter
         {
             // Fail closed when the platform timing condition cannot be verified.
             using (var query = new ManagementObjectSearcher("SELECT HypervisorPresent FROM Win32_ComputerSystem"))
-            using (ManagementObjectCollection rows = query.Get())
-                foreach (ManagementObject row in rows)
-                    using (row) return Convert.ToBoolean(row["HypervisorPresent"], System.Globalization.CultureInfo.InvariantCulture);
+            {
+                query.Options.Timeout = TimeSpan.FromSeconds(5);
+                using (ManagementObjectCollection rows = query.Get())
+                    foreach (ManagementObject row in rows)
+                        using (row)
+                        {
+                            object state = row["HypervisorPresent"];
+                            if (!(state is bool)) throw new InvalidOperationException("Cannot verify the Windows hypervisor state.");
+                            return (bool)state;
+                        }
+            }
             throw new InvalidOperationException("Cannot verify the Windows hypervisor state.");
         }
         private static string DriverVersion()
