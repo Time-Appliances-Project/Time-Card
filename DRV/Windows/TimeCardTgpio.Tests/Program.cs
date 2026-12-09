@@ -91,6 +91,8 @@ internal static class Program
         Check(hardware.Calls.Count == 1 && coordinator.Owners[1] == null, "TDC reserves atomically before touching hardware");
         Throws<UnauthorizedAccessException>(() => reader.Execute(TgpioProtocol.Stop, TgpioProtocol.Words(0)), "read cannot stop another session");
         reader.Dispose(); Check(hardware.Calls.Count == 1 && coordinator.Owners[0] == first, "reader disconnect does not change pins");
+        Throws<Win32Exception>(() => first.Execute(TgpioProtocol.Pulse, new byte[] { 0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 }), "unsupported pulse rejected before touching owned pin");
+        Check(hardware.Calls.Count == 1 && coordinator.Owners[0] == first, "capability rejection preserves existing configuration");
         second.Execute(TgpioProtocol.StopAll, null); Check(hardware.Calls.Count == 1, "stop all is limited to owned pins");
         first.Dispose(); Check(hardware.State.Blocks[0].Direction == TgpioDirection.Off && coordinator.Owners[0] == null, "unexpected disconnect retires owned pin");
         second.Execute(TgpioProtocol.Inputs, TgpioProtocol.Words(0, 0));

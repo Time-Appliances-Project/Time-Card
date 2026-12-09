@@ -26,6 +26,7 @@ namespace TimeCardControlCenter
         {
             BrokerAccess required = TgpioProtocol.Validate(operation, input);
             if ((access & required) != required) throw new UnauthorizedAccessException("TGPIO configuration permission is required.");
+            TgpioProtocol.CheckFeatures(operation, input, hardware.Information);
             lock (coordinator.Gate)
             {
                 if (closed) throw new ObjectDisposedException("TgpioSession");

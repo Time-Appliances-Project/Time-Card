@@ -33,6 +33,7 @@ namespace TimeCardControlCenter
             BrokerAccess required = TgpioProtocol.Validate(operation, input);
             if ((Access & required) != required) throw new Win32Exception(5, "This Windows account has read-only TGPIO access. Ask an administrator to grant TGPIO configuration in Hardware Setup.");
             if (connection == null) throw new ObjectDisposedException("TgpioClient");
+            TgpioProtocol.CheckFeatures(operation, input, Information);
             return connection.Request(operation, input);
         }
         internal TgpioSnapshot Read() { return TgpioProtocol.DecodeSnapshot(Request(TgpioProtocol.Snapshot, null)); }

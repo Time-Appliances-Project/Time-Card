@@ -362,6 +362,7 @@ namespace TimeCardControlCenter
                 page.Equals("Oscillatord", StringComparison.OrdinalIgnoreCase) ? OscillatordNav :
                 page.Equals("Uart", StringComparison.OrdinalIgnoreCase) ? UartNav :
                 page.Equals("Sma", StringComparison.OrdinalIgnoreCase) ? SmaNav :
+                page.Equals("TGPIO", StringComparison.OrdinalIgnoreCase) ? TgpioNav :
                 page.Equals("Timing", StringComparison.OrdinalIgnoreCase) ? TimingNav :
                 page.Equals("Fpga", StringComparison.OrdinalIgnoreCase) ? FpgaNav :
                 page.Equals("Sensors", StringComparison.OrdinalIgnoreCase) ? SensorsNav :
