@@ -34,7 +34,7 @@ namespace TimeCardControlCenter
         {
             internal bool Baseline;
             internal ulong Count, Art;
-            internal DateTime LastObservedUtc;
+            internal DateTime LastObservedUtc, StartedUtc;
             internal readonly TgpioStatistics Intervals = new TgpioStatistics();
             internal readonly TgpioStatistics Phases = new TgpioStatistics();
             internal ulong Lost;
@@ -58,6 +58,7 @@ namespace TimeCardControlCenter
         public TgpioStatistics Intervals(uint block) { return GetPin(block).Intervals; }
         public TgpioStatistics Phases(uint block) { return GetPin(block).Phases; }
         public ulong Overwritten(uint block) { return GetPin(block).Lost; }
+        public DateTime StartedUtc(uint block) { return GetPin(block).StartedUtc; }
         public DateTime LastObservedUtc(uint block) { return GetPin(block).LastObservedUtc; }
         private Pin GetPin(uint block)
         {
@@ -76,7 +77,7 @@ namespace TimeCardControlCenter
         public void ResetPin(uint block)
         {
             Pin p = GetPin(block); p.Baseline = false; p.Lost = 0;
-            p.Intervals.Reset(); p.Phases.Reset(); p.LastObservedUtc = DateTime.MinValue;
+            p.Intervals.Reset(); p.Phases.Reset(); p.LastObservedUtc = p.StartedUtc = DateTime.MinValue;
             pending = false;
         }
         public void ResetStatistics()
@@ -100,7 +101,7 @@ namespace TimeCardControlCenter
                 Pin pin = pins[block];
                 if (!pin.Baseline)
                 {
-                    pin.Baseline = true; pin.Count = capture.EventCount; pin.Art = capture.ArtCycles;
+                    pin.StartedUtc = snapshot.ObservedUtc; pin.Baseline = true; pin.Count = capture.EventCount; pin.Art = capture.ArtCycles;
                     continue;
                 }
                 ulong delta = unchecked(capture.EventCount - pin.Count);

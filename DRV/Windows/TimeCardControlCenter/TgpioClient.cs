@@ -80,6 +80,11 @@ namespace TimeCardControlCenter
             try { Request(TgpioProtocol.Close, TgpioProtocol.Words(retainOutputMask)); }
             finally { connection.Dispose(); connection = null; }
         }
+        internal void Abort()
+        {
+            BrokerConnection current = connection; connection = null;
+            if (current != null) current.Dispose();
+        }
         public void Dispose()
         {
             if (connection == null) return;

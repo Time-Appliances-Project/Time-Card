@@ -272,7 +272,13 @@ namespace TimeCardControlCenter
                 foreach (TgpioTdcRecord row in batch.Measurements) { AddBounded(measurements, row); tdcTrace.Add(row.CorrectedNanoseconds); }
                 UpdateSnapshot(snapshot);
             }
-            catch (Exception ex) { timer.Stop(); polling = false; Failure(ex); }
+            catch (Exception ex)
+            {
+                timer.Stop(); polling = false;
+                TgpioClient failed = client; client = null; if (failed != null) failed.Abort();
+                connect.IsEnabled = true; disconnect.IsEnabled = false; Failure(ex);
+                Log("The monitoring connection was closed; the broker will retire pins owned by that connection.");
+            }
             finally { io.Release(); }
         }
         private void UpdateSnapshot(TgpioSnapshot snapshot)
@@ -283,8 +289,9 @@ namespace TimeCardControlCenter
                 pins[i].State.Text = string.Format(CultureInfo.InvariantCulture, "{0} | count {1} | COMPV {2} | PIV {3} | tracked {4}", b.Direction, b.EventCount, b.Compare, b.Interval, b.TrackedHigh ? "high" : "low");
                 TgpioStatistics s = analysis.Intervals(i);
                 DateTime last = analysis.LastObservedUtc(i);
-                bool stalled = b.Direction == TgpioDirection.Input && last != DateTime.MinValue &&
-                    (snapshot.ObservedUtc - last).TotalMilliseconds > (double)(settings.ExpectedInputPeriodNanoseconds * 3 / 1000000m);
+                DateTime observedSince = last == DateTime.MinValue ? analysis.StartedUtc(i) : last;
+                bool stalled = b.Direction == TgpioDirection.Input && observedSince != DateTime.MinValue &&
+                    (snapshot.ObservedUtc - observedSince).TotalMilliseconds > (double)(settings.ExpectedInputPeriodNanoseconds * 3 / 1000000m);
                 pins[i].Statistics.Text = Stats("Intervals", s) + "\nOverwritten: " + analysis.Overwritten(i) + (stalled ? " | Input signal stalled" : "");
             }
             tdcStats.Text = Stats("TDC (ns)", analysis.TdcStatistics) + string.Format(CultureInfo.InvariantCulture,
