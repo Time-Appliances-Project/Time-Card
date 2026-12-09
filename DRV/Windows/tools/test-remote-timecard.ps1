@@ -13,7 +13,7 @@ if ($LASTEXITCODE) { throw 'Remote protocol tests failed' }
 $ui = Join-Path $root 'TimeCardControlCenter\bin\Release\TimeCardControlCenter.exe'
 $uiTests = Join-Path $root 'TimeCardControlCenter\bin\Release\TimeCardRemote.WindowTests.exe'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\WPF'
-& $csc /nologo /target:exe /platform:x64 /warnaserror+ /r:System.Web.Extensions.dll `
+& $csc /nologo /target:exe /platform:x64 /warnaserror+ /r:System.Web.Extensions.dll /r:System.Xaml.dll `
     "/r:$ui" "/r:$(Join-Path $framework 'WindowsBase.dll')" `
     "/r:$(Join-Path $framework 'PresentationCore.dll')" "/r:$(Join-Path $framework 'PresentationFramework.dll')" `
     "/out:$uiTests" (Join-Path $root 'TimeCardRemote.Tests\WindowTests.cs')

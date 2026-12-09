@@ -61,18 +61,22 @@ namespace TimeCardControlCenter
             {
                 var s = card.GetSnapshot(); var c = card.GetCapabilities();
                 var errors = new List<string>(); var sma = new List<object>(); var counters = new List<object>();
+                bool editableSma = false;
+                bool standard = c.BoardProfile == 1 || c.BoardProfile == 3 || c.BoardProfile == 4;
                 var capabilities = new List<string> { "clock-read", "cross-timestamp" };
                 var actions = new List<string>();
                 for (uint i = 1; i <= 4; i++)
                 {
-                    try { var route = card.GetSmaConnector(i); if (route.IsPresent) sma.Add(Sma(route)); }
+                    try { var route = card.GetSmaConnector(i); if (route.IsPresent) { sma.Add(Sma(route)); editableSma |= !route.IsDirectionFixed; } }
                     catch (Exception ex) { errors.Add("SMA " + i + ": " + ex.Message); }
+                    if (!standard) continue;
                     try { var f = card.GetFrequencyCounter(i); if (f.IsPresent) counters.Add(Frequency(f)); }
                     catch (Exception ex) { errors.Add("Frequency " + i + ": " + ex.Message); }
                 }
-                if (sma.Count > 0) { capabilities.Add("SMA"); actions.Add("sma"); }
+                if (sma.Count > 0) capabilities.Add("SMA");
+                if (editableSma) actions.Add("sma");
                 if (counters.Count > 0) { capabilities.Add("Frequency"); actions.Add("frequency"); }
-                if (c.BoardProfile != 2) { capabilities.Add("clock-source"); actions.Add("source"); }
+                if (standard) { capabilities.Add("clock-source"); actions.Add("source"); }
                 return Json.Object("platform", "windows", "bridge_build", 1, "features", new[] { "cross-platform-v1" },
                     "board", c.BoardName, "board_profile", c.BoardProfile, "pci", descriptor.DevicePath,
                     "serial", descriptor.SerialNumber, "abi", s.AbiVersion, "driver", s.DriverVersion,

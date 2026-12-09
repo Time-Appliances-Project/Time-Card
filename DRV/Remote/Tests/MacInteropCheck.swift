@@ -11,15 +11,19 @@ import Foundation
         defer { monitor.disconnect() }
         monitor.allowControl = false
         monitor.host = CommandLine.arguments[1]; monitor.bridge = CommandLine.arguments[2]; monitor.setSelected(true)
+        print("Connecting to host helper")
         await monitor.connect()
+        print("Connection returned, cards: \(monitor.cards.count), connected: \(monitor.connected)")
         guard monitor.connected else { throw RemoteConnectionError.invalid(monitor.errorMessage) }
         if monitor.cards.isEmpty { print("PASS authenticated helper connection; host reports no card"); return }
         for card in monitor.cards {
             guard let service = card["id"].string else { throw RemoteConnectionError.invalid("Invalid card inventory") }
+            print("Selecting card \(service)")
             await monitor.selectService(service)
             guard monitor.cardReady, monitor.selectedService == service else { throw RemoteConnectionError.invalid(monitor.errorMessage) }
             let firstSeconds = monitor.snapshot["phc_seconds"].string, firstNS = monitor.snapshot["phc_nanoseconds"].int
             guard !monitor.controlsEnabled && !monitor.beginEditor() else { throw RemoteConnectionError.invalid("Observer opened control editor") }
+            print("Refreshing selected card")
             await monitor.refresh()
             guard monitor.cardReady, monitor.selectedService == service, monitor.isFresh(),
                   monitor.snapshot["phc_seconds"].string != firstSeconds || monitor.snapshot["phc_nanoseconds"].int != firstNS else {
