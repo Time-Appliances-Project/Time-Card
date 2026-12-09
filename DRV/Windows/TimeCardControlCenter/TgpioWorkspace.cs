@@ -57,6 +57,7 @@ namespace TimeCardControlCenter
         private TgpioAnalysis analysis;
         private TgpioClock clock;
         private TgpioSnapshot latest;
+        private readonly TgpioPinSettings[] appliedPins = new TgpioPinSettings[2];
         private bool disposed, busy, polling;
         private long skippedPolls;
         public TgpioWorkspace()
@@ -327,7 +328,11 @@ namespace TimeCardControlCenter
             for (uint i = 0; i < 2; i++)
             {
                 TgpioBlockStatus b = snapshot.Blocks[i];
-                pins[i].State.Text = string.Format(CultureInfo.InvariantCulture, "{0} | count {1} | COMPV {2} | PIV {3} | tracked {4}", b.Direction, b.EventCount, b.Compare, b.Interval, b.TrackedHigh ? "high" : "low");
+                string edge = ((b.Control >> 2) & 3) == 0 ? "rising" : ((b.Control >> 2) & 3) == 1 ? "falling" : "both";
+                pins[i].State.Text = b.Direction == TgpioDirection.Off ? "Off: pin disarmed" : b.Direction == TgpioDirection.Input ?
+                    string.Format(CultureInfo.InvariantCulture, "Input: {0} edges | event counter {1}", edge, b.EventCount) :
+                    string.Format(CultureInfo.InvariantCulture, "Hardware output | ART period {0:0.###} ns | tracked level {1}",
+                        (decimal)b.Interval * 2 * 1000000000m / client.Information.ArtFrequencyHz, b.TrackedHigh ? "high" : "low");
                 TgpioStatistics s = analysis.Intervals(i);
                 DateTime last = analysis.LastObservedUtc(i);
                 DateTime observedSince = last == DateTime.MinValue ? analysis.StartedUtc(i) : last;
@@ -345,6 +350,7 @@ namespace TimeCardControlCenter
         }
         private static string Stats(string name, TgpioStatistics s)
         {
+            if (s.Count == 0) return name + ": waiting for consecutive captures";
             return string.Format(CultureInfo.InvariantCulture, "{0}: n={1}, last={2:0.###}, min={3:0.###}, max={4:0.###}, mean={5:0.###}, SD={6:0.###}",
                 name, s.Count, s.Last, s.Minimum, s.Maximum, s.Mean, s.StandardDeviation);
         }
@@ -376,6 +382,7 @@ namespace TimeCardControlCenter
                     client.StartOutput(block, high, low, FirstEdge(pin));
                 }
             }, true);
+            appliedPins[block] = pin;
             if (pin.Direction == TgpioDirection.Output)
             {
                 decimal realized = ((decimal)clock.DurationCycles(pin.PeriodNanoseconds * pin.DutyPercent / 100) + clock.DurationCycles(pin.PeriodNanoseconds * (100 - pin.DutyPercent) / 100)) * 1000000000m / client.Information.ArtFrequencyHz;
@@ -418,7 +425,7 @@ namespace TimeCardControlCenter
         private void ConfigureAnalysis() { if (analysis != null) analysis.SetTdc(settings.TdcEnabled, settings.StartBlock, settings.CableCorrectionNanoseconds); }
         private Task ResetAsync()
         {
-            if (analysis != null) analysis.ResetStatistics(); timestamps.Clear(); measurements.Clear(); tdcTrace.Clear();
+            if (analysis != null) analysis.ResetStatistics(); skippedPolls = 0; timestamps.Clear(); measurements.Clear(); tdcTrace.Clear();
             foreach (PinEditor p in pins) p.Trace.Clear(); Log("Statistics and displayed history reset; capture counters are unchanged."); return Task.FromResult(0);
         }
         private Task ApplyClockAsync()
@@ -437,12 +444,14 @@ namespace TimeCardControlCenter
             if (analysis == null || latest == null || latest.Blocks[output].Direction != TgpioDirection.Output ||
                 latest.Blocks[1 - output].Direction != TgpioDirection.Input) throw new InvalidOperationException("Run one output into the other pin as a rising-edge input first.");
             ReadEditors();
-            if (clock.Mode != TgpioClockMode.RawArt || !settings.Pins[output].AlignUtc ||
-                settings.Pins[output].PeriodNanoseconds != 1000000000m || (latest.Blocks[1 - output].Control & 12u) != 0)
+            TgpioPinSettings applied = appliedPins[output];
+            if (applied == null || applied.Direction != TgpioDirection.Output || clock.Mode != TgpioClockMode.RawArt || !applied.AlignUtc ||
+                applied.PeriodNanoseconds != 1000000000m || (latest.Blocks[1 - output].Control & 12u) != 0)
                 throw new InvalidOperationException("This calibration requires a 1 Hz output on the raw ART grid and a rising-edge input.");
             TgpioStatistics phase = analysis.Phases(1 - output);
             if (phase.Count < 8 || analysis.Overwritten(1 - output) != 0) throw new InvalidOperationException("Collect at least eight captures without overwritten events before proposing a correction.");
-            decimal proposed = settings.Pins[output].PhaseNanoseconds - phase.Mean;
+            if (phase.Maximum - phase.Minimum > 100000m) throw new InvalidOperationException("The loopback phase is not stable enough for calibration. Inspect the signal and polarity first.");
+            decimal proposed = applied.PhaseNanoseconds - phase.Mean;
             pins[output].Phase.Text = proposed.ToString("0.###", CultureInfo.InvariantCulture);
             status.Text = string.Format(CultureInfo.InvariantCulture, "Proposed pin {0} phase offset: {1:0.###} ns from {2} loopback samples. Select Apply pin to use it.", output, proposed, phase.Count);
             Log(status.Text); return Task.FromResult(0);
