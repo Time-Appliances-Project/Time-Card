@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-/* Public IOCTL ABI for the OCP TimeCard Windows driver. */
+/* Public IOCTL ABI for the Time Card Windows driver. */
 
 #ifndef TIMECARD_IOCTL_H
 #define TIMECARD_IOCTL_H
@@ -152,6 +152,7 @@
 #define TIMECARD_BOARD_PROFILE_FB        1u
 #define TIMECARD_BOARD_PROFILE_ART       2u
 #define TIMECARD_BOARD_PROFILE_CELESTICA 3u
+#define TIMECARD_BOARD_PROFILE_WIWI      4u
 #define TIMECARD_UART_COUNT  4u
 #define TIMECARD_UART_MAX_TRANSFER 256u
 #define TIMECARD_I2C_MAX_TRANSFER 255u

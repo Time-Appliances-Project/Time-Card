@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: BSD-3-Clause
-; OCP TimeCard Windows KMDF driver (x64, Windows 10 2004 and newer).
+; Time Card Windows KMDF driver (x64, Windows 11 desktop 21H2 and newer).
 
 [Version]
 Signature   = "$WINDOWS NT$"
@@ -7,7 +7,7 @@ Class       = TimeCard
 ClassGuid   = {B5415088-5EE1-4D3A-8519-C3487370E0BF}
 Provider    = %ProviderName%
 CatalogFile = timecard.cat
-DriverVer   = 08/02/2026,1.43.0.0
+DriverVer   = 11/14/2026,1.52.0.0
 PnpLockdown = 1
 
 [ClassInstall32]
@@ -42,11 +42,13 @@ timecard-flash.ico = 1
 timecard-ptm.ico = 1
 
 [Manufacturer]
-%ProviderName% = Standard,NTamd64.10.0...19041
+; KMDF 1.33 requires Windows 11 or newer. ProductType 1 excludes Server.
+%ProviderName% = Standard,NTamd64.10.0.1..22000
 
-[Standard.NTamd64.10.0...19041]
+[Standard.NTamd64.10.0.1..22000]
 %MetaTimeCard.DeviceDesc% = TimeCard_Device, PCI\VEN_1D9B&DEV_0400
 %CelesticaTimeCard.DeviceDesc% = TimeCard_Device, PCI\VEN_18D4&DEV_1008
+%WiWiTimeCard.DeviceDesc% = TimeCard_Device, PCI\VEN_2163&DEV_1008&SUBSYS_000710EE&REV_02
 %OroliaArtCard.DeviceDesc% = TimeCard_Device, PCI\VEN_1AD7&DEV_A000
 %Phc.DeviceDesc%          = TimeCard_Phc, TIMECARD\PHC
 %Tod.DeviceDesc%          = TimeCard_Tod, TIMECARD\TOD
@@ -236,12 +238,13 @@ DeviceIcon,,,,"%13%\timecard-ptm.ico"
 [Strings]
 SPSVCINST_ASSOCSERVICE       = 0x00000002
 ProviderName                 = "Open Compute Project"
-DiskName                     = "OCP TimeCard Installation Disk"
-ServiceName                  = "OCP TimeCard Driver"
+DiskName                     = "Time Card Installation Disk"
+ServiceName                  = "Time Card Driver"
 TimeCardClassName            = "Time Card"
-MetaTimeCard.DeviceDesc      = "OCP Time Card Controller"
-CelesticaTimeCard.DeviceDesc = "OCP Time Card Controller (Celestica)"
-OroliaArtCard.DeviceDesc     = "Orolia ART Time Card Controller"
+MetaTimeCard.DeviceDesc      = "Time Card Controller"
+CelesticaTimeCard.DeviceDesc = "Time Card Controller (Celestica)"
+WiWiTimeCard.DeviceDesc      = "Time Card Controller (WiWi Revision 02)"
+OroliaArtCard.DeviceDesc     = "Time Card Controller (Orolia ART)"
 Phc.DeviceDesc               = "Time Card Precision Hardware Clock (PHC)"
 Tod.DeviceDesc               = "Time Card GNSS Time-of-Day Engine"
 Gnss.DeviceDesc              = "Time Card GNSS Receiver (UART)"

@@ -34,6 +34,7 @@
     <DefineConstants>TRACE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="App.config" />
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.IO.Compression" />
@@ -96,6 +97,7 @@
     <Compile Include="TimeCardDeviceSelection.cs" />
     <Compile Include="UbloxClient.cs" />
     <Compile Include="UbloxStreamDecoder.cs" />
+    <Compile Include="TimeCardBrokerTransport.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

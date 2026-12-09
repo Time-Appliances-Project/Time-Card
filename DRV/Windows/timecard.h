@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-/* Internal declarations for the OCP TimeCard Windows KMDF driver. */
+/* Internal declarations for the Time Card Windows KMDF driver. */
 
 #pragma once
 
@@ -96,7 +96,6 @@ extern const GUID GUID_DEVINTERFACE_TIMECARD;
 #define TIMECARD_REGISTER_WINDOW_SIZE   0x00010000u
 #define TIMECARD_UART_CLOCK_HZ          50000000u
 #define TIMECARD_UART_RX_RING_SIZE      8192u
-#define TIMECARD_UART_INTERRUPT_OBJECTS 16u
 #define TIMECARD_SUBSYSTEM_COUNT        11u
 #define TIMECARD_PCI_REVISION_UNKNOWN   0xffu
 #define TIMECARD_OFFSET_NONE            MAXULONG
@@ -104,6 +103,9 @@ extern const GUID GUID_DEVINTERFACE_TIMECARD;
 #define TIMECARD_BOARD_FB                1u
 #define TIMECARD_BOARD_ART               2u
 #define TIMECARD_BOARD_CELESTICA         3u
+#define TIMECARD_BOARD_WIWI              TIMECARD_BOARD_PROFILE_WIWI
+#define TIMECARD_WIWI_BAR_LENGTH         0x04000000u
+#define TIMECARD_WIWI_IRQ_ENABLE         0x1800u
 #define TIMECARD_I2C_CONTROLLER_XIIC     1u
 #define TIMECARD_I2C_CONTROLLER_OCORES   2u
 #define TIMECARD_FLASH_CONTROLLER_XILINX 1u
@@ -323,6 +325,15 @@ typedef struct _TIMECARD_TIMESTAMP_REG {
     ULONG Data;
 } TIMECARD_TIMESTAMP_REG, *PTIMECARD_TIMESTAMP_REG;
 
+/* Internal snapshot used to make compound UART/MMIO updates transactional. */
+typedef struct _TIMECARD_UART_HARDWARE_STATE {
+    UCHAR DivisorLow;
+    UCHAR DivisorHigh;
+    UCHAR LineControl;
+    UCHAR InterruptEnable;
+    UCHAR ModemControl;
+} TIMECARD_UART_HARDWARE_STATE, *PTIMECARD_UART_HARDWARE_STATE;
+
 typedef struct _DEVICE_CONTEXT {
     WDFDEVICE Device;
     volatile UCHAR *Bar0Base;
@@ -412,6 +423,8 @@ typedef struct _DEVICE_CONTEXT {
     USHORT PciDeviceId;
     UCHAR PciRevision;
     BOOLEAN HardwareReady;
+    BOOLEAN InterruptsConnected;
+    BOOLEAN PhaseInD0; /* RegisterLock protects cleanup across power changes. */
     BOOLEAN HierarchyCreated;
     BOOLEAN PhaseCaptureEnabled;
     WDFFILEOBJECT DisciplineOwner;
@@ -427,25 +440,19 @@ typedef struct _DEVICE_CONTEXT {
     ULONG PhaseOscillatorError;
     WDFDEVICE ChildDevices[TIMECARD_SUBSYSTEM_COUNT];
     WDFWAITLOCK RegisterLock;
-    WDFINTERRUPT UartInterrupt[TIMECARD_UART_INTERRUPT_OBJECTS];
     ULONG UartInterruptCount;
+    WDFINTERRUPT UartInterrupt[64];
+    TIMECARD_UART_HARDWARE_STATE SavedUartState[TIMECARD_UART_COUNT];
+    ULONG SavedUarts;
+    ULONG WiwiIrqMask; /* Upper half of the 64-input LitePCIe gate. */
 } DEVICE_CONTEXT, *PDEVICE_CONTEXT;
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(DEVICE_CONTEXT, DeviceGetContext)
 
 typedef struct _TIMECARD_UART_INTERRUPT_CONTEXT {
     PDEVICE_CONTEXT DeviceContext;
-    ULONG MessageBase;
+    ULONG MessageIndex;
 } TIMECARD_UART_INTERRUPT_CONTEXT, *PTIMECARD_UART_INTERRUPT_CONTEXT;
-
-/* Internal snapshot used to make compound UART/MMIO updates transactional. */
-typedef struct _TIMECARD_UART_HARDWARE_STATE {
-    UCHAR DivisorLow;
-    UCHAR DivisorHigh;
-    UCHAR LineControl;
-    UCHAR InterruptEnable;
-    UCHAR ModemControl;
-} TIMECARD_UART_HARDWARE_STATE, *PTIMECARD_UART_HARDWARE_STATE;
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(TIMECARD_UART_INTERRUPT_CONTEXT,
                                    UartInterruptGetContext)
@@ -490,6 +497,8 @@ EVT_WDF_DEVICE_PREPARE_HARDWARE TimeCardEvtPrepareHardware;
 EVT_WDF_DEVICE_RELEASE_HARDWARE TimeCardEvtReleaseHardware;
 EVT_WDF_DEVICE_D0_ENTRY TimeCardEvtD0Entry;
 EVT_WDF_DEVICE_D0_EXIT TimeCardEvtD0Exit;
+EVT_WDF_DEVICE_D0_ENTRY_POST_INTERRUPTS_ENABLED TimeCardEvtInterruptsEnabled;
+EVT_WDF_DEVICE_D0_EXIT_PRE_INTERRUPTS_DISABLED TimeCardEvtInterruptsDisabling;
 EVT_WDF_IO_QUEUE_IO_DEVICE_CONTROL TimeCardEvtIoDeviceControl;
 EVT_WDF_FILE_CLEANUP TimeCardEvtFileCleanup;
 
@@ -615,6 +624,7 @@ NTSTATUS TimeCardUartObserve(PDEVICE_CONTEXT context,
                              const TIMECARD_UART_OBSERVE *request,
                              TIMECARD_UART_OBSERVE *response);
 EVT_WDF_INTERRUPT_ISR TimeCardEvtUartInterruptIsr;
+BOOLEAN TimeCardUartHasInterrupt(PDEVICE_CONTEXT context, ULONG port);
 VOID TimeCardUartDisableInterrupts(PDEVICE_CONTEXT context);
 
 NTSTATUS TimeCardSmaQuery(PDEVICE_CONTEXT context,
@@ -680,6 +690,7 @@ VOID TimeCardRecordPhaseTimestamp(PDEVICE_CONTEXT context, ULONG channel,
                                   ULONG seconds);
 /* RegisterLock must be held by the caller. */
 VOID TimeCardPhaseDisableLocked(PDEVICE_CONTEXT context);
+VOID TimeCardPhaseResume(PDEVICE_CONTEXT context);
 VOID TimeCardPhaseSuspend(PDEVICE_CONTEXT context);
 NTSTATUS TimeCardAdjustPhc(PDEVICE_CONTEXT context,
                            const TIMECARD_PHC_ADJUST *request,

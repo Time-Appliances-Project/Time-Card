@@ -278,16 +278,16 @@ namespace TimeCardControlCenter
 
         private void ApplyNativeDisciplineStatus(NativeDisciplineStatus status)
         {
-            NativeDisciplineStateText.Text = status.State ?? "—";
+            NativeDisciplineStateText.Text = status.State ?? "-";
             NativeDisciplineClassText.Text = "Clock class " +
-                (status.ClockClass ?? "—");
+                (status.ClockClass ?? "-");
             NativeDisciplinePhaseText.Text =
                 FormatOscillatordNanoseconds(status.PhaseNanoseconds);
             NativeDisciplineFineCoarseText.Text = string.Format(
                 CultureInfo.InvariantCulture, "{0:N0} / {1:N0}",
                 status.Fine, status.Coarse);
             NativeDisciplineTemperatureText.Text =
-                status.TemperatureCelsius < -273.15 ? "—" :
+                status.TemperatureCelsius < -273.15 ? "-" :
                 status.TemperatureCelsius.ToString("F2",
                     CultureInfo.InvariantCulture) + " °C";
             NativeDisciplineGnssText.Text = status.GnssValid ?
@@ -388,16 +388,15 @@ namespace TimeCardControlCenter
                 }
                 else
                 {
-                    string transport = oscillatordClient.LastRequestUsedLocalPipe ?
+                    string transport = TimeCardClient.UsesHardwareBroker ? "the hardware broker" : oscillatordClient.LastRequestUsedLocalPipe ?
                         "the protected named pipe" :
                         "the automatic read-only local fallback";
                     OscillatordResultText.Text = string.Format(CultureInfo.InvariantCulture,
                         "{0:u}  Local Windows service responded over {1}. Protocol {2}; {3}.",
                         DateTime.UtcNow, transport, snapshot.ProtocolVersion,
-                        oscillatordClient.LastRequestUsedLocalPipe &&
-                        HasAdministratorAccess() ?
-                            "administrator control available" :
-                            "telemetry is read-only until the protected pipe is available to an elevated app");
+                        HasHardwareAccess(BrokerAccess.Configure) ?
+                            "authorized hardware control available" :
+                            "telemetry is read-only for this account");
                     Log(string.Format(CultureInfo.InvariantCulture,
                         "oscillatord {0} responded through {1}.",
                         snapshot.Version ?? "unknown", transport));
@@ -510,6 +509,13 @@ namespace TimeCardControlCenter
             {
                 host = string.Empty;
                 port = 0;
+                if (TimeCardClient.UsesHardwareBroker)
+                    return Task.Run(() =>
+                    {
+                        using (BrokerConnection broker = new BrokerConnection())
+                            return OscillatordClient.ParseResponse(System.Text.Encoding.UTF8.GetString(
+                                broker.Request(BrokerProtocol.Oscillatord, BitConverter.GetBytes((int)request))));
+                    });
                 return oscillatordClient.RequestLocalWithFallbackAsync(
                     request, string.Empty);
             }
@@ -540,30 +546,30 @@ namespace TimeCardControlCenter
 
         private void ResetOscillatordTelemetry(bool remote)
         {
-            OscillatordVersionText.Text = "—";
-            OscillatordStateText.Text = "—";
+            OscillatordVersionText.Text = "-";
+            OscillatordStateText.Text = "-";
             OscillatordProgressText.Text = "Awaiting service";
-            OscillatordOffsetText.Text = "—";
-            OscillatordClockClassText.Text = "Clock class —";
-            OscillatordOscillatorText.Text = "—";
+            OscillatordOffsetText.Text = "-";
+            OscillatordClockClassText.Text = "Clock class -";
+            OscillatordOscillatorText.Text = "-";
             OscillatordLockText.Text = "Lock unknown";
             OscillatordLockText.Foreground = (Brush)FindResource("MutedBrush");
-            OscillatordGnssText.Text = "—";
+            OscillatordGnssText.Text = "-";
             OscillatordGnssText.Foreground = (Brush)FindResource("MutedBrush");
             OscillatordGnssDetailText.Text = "Awaiting GNSS";
-            OscillatordFineText.Text = "—";
-            OscillatordCoarseText.Text = "—";
-            OscillatordTemperatureText.Text = "—";
-            OscillatordHoldoverText.Text = "—";
-            OscillatordSatellitesText.Text = "—";
-            OscillatordTimeAccuracyText.Text = "—";
-            OscillatordSurveyText.Text = "—";
-            OscillatordLeapText.Text = "—";
-            OscillatordAntennaText.Text = "—";
+            OscillatordFineText.Text = "-";
+            OscillatordCoarseText.Text = "-";
+            OscillatordTemperatureText.Text = "-";
+            OscillatordHoldoverText.Text = "-";
+            OscillatordSatellitesText.Text = "-";
+            OscillatordTimeAccuracyText.Text = "-";
+            OscillatordSurveyText.Text = "-";
+            OscillatordLeapText.Text = "-";
+            OscillatordAntennaText.Text = "-";
             OscillatordGuardedActionsPanel.IsEnabled = false;
             OscillatordControlPolicyText.Text = remote ?
                 "Connect to read the remote TCP control policy." :
-                "Connect locally to read telemetry. Guarded changes require Windows Administrator access.";
+                "Connect locally to read telemetry. Guarded changes require hardware operator permission.";
             OscillatordControlPolicyText.Foreground =
                 (Brush)FindResource("MutedBrush");
         }
@@ -575,8 +581,7 @@ namespace TimeCardControlCenter
                 "{0} {1} · protocol {2}", snapshot.Service ?? "oscillatord",
                 snapshot.Version ?? "unknown", snapshot.ProtocolVersion);
             bool controlAllowed = remote ? snapshot.ControlEnabled :
-                oscillatordClient.LastRequestUsedLocalPipe &&
-                HasAdministratorAccess();
+                HasHardwareAccess(BrokerAccess.Configure);
             if (remote)
             {
                 OscillatordControlPolicyText.Text = snapshot.ControlEnabled ?
@@ -588,17 +593,17 @@ namespace TimeCardControlCenter
                 if (controlAllowed)
                 {
                     OscillatordControlPolicyText.Text =
-                        "Protected local pipe. This elevated app can request guarded state changes; every operation is still confirmed.";
+                        "Authorized local hardware access. Every guarded operation is still confirmed.";
                 }
                 else if (oscillatordClient.LastRequestUsedLocalPipe)
                 {
                     OscillatordControlPolicyText.Text =
-                        "Protected local pipe permits telemetry. Restart the app as Administrator to enable guarded state changes; no token is used.";
+                        "Protected local pipe permits telemetry. Ask your administrator to grant hardware operator permission in Time Card Hardware Setup.";
                 }
                 else
                 {
                     OscillatordControlPolicyText.Text =
-                        "Local telemetry fallback is active and read-only. Restart the app as Administrator to use guarded controls through the protected pipe.";
+                        "Local telemetry fallback is active and read-only. Ask your administrator to grant hardware operator permission in Time Card Hardware Setup.";
                 }
             }
             OscillatordControlPolicyText.Foreground = (Brush)FindResource(
@@ -606,54 +611,54 @@ namespace TimeCardControlCenter
             OscillatordGuardedActionsPanel.IsEnabled = controlAllowed;
 
             OscillatordDisciplining discipline = snapshot.Disciplining;
-            OscillatordStateText.Text = discipline == null ? "—" :
+            OscillatordStateText.Text = discipline == null ? "-" :
                 HumanizeOscillatordState(discipline.Status);
             OscillatordProgressText.Text = discipline == null ? "Discipline data unavailable" :
                 string.Format(CultureInfo.InvariantCulture,
                     "{0:F1}% · {1}/{2}", discipline.ConvergenceProgress,
                     discipline.CurrentConvergenceCount, discipline.ConvergenceThreshold);
-            OscillatordHoldoverText.Text = discipline == null ? "—" :
+            OscillatordHoldoverText.Text = discipline == null ? "-" :
                 (discipline.ReadyForHoldover ? "Ready" : "Not ready");
 
             OscillatordClock clock = snapshot.Clock;
-            OscillatordOffsetText.Text = clock == null ? "—" :
+            OscillatordOffsetText.Text = clock == null ? "-" :
                 FormatOscillatordNanoseconds(clock.OffsetNanoseconds);
-            OscillatordClockClassText.Text = clock == null ? "Clock class —" :
+            OscillatordClockClassText.Text = clock == null ? "Clock class -" :
                 "Clock class " + (clock.Class ?? "unknown");
 
             OscillatordOscillator oscillator = snapshot.Oscillator;
-            OscillatordOscillatorText.Text = oscillator == null ? "—" :
+            OscillatordOscillatorText.Text = oscillator == null ? "-" :
                 (oscillator.Model ?? "Unknown");
             OscillatordLockText.Text = oscillator == null ? "Lock unknown" :
                 (oscillator.Locked ? "Locked" : "Not locked");
             OscillatordLockText.Foreground = (Brush)FindResource(
                 oscillator != null && oscillator.Locked ? "AccentBrush" : "GoldBrush");
-            OscillatordFineText.Text = oscillator == null ? "—" :
+            OscillatordFineText.Text = oscillator == null ? "-" :
                 oscillator.FineControl.ToString("N0", CultureInfo.InvariantCulture);
-            OscillatordCoarseText.Text = oscillator == null ? "—" :
+            OscillatordCoarseText.Text = oscillator == null ? "-" :
                 oscillator.CoarseControl.ToString("N0", CultureInfo.InvariantCulture);
             OscillatordTemperatureText.Text = oscillator == null ||
-                oscillator.TemperatureCelsius < -273.15 ? "—" :
+                oscillator.TemperatureCelsius < -273.15 ? "-" :
                 oscillator.TemperatureCelsius.ToString("F2", CultureInfo.InvariantCulture) + " °C";
 
             OscillatordGnss gnss = snapshot.Gnss;
-            OscillatordGnssText.Text = gnss == null ? "—" :
+            OscillatordGnssText.Text = gnss == null ? "-" :
                 (gnss.FixOk ? "FIX VALID" : "NO FIX");
             OscillatordGnssText.Foreground = (Brush)FindResource(
                 gnss != null && gnss.FixOk ? "AccentBrush" : "GoldBrush");
             OscillatordGnssDetailText.Text = gnss == null ? "GNSS data unavailable" :
                 string.Format(CultureInfo.InvariantCulture, "Fix {0} · {1} satellites",
                     gnss.Fix, gnss.Satellites);
-            OscillatordSatellitesText.Text = gnss == null ? "—" :
+            OscillatordSatellitesText.Text = gnss == null ? "-" :
                 gnss.Satellites.ToString(CultureInfo.InvariantCulture);
             OscillatordTimeAccuracyText.Text = gnss == null || gnss.TimeAccuracyNanoseconds < 0 ?
-                "—" : FormatOscillatordNanoseconds(gnss.TimeAccuracyNanoseconds);
+                "-" : FormatOscillatordNanoseconds(gnss.TimeAccuracyNanoseconds);
             OscillatordSurveyText.Text = gnss == null || gnss.SurveyPositionErrorMeters < 0 ?
-                "—" : gnss.SurveyPositionErrorMeters.ToString("F2", CultureInfo.InvariantCulture) + " m";
-            OscillatordLeapText.Text = gnss == null || gnss.LeapSeconds < 0 ? "—" :
+                "-" : gnss.SurveyPositionErrorMeters.ToString("F2", CultureInfo.InvariantCulture) + " m";
+            OscillatordLeapText.Text = gnss == null || gnss.LeapSeconds < 0 ? "-" :
                 string.Format(CultureInfo.InvariantCulture, "{0} s · pending {1}",
                     gnss.LeapSeconds, gnss.LeapSecondChange);
-            OscillatordAntennaText.Text = gnss == null ? "—" :
+            OscillatordAntennaText.Text = gnss == null ? "-" :
                 string.Format(CultureInfo.InvariantCulture, "status {0} · power {1}",
                     gnss.AntennaStatus, gnss.AntennaPower);
         }
@@ -661,7 +666,7 @@ namespace TimeCardControlCenter
         private static string HumanizeOscillatordState(string value)
         {
             if (string.IsNullOrEmpty(value))
-                return "—";
+                return "-";
             if (string.Equals(value, "LOCK_HIGH_RESOLUTION", StringComparison.OrdinalIgnoreCase))
                 return "HIGH RES LOCK";
             if (string.Equals(value, "LOCK_LOW_RESOLUTION", StringComparison.OrdinalIgnoreCase))

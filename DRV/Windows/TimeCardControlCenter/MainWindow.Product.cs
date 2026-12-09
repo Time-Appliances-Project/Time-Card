@@ -217,7 +217,7 @@ namespace TimeCardControlCenter
             foreach (HealthNode node in lastHealthReport.Nodes.Where(item =>
                 item.Severity == HealthSeverity.Attention ||
                 item.Severity == HealthSeverity.Unavailable).Take(4))
-                HealthNeedsAttentionItems.Items.Add(node.Name + " — " + node.Status +
+                HealthNeedsAttentionItems.Items.Add(node.Name + " - " + node.Status +
                     "\n" + node.Detail);
             if (HealthNeedsAttentionItems.Items.Count == 0)
                 HealthNeedsAttentionItems.Items.Add("No active warnings. Live health checks are passing.");
@@ -272,13 +272,12 @@ namespace TimeCardControlCenter
             {
                 ProfileDescriptionText.Text = string.Format(
                     CultureInfo.InvariantCulture,
-                    "{0}\nCompatibility: board profile {1}, layout {2}, {3} image {4}.{5} (tag {6}, raw 0x{7:X8}).",
+                    "{0}\nCompatibility: board profile {1}, layout {2}, {3} image {4} (tag {5}, raw 0x{6:X8}).",
                     profile.Description,
                     profile.FpgaImageBoardProfile,
                     profile.FpgaImageLayout,
                     profile.FpgaImageLoaderEncoding ? "loader-encoded" : "application",
-                    profile.FpgaImageVersion >> 8,
-                    profile.FpgaImageVersion & 0xffu,
+                    FpgaImageInfo.FormatVersion(profile.FpgaImageBoardProfile, profile.FpgaImageVersion),
                     profile.FpgaImageTag,
                     profile.FpgaImageRawVersion);
             }
@@ -308,7 +307,7 @@ namespace TimeCardControlCenter
             {
                 ConfigurationProfile current = await Task.Run(() => CaptureConfigurationCore("Current card"));
                 ProfileDiffText.Text = BuildProfileDiff(profile, current);
-                SetProfileBusy(false, "Preview ready — no hardware changes made.");
+                SetProfileBusy(false, "Preview ready - no hardware changes made.");
             }
             catch (Exception ex)
             {
@@ -504,22 +503,20 @@ namespace TimeCardControlCenter
                         SetProfileBusy(false, string.Format(
                             CultureInfo.InvariantCulture,
                             "Profile FPGA image mismatch: expected board/layout {0}/{1}, " +
-                            "{2} image {3}.{4}, tag {5}, raw 0x{6:X8}; live card is " +
-                            "board/layout {7}/{8}, {9} image {10}.{11}, tag {12}, " +
-                            "raw 0x{13:X8}. No configuration was written.",
+                            "{2} image {3}, tag {4}, raw 0x{5:X8}; live card is " +
+                            "board/layout {6}/{7}, {8} image {9}, tag {10}, " +
+                            "raw 0x{11:X8}. No configuration was written.",
                             profile.FpgaImageBoardProfile,
                             profile.FpgaImageLayout,
                             profile.FpgaImageLoaderEncoding ? "loader-encoded" :
                                 "application",
-                            profile.FpgaImageVersion >> 8,
-                            profile.FpgaImageVersion & 0xffu,
+                            FpgaImageInfo.FormatVersion(profile.FpgaImageBoardProfile, profile.FpgaImageVersion),
                             profile.FpgaImageTag,
                             profile.FpgaImageRawVersion,
                             image.BoardProfile,
                             image.Layout,
                             image.IsLoader ? "loader-encoded" : "application",
-                            image.ImageVersion >> 8,
-                            image.ImageVersion & 0xffu,
+                            image.VersionText,
                             image.ImageTag,
                             image.RawVersion));
                         return false;
@@ -1135,6 +1132,7 @@ namespace TimeCardControlCenter
             {
                 Title = "Export Time Card profile",
                 Filter = "Time Card profile (*.xml)|*.xml",
+                InitialDirectory = ExistingDirectory(productSettings.LastExportDirectory),
                 FileName = SafeFileName(profile.Name) + ".xml"
             };
             if (dialog.ShowDialog(this) != true)
@@ -1191,7 +1189,7 @@ namespace TimeCardControlCenter
         private void AddConfigurationHistory(string action, string profile, string detail)
         {
             string entry = string.Format(CultureInfo.InvariantCulture,
-                "{0:yyyy-MM-dd HH:mm:ss}  {1}  {2} — {3}", DateTime.Now,
+                "{0:yyyy-MM-dd HH:mm:ss}  {1}  {2} - {3}", DateTime.Now,
                 action, profile, detail);
             productSettings.ConfigurationHistory.Insert(0, entry);
             while (productSettings.ConfigurationHistory.Count > 100)
@@ -1351,23 +1349,24 @@ namespace TimeCardControlCenter
             });
             RunCheck(results, "Clock synchronization", delegate
             {
+                if (first.ClockStatus == uint.MaxValue)
+                    return Skipped("Clock synchronization status is not exposed by this FPGA image");
                 return first.IsClockSynchronized ? Pass("PHC reports synchronized") :
                     Warning("PHC is live but not synchronized");
             });
             RunCheck(results, "GNSS / ToD", delegate
             {
-                if (first.Layout == "Orolia ART" &&
-                    !first.GnssTelemetryAvailable)
-                    return Skipped("GNSS/ToD summary registers are not exposed by this ART FPGA image");
+                if (!first.GnssTelemetryAvailable)
+                    return Skipped("GNSS/ToD summary registers are not exposed by this FPGA image");
                 return first.GnssFixOk ? Pass(first.GnssFix + ", " +
                     first.LockedSatellites + " satellites locked") :
                     Warning(first.GnssFix + "; antenna or sky view may need attention");
             });
             RunCheck(results, "Card identity", delegate
             {
-                TimeCardIdentity identity = client.GetIdentity();
-                if (first.Layout == "Orolia ART" && !identity.IsValid)
+                if (first.Layout == "Orolia ART")
                     return Skipped("ART EEPROM stores oscillator configuration, not an EUI-48 serial");
+                TimeCardIdentity identity = client.GetIdentity();
                 return identity.IsValid ? Pass(identity.SerialNumber) :
                     Warning("MAC EEPROM did not return a valid serial number");
             });
@@ -1472,7 +1471,7 @@ namespace TimeCardControlCenter
             SelfTestResultsList.Items.Clear();
             foreach (SelfTestResult result in lastSelfTestResults)
                 SelfTestResultsList.Items.Add(result);
-            SelfTestSummaryText.Text = "Demo report complete — all simulated checks passed.";
+            SelfTestSummaryText.Text = "Demo report complete - all simulated checks passed.";
         }
 
         private void ExportSelfTest_Click(object sender, RoutedEventArgs e)
@@ -1486,6 +1485,7 @@ namespace TimeCardControlCenter
             {
                 Title = "Export Time Card self-test report",
                 Filter = "Text report (*.txt)|*.txt",
+                InitialDirectory = ExistingDirectory(productSettings.LastExportDirectory),
                 FileName = "timecard-self-test-" + DateTime.Now.ToString("yyyyMMdd-HHmmss",
                     CultureInfo.InvariantCulture) + ".txt"
             };
@@ -1502,6 +1502,7 @@ namespace TimeCardControlCenter
             {
                 Title = "Create Time Card support bundle",
                 Filter = "ZIP archive (*.zip)|*.zip",
+                InitialDirectory = ExistingDirectory(productSettings.LastExportDirectory),
                 FileName = "timecard-support-" + DateTime.Now.ToString("yyyyMMdd-HHmmss",
                     CultureInfo.InvariantCulture) + ".zip"
             };
@@ -1540,7 +1541,7 @@ namespace TimeCardControlCenter
         private string BuildSelfTestReport()
         {
             StringBuilder report = new StringBuilder();
-            report.AppendLine("OCP Time Card Control Center — Self-Test Report");
+            report.AppendLine("TimeCardControlCenter - Self-Test Report");
             report.AppendLine("Generated: " + DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
             report.AppendLine();
             if (lastSelfTestResults.Count == 0)
@@ -1670,10 +1671,30 @@ namespace TimeCardControlCenter
             SamplingHistoryChart.AddSample(now, window);
             OffsetHistoryValueText.Text = OffsetText.Text;
             SamplingHistoryValueText.Text = SamplingWindowText.Text;
+            ClockCardTimeText.Text = CardTimeText.Text;
+            ClockSystemTimeText.Text = SystemTimeText.Text;
+            ClockOffsetText.Text = OffsetText.Text;
+            ClockSyncText.Text = "SIMULATED · IN SYNC";
+            ClockSyncText.Foreground = healthy;
+            ClockStatusRawText.Text = "Synthetic demo, no hardware status read";
+            ClockSamplingText.Text = SamplingWindowText.Text;
+            ClockVersionDetailText.Text = "Simulated v1.4.0";
+            ClockSourceDetailText.Text = "Simulated Time-of-Day / GNSS";
+            ClockOffsetAddressText.Text = "Not read in demo mode";
+            ClockOffsetHistoryChart.AddSample(now, offset);
+            ClockSamplingHistoryChart.AddSample(now, window);
+            ClockOffsetHistoryValueText.Text = OffsetText.Text;
+            ClockSamplingHistoryValueText.Text = SamplingWindowText.Text;
+            ClockOffsetHistoryScaleText.Text = "SYNTHETIC DEMO SAMPLES";
+            ClockSamplingHistoryScaleText.Text = "SYNTHETIC DEMO SAMPLES";
+            ClockSourceApplyButton.IsEnabled = false;
+            ClockSourceApplyStatusText.Text = "Hardware changes are unavailable in demo mode";
+            DiagnosticsSummaryText.Text = "Demo mode\nSynthetic clock and telemetry samples.\nNo live hardware session or driver registers are read.";
             ClockChipText.Text = "SIMULATED · IN SYNC";
+            FabricPhcText.Text = "SIMULATED";
             ClockChipText.Foreground = healthy;
             HierarchyOverviewText.Text = "DEMO";
-            SidebarDriverText.Text = "Demo data · ABI 12";
+            SidebarDriverText.Text = "Synthetic demo data";
             SidebarSerialText.Text = "DEMO-TIMECARD-0001";
             if (!telemetryPaused)
             {
@@ -1839,7 +1860,8 @@ namespace TimeCardControlCenter
 
         private static string ExistingDirectory(string path)
         {
-            return !string.IsNullOrWhiteSpace(path) && Directory.Exists(path) ? path : null;
+            return !string.IsNullOrWhiteSpace(path) && Directory.Exists(path) ?
+                path : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         }
 
         private static string SafeFileName(string name)

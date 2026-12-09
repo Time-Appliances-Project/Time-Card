@@ -1,6 +1,7 @@
 name: Windows Control Center
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - "DRV/Windows/**"
@@ -29,9 +30,43 @@ jobs:
         shell: powershell
         working-directory: DRV/Windows
         run: |
+          .\tools\test-hardware-broker.ps1
           .\tools\test-native-discipline.ps1
           .\tools\test-oscillatord-client.ps1
           .\tools\test-control-center-product.ps1
           .\tools\test-ublox-decoder.ps1
           .\tools\test-ublox-f9t.ps1
           .\tools\test-board-profiles.ps1
+          .\tools\test-multi-card-control-center.ps1
+      - name: Package Control Center
+        shell: powershell
+        working-directory: DRV/Windows
+        run: .\package-control-center.ps1 -SkipBuild
+      - name: Validate Store MSIX
+        shell: powershell
+        working-directory: DRV/Windows
+        run: .\package-control-center-store.ps1 -SkipBuild -IdentityName AhmadByagowi.TimeCardControlCenter -Publisher 'CN=7C3D5816-939C-4628-A3C7-1CD2D2957E6E' -PublisherDisplayName 'Ahmad Byagowi'
+      - name: Build separate hardware setup
+        shell: powershell
+        working-directory: DRV/Windows
+        run: .\package-hardware-setup.ps1 -QualificationBuild
+      - name: Test hardware setup lifecycle
+        shell: powershell
+        working-directory: DRV/Windows
+        run: .\tools\test-hardware-setup.ps1
+      - name: Test external hardware signing workflow
+        shell: powershell
+        working-directory: DRV/Windows
+        run: .\tools\test-external-hardware-signing.ps1
+      - name: Upload Control Center package
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimeCardControlCenter-x64
+          path: |
+            DRV/Windows/out/TimeCardHardwareSetup-*.exe
+            DRV/Windows/out/TimeCardHardwareSetup-*.exe.json
+            DRV/Windows/TimeCardBroker/bin/Release/TimeCardBroker.exe
+            DRV/Windows/out/TimeCardControlCenter-*-x64.zip
+            DRV/Windows/out/TimeCardControlCenter-*-store-unsigned.msix
+            DRV/Windows/out/TimeCardControlCenter-*-store-unsigned.msix.json
+          if-no-files-found: error

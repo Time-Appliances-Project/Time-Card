@@ -1,0 +1,31 @@
+Time Card Control Center 1.53.0 qualification candidate
+Author: Ahmad Byagowi
+Support: clk@wiwistamp.com
+
+This version replaces the app's UAC restart with an authenticated local hardware
+broker. The app runs as the interactive user and declares runFullTrust. It does
+not declare allowElevation, launch an administrator process, install a service,
+or install a driver from the MSIX.
+
+Live hardware requires a supported Time Card and a separate hardware setup
+package, distributed by the hardware supplier. That administrator-run setup
+contains the existing Microsoft WHCP-signed Time Card 1.52 kernel package and
+a local Windows service. The kernel package and its administrator/SYSTEM-only
+device ACL are unchanged. The dependency is disclosed in the listing and help.
+Demo mode is available without the hardware setup.
+
+The local service validates the client's Windows identity and, for delegated
+write access, this Store package's family identity and administrator-configured
+account permission. Status, configuration, and maintenance are separate roles.
+The protocol has fixed typed operations, bounded frames, timeouts, local-only
+pipes, and SCM server identity verification. It does not accept executable
+paths, scripts, arbitrary files, raw register addresses, or arbitrary IOCTLs.
+Firmware and other maintenance actions keep their explicit user confirmations.
+The service has no TCP endpoint. The optional oscillatord remote feature is
+separately selected by the user and uses the configured service endpoint.
+
+Release gate: finish Windows build, protocol and authorization tests, installer
+qualification, real hardware regression, packaged UI checks, and WACK. The
+external service and installer require production Authenticode signing before
+distribution. This file describes the candidate architecture and does not assert
+Microsoft Store approval or completed hardware qualification.

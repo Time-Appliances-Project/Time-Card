@@ -74,7 +74,8 @@ static BOOLEAN
 TimeCardStandardFpga(PDEVICE_CONTEXT context)
 {
     return context->BoardProfile == TIMECARD_BOARD_FB ||
-           context->BoardProfile == TIMECARD_BOARD_CELESTICA;
+           context->BoardProfile == TIMECARD_BOARD_CELESTICA ||
+           context->BoardProfile == TIMECARD_BOARD_WIWI;
 }
 
 static BOOLEAN
@@ -354,7 +355,8 @@ TimeCardFpgaImageQuery(PDEVICE_CONTEXT context,
     rawVersion = READ_REGISTER_ULONG(
         (PULONG)(context->Bar0Base + offset));
     WdfWaitLockRelease(context->RegisterLock);
-    if (rawVersion == 0u || rawVersion == MAXULONG)
+    if (rawVersion == MAXULONG ||
+        (rawVersion == 0u && context->BoardProfile != TIMECARD_BOARD_WIWI))
         return STATUS_NOT_SUPPORTED;
 
     imageInfo->Flags = TIMECARD_FPGA_IMAGE_FLAG_PRESENT;
@@ -363,6 +365,11 @@ TimeCardFpgaImageQuery(PDEVICE_CONTEXT context,
     imageInfo->BoardProfile = context->BoardProfile;
     imageInfo->RegisterOffset = offset;
 
+    if (context->BoardProfile == TIMECARD_BOARD_WIWI) {
+        imageInfo->Flags |= TIMECARD_FPGA_IMAGE_FLAG_FPGA_FIRMWARE;
+        imageInfo->ImageVersion = rawVersion;
+        return STATUS_SUCCESS;
+    }
     decoded = rawVersion;
     if ((decoded & 0xffffu) == 0u) {
         decoded >>= 16;

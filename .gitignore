@@ -36,6 +36,8 @@ DRV/Linux/*.symvers
 DRV/Windows/x64/
 DRV/Windows/out/
 DRV/Windows/submission/
+DRV/Windows/packages/
+DRV/Windows/build-evidence/
 DRV/Windows/TimeCardControlCenter/bin/
 DRV/Windows/TimeCardControlCenter/obj/
 DRV/Windows/TimeCardDiscipline/bin/
@@ -43,3 +45,11 @@ DRV/Windows/TimeCardOscillatord/bin/
 DRV/Windows/TimeCardOscillatord/obj/
 DRV/Windows/TimeCardTimeProvider/bin/
 DRV/Windows/*.log
+
+# Hardware broker and separate installer build output
+DRV/Windows/TimeCardBroker/bin/
+DRV/Windows/TimeCardBroker/obj/
+DRV/Windows/TimeCardBroker.Tests/bin/
+DRV/Windows/TimeCardBroker.Tests/obj/
+DRV/Windows/TimeCardHardwareSetup/bin/
+DRV/Windows/TimeCardHardwareSetup/obj/
