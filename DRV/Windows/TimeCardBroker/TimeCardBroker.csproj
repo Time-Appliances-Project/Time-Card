@@ -34,13 +34,21 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <Reference Include="System.Management" />
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.ServiceProcess" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\TimeCardControlCenter\BrokerAccess.cs"><Link>Shared\BrokerAccess.cs</Link></Compile>
     <Compile Include="Program.cs" />
+    <Compile Include="TgpioHardwareContract.cs" />
+    <Compile Include="..\TimeCardControlCenter\TgpioModels.cs"><Link>Shared\TgpioModels.cs</Link></Compile>
+    <Compile Include="..\TimeCardControlCenter\TgpioProtocol.cs"><Link>Shared\TgpioProtocol.cs</Link></Compile>
+    <Compile Include="TgpioHardware.cs" />
+    <Compile Include="TgpioSession.cs" />
+
     <Compile Include="BrokerServer.cs" />
     <Compile Include="..\TimeCardOscillatord\CelesticaSensorMath.cs"><Link>Shared\CelesticaSensorMath.cs</Link></Compile>
     <Compile Include="..\TimeCardControlCenter\Models.cs"><Link>Shared\Models.cs</Link></Compile>

@@ -60,6 +60,7 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Compile Include="BrokerAccess.cs" />
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
     </Compile>
@@ -89,6 +90,14 @@
     <Compile Include="SplashWindow.xaml.cs">
       <DependentUpon>SplashWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="TgpioModels.cs" />
+    <Compile Include="TgpioAnalysis.cs" />
+    <Compile Include="TgpioProtocol.cs" />
+    <Compile Include="TgpioClient.cs" />
+    <Compile Include="TgpioClock.cs" />
+    <Compile Include="TgpioWorkspace.cs" />
+    <Compile Include="TgpioSettingsStore.cs" />
+    <Compile Include="TgpioWaveform.cs" />
     <Compile Include="Models.cs" />
     <Compile Include="RemoteWindow.cs" />
     <Compile Include="MainWindow.Remote.cs" />

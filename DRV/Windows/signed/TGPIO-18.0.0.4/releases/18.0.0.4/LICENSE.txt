@@ -1,0 +1,56 @@
+TGPIO Non-Commercial License
+
+Copyright (c) 2026, Ahmad Byagowi. All rights reserved.
+
+1. Definitions
+
+   "Software" means this project: source code, scripts, documentation,
+   and any binaries built from them.
+
+   "Non-Commercial Use" means use for personal projects, academic study,
+   scientific research, teaching, evaluation, or hobby purposes, where the
+   Software is not used, directly or indirectly, to generate revenue,
+   provide paid services, or operate within a commercial product,
+   commercial service, or commercial environment.
+
+2. Grant
+
+   Permission is hereby granted, free of charge, to use, copy, modify, and
+   redistribute the Software for Non-Commercial Use only, provided that:
+
+   a. this copyright notice and this license are retained in all copies
+      and substantial portions of the Software; and
+   b. redistributed modified versions are clearly marked as modified.
+
+3. Commercial Use
+
+   Any use of the Software other than Non-Commercial Use -- including but
+   not limited to incorporation into commercial products or services,
+   deployment in production commercial environments, or paid consulting
+   built on the Software -- requires the PRIOR WRITTEN PERMISSION of
+   Ahmad Byagowi. Contact: ahmadexp@gmail.com.
+
+   The author reserves exclusively for himself the right to commercialize
+   the Software, in whole or in part, in any form and through any channel,
+   without restriction.
+
+4. Linux Kernel Interface
+
+   The kernel module component declares MODULE_LICENSE("Dual BSD/GPL")
+   solely so the Linux kernel grants it access to licensed symbols when
+   built and loaded by an end user for Non-Commercial Use under this
+   license. This declaration does not extend the rights granted by this
+   license. Versions of this project published before this license took
+   effect remain available under the terms they carried at the time.
+
+5. No Warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+   OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+   IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING
+   FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+   DEALINGS IN THE SOFTWARE. THIS SOFTWARE POKES PLATFORM MMIO REGISTERS;
+   USE ONLY ON HARDWARE WHERE THE ADDRESSES ARE CONFIRMED, AT YOUR OWN
+   RISK.

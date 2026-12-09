@@ -1,16 +1,19 @@
-Name: Time Card Control Center
+Name: Time Card Studio
 Suggested category: Developer tools
 Author: Ahmad Byagowi
 Support contact: clk@wiwistamp.com
 Store: https://apps.microsoft.com/detail/9NQJ789T89VQ
 
 Short description
-A dashboard for local and remote Time Card hardware clocks, GNSS, timing interfaces and diagnostics. Includes a hardware-free demo.
+A timing workbench for Time Cards and TGPIO, with hardware timestamps, TDC, output control and diagnostics. Includes a Time Card demo.
 
 Description
-Monitor and manage Time Card PCIe timing hardware from one Windows dashboard, locally or through a trusted SSH connection to Windows, macOS or Linux.
+Monitor and manage Time Card PCIe timing hardware from one Windows workbench, locally or through a trusted SSH connection to Windows, macOS or Linux. The separate local TGPIO workspace captures and compares signals on supported motherboard timing pins.
 
 Select a connected card, inspect its precision hardware clock, compare it with Windows time, explore supported GNSS and timing subsystems, and export local diagnostic reports. Each connected card has its own identity and workspace. A clearly labeled synthetic demo is available without hardware.
+
+TGPIO tools
+Select each pin as Off, Input or Output, choose rising/falling/both capture edges, configure symmetric periodic output and inspect live counters. Record raw ART timestamps, view interval statistics and traces, export CSV, or measure bipolar Stop minus Start durations with selectable TDC roles and cable correction. Review loopback phase calibration and save or import settings without automatically arming pins. The local TGPIO workspace requires Hardware Setup 1.55 and the Microsoft-signed TGPIO-TSync 18.0.0.4 driver on a verified ASUS W890 or Z890 motherboard. No PCIe Time Card is required for TGPIO. Precision output timing requires a qualified boot without the Windows hypervisor. Linux-only APIs and operations absent from the signed Windows driver are not advertised as available.
 
 Local hardware requirements
 Windows 11 x64, a supported PCIe Time Card, and the separate Time Card Hardware Setup package. An administrator runs that setup once to install the Microsoft-signed Time Card 1.52 driver (ABI 15) and the Time Card Hardware Broker service, and assign account permissions. The Store app runs with normal user permissions. Demo mode requires neither component.
@@ -28,4 +31,4 @@ Hardware information is processed on your client and the hardware host you selec
 Developed by Ahmad Byagowi. Hardware setup and support: clk@wiwistamp.com.
 
 Release notes
-Version 1.54.1 fixes Windows remote-host activation through a registered console launch alias. The helper stays inside its protected Store package. Version 1.54 adds Remote Time Card over SSH for Windows, macOS and Linux hardware hosts, explicit card selection, live raw PHC telemetry, supported timing I/O status and JSON snapshot export. Remote access is read-only by default; supported changes require review and confirmation. The Windows host helper is included. Local hardware access continues to use the separate signed hardware setup and broker.
+Version 1.55 introduces the Time Card Studio name and a local TGPIO timing workspace with pin configuration, timestamp logging, bipolar TDC, statistics, CSV export, clock mappings and saved calibration settings. Existing local and SSH Time Card workspaces remain available. The package identity is unchanged, so existing installations update in place. Hardware access uses the separate signed Hardware Setup package.

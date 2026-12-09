@@ -1,10 +1,10 @@
-# Time Card Control Center
+# Time Card Studio
 
 Windows application author: Ahmad Byagowi
 
 Version **1.53.0** is available in
 [Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) as
-**Time Card Control Center**. For live hardware, install the separate
+**Time Card Studio**. For live hardware, install the separate
 [signed Time Card Hardware Setup](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0).
 It includes the unchanged Microsoft-signed TimeCard-OCP 1.52 driver (ABI 15)
 and ASIX-signed local hardware broker. The Store app runs as the normal
@@ -13,7 +13,7 @@ See [hardware broker and setup](../TimeCardBroker/README.md) for deployment,
 authorization, repair, and removal.
 
 
-The Time Card Control Center is a dependency-free Windows desktop dashboard
+The Time Card Studio is a dependency-free Windows desktop dashboard
 for the Time Card driver. The Store build reaches the public versioned IOCTL ABI through the local hardware broker;
 it does not shell out to `timecardctl` or scrape Device Manager.
 
@@ -146,6 +146,14 @@ explicitly chooses a new divisor.
 - Polished startup and session behavior with an extended splash screen,
   aspect-preserving animated Time Card branding, `Time Card Connected` status,
   and a clear read-only or authorized-control status for the current account.
+
+## TGPIO timing workspace
+
+The TGPIO workspace adds pin direction and edge selection, hardware periodic
+output, raw timestamp logs, bipolar TDC, statistics, local CSV exports and
+reviewed calibration settings. It works without a PCIe Time Card. See
+[TGPIO coverage and requirements](TGPIO.md) for the signed-driver limits and
+Windows equivalents of the upstream Linux features.
 
 ## Build
 

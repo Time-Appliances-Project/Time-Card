@@ -32,6 +32,7 @@ jobs:
         shell: powershell
         working-directory: DRV/Windows
         run: |
+          .\tools\test-tgpio.ps1
           .\tools\test-remote-timecard.ps1
           .\tools\test-hardware-broker.ps1
           .\tools\test-native-discipline.ps1

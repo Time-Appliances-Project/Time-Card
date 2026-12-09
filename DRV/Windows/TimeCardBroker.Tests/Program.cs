@@ -66,6 +66,10 @@ namespace TimeCardControlCenter
                 using (RegistryKey key = Registry.LocalMachine.CreateSubKey(policy + @"\Operators")) key.SetValue(sid, 1, RegistryValueKind.DWord);
                 Check(BrokerServer.EvaluateAccess(false, "Unrelated.Package", sid) == BrokerAccess.Read, "wrong package cannot use grant");
                 Check(BrokerServer.EvaluateAccess(false, BrokerProtocol.PackageFamily, sid) == (BrokerAccess.Read | BrokerAccess.Configure), "authorized Store operator");
+                Check(BrokerServer.EvaluateTgpioAccess(false, BrokerProtocol.PackageFamily, sid) == BrokerAccess.Read, "Time Card grant does not grant motherboard configuration");
+                using (RegistryKey key = Registry.LocalMachine.CreateSubKey(policy + @"\TgpioOperators")) key.SetValue(sid, 1, RegistryValueKind.DWord);
+                Check(BrokerServer.EvaluateTgpioAccess(false, BrokerProtocol.PackageFamily, sid) == (BrokerAccess.Read | BrokerAccess.Configure), "explicit TGPIO operator");
+                Check(BrokerServer.EvaluateTgpioAccess(false, "Unrelated.Package", sid) == BrokerAccess.Read, "TGPIO delegation requires installed Store identity");
                 using (RegistryKey key = Registry.LocalMachine.CreateSubKey(policy + @"\Maintainers")) key.SetValue(sid, 1, RegistryValueKind.DWord);
                 Check(BrokerServer.EvaluateAccess(false, BrokerProtocol.PackageFamily, sid) == (BrokerAccess.Read | BrokerAccess.Configure | BrokerAccess.Maintain), "authorized Store maintainer");
                 using (RegistryKey key = Registry.LocalMachine.OpenSubKey(policy + @"\Operators", true)) key.SetValue(sid, 2, RegistryValueKind.DWord);
@@ -78,6 +82,8 @@ namespace TimeCardControlCenter
             using (BrokerConnection service = new BrokerConnection())
             {
                 Check(service.Request(BrokerProtocol.Discover, null).Length <= BrokerProtocol.MaximumPayload, "service discovery");
+                TgpioAvailability platform = TgpioProtocol.DecodeAvailability(service.Request(TgpioProtocol.Availability, null));
+                Check(!platform.Ready && !platform.Supported, "unverified runner disables motherboard controls without a driver open");
                 try { service.Request(999, null); throw new Exception("unknown service command accepted"); }
                 catch (Win32Exception ex) { Check(ex.NativeErrorCode == 87, "unknown service command rejected"); }
                 Check(service.Request(BrokerProtocol.Discover, null) != null, "session survives rejected request");

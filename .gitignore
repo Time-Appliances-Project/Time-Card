@@ -60,3 +60,6 @@ DRV/Remote/Tests/__pycache__/
 DRV/Windows/TimeCardRemoteBridge/bin/
 DRV/Windows/TimeCardRemoteBridge/obj/
 DRV/Linux/TimeCardControlCenter/target/
+
+DRV/Windows/TimeCardTgpio.Tests/bin/
+DRV/Windows/TimeCardTgpio.Tests/obj/

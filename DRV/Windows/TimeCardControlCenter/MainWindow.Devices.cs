@@ -209,6 +209,7 @@ namespace TimeCardControlCenter
 
         private async void RescanCards_Click(object sender, RoutedEventArgs e)
         {
+            await RefreshTgpioAvailabilityAsync();
             if (!CanChangeDevice(true))
                 return;
             await RefreshCardInventoryAsync(true);

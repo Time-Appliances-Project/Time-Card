@@ -40,6 +40,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\TimeCardControlCenter\BrokerAccess.cs"><Link>Shared\BrokerAccess.cs</Link></Compile>
     <Compile Include="Program.cs" />
     <Compile Include="OscillatordWindowsService.cs" />
     <Compile Include="OscillatordConfiguration.cs" />

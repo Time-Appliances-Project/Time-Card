@@ -3,7 +3,7 @@
 param([switch]$AllowUntimestampedTest)
 . (Join-Path $PSScriptRoot 'SigningCommon.ps1')
 $broker=Join-Path $PSScriptRoot 'TimeCardBroker.exe'
-$setup=Join-Path $PSScriptRoot 'TimeCardHardwareSetup-1.53.0-x64.exe'
+$setup=Join-Path $PSScriptRoot 'TimeCardHardwareSetup-1.55.0-x64.exe'
 $brokerSignature=Assert-Authenticode $broker
 $setupSignature=Assert-Authenticode $setup
 if(-not $AllowUntimestampedTest -and (!$brokerSignature.TimeStamperCertificate -or !$setupSignature.TimeStamperCertificate)){
@@ -27,7 +27,12 @@ try{
   $members=@($manifest.Files|Where-Object {$_.Path -eq ('Driver\'+$expected.Path)})
   if($members.Count -ne 1 -or $members[0].SHA256 -ne $expected.SHA256){throw 'Embedded driver differs from the Microsoft-signed baseline'}
  }
- if(@($manifest.Files).Count -ne @($expectedDriver.Files).Count+1){throw 'Unexpected executable payload components'}
+ $expectedTgpio=Get-Content (Join-Path $PSScriptRoot 'tgpio-hashes.json') -Raw|ConvertFrom-Json
+ foreach($expected in $expectedTgpio.Files){
+  $members=@($manifest.Files|Where-Object {$_.Path -eq ('Tgpio\'+$expected.Path)})
+  if($members.Count -ne 1 -or $members[0].SHA256 -ne $expected.SHA256){throw 'Embedded TGPIO bundle differs from the qualified baseline'}
+ }
+ if(@($manifest.Files).Count -ne @($expectedDriver.Files).Count+@($expectedTgpio.Files).Count+1){throw 'Unexpected executable payload components'}
  if(@($archive.Entries|Where-Object {$_.Name}).Count -ne @($manifest.Files).Count+3){throw 'Unexpected files in the installer payload'}
  foreach($file in $manifest.Files){
   $entry=$archive.GetEntry($file.Path.Replace('\','/'))

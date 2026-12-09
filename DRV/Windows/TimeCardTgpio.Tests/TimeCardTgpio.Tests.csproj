@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildToolsPath)\Microsoft.Common.props" Condition="Exists('$(MSBuildToolsPath)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <OutputType>Exe</OutputType><TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <AssemblyName>TimeCardTgpio.Tests</AssemblyName><PlatformTarget>x64</PlatformTarget>
+    <OutputPath>bin\$(Configuration)\</OutputPath><TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup><Reference Include="System" /><Reference Include="System.Core" /><Reference Include="System.Web.Extensions" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\TimeCardControlCenter\BrokerAccess.cs"><Link>BrokerAccess.cs</Link></Compile>
+    <Compile Include="..\TimeCardControlCenter\TgpioProtocol.cs"><Link>TgpioProtocol.cs</Link></Compile>
+    <Compile Include="..\TimeCardBroker\TgpioHardwareContract.cs"><Link>TgpioHardwareContract.cs</Link></Compile>
+    <Compile Include="..\TimeCardBroker\TgpioSession.cs"><Link>TgpioSession.cs</Link></Compile>
+
+    <Compile Include="..\TimeCardControlCenter\TgpioClock.cs"><Link>TgpioClock.cs</Link></Compile>
+    <Compile Include="..\TimeCardControlCenter\TgpioSettingsStore.cs"><Link>TgpioSettingsStore.cs</Link></Compile>
+    <Compile Include="..\TimeCardControlCenter\TgpioModels.cs"><Link>TgpioModels.cs</Link></Compile>
+    <Compile Include="..\TimeCardControlCenter\TgpioAnalysis.cs"><Link>TgpioAnalysis.cs</Link></Compile>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

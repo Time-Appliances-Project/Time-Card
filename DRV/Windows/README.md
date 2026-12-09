@@ -4,14 +4,14 @@ Author: Ahmad Byagowi. Support: clk@wiwistamp.com.
 
 ## Download and install
 
-**[Get Time Card Control Center from Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ)**
+**[Get Time Card Studio from Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ)**
 
 For live hardware, first download **[Time Card Hardware Setup 1.53.0 for Windows x64](https://github.com/Time-Appliances-Project/Time-Card/releases/download/windows-control-center-v1.53.0/TimeCardHardwareSetup-1.53.0-x64.exe)**.
 The Store app and signed hardware setup were released on December 8, 2026.
 
 | Component | Released version | Distribution |
 | --- | --- | --- |
-| Time Card Control Center | 1.53.0.0 | Microsoft Store |
+| Time Card Studio | 1.53.0.0 | Microsoft Store |
 | Time Card Hardware Broker and setup | 1.53.0 | ASIX Authenticode-signed installer and service |
 | TimeCard-OCP kernel driver | 1.52.0.0, ABI 15 | Unchanged Microsoft-signed package included in hardware setup |
 
@@ -455,7 +455,7 @@ interrupt maps, trusted static inventory, transactional rollback, and 1.43
 metadata without opening the device. It does not replace real signal loopback
 or interrupt-load testing.
 
-## Time Card Control Center
+## Time Card Studio
 
 The repository also includes a polished native Windows dashboard covering live
 PHC telemetry and clock synchronization, u-blox GNSS configuration and a sky

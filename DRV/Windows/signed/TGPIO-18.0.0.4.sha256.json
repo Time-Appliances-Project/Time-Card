@@ -1,0 +1,51 @@
+{
+  "Product": "TGPIO-TSync",
+  "Version": "18.0.0.4",
+  "Source": "https://github.com/ahmadexp/TGPIO/releases/tag/windows-18.0.0.4",
+  "Files": [
+    {
+      "Path": "Install-SignedDriver.ps1",
+      "SHA256": "E0A70A74653C68956A9AD80CEA03D55091F3A12A604554A4985853C16BADA2E7"
+    },
+    {
+      "Path": "releases\\18.0.0.4\\Driver\\tgpio.cat",
+      "SHA256": "8B2CAA4E2B1DDF49A1A1B2490EF0DAF67D39434D3415EB2F2DCE69ED36D58AFA"
+    },
+    {
+      "Path": "releases\\18.0.0.4\\Driver\\tgpio.ico",
+      "SHA256": "B6A25C51288C63E2E971A14AC140B92D87705796C69C753EE1C545C6341B46ED"
+    },
+    {
+      "Path": "releases\\18.0.0.4\\Driver\\tgpio.inf",
+      "SHA256": "FDAD78E5609F43408B12330BB6FA7655DDF05DEEF1582E516C19DC46B7E19DB6"
+    },
+    {
+      "Path": "releases\\18.0.0.4\\Driver\\tgpio.sys",
+      "SHA256": "EE1F2EAD3EA4023F69C3E41A43C46A010270D4450F975833AFFE465735408F28"
+    },
+    {
+      "Path": "releases\\18.0.0.4\\LICENSE.txt",
+      "SHA256": "664C9E32AD9B0FE0A49AB53EA20450D39C4B80615C181F8553D4393F39707845"
+    },
+    {
+      "Path": "releases\\18.0.0.4\\README.md",
+      "SHA256": "29A12860262183C8CC8A4E34617184823D94949643A660C09D90A71C7A4C0608"
+    },
+    {
+      "Path": "releases\\18.0.0.4\\RELEASE.json",
+      "SHA256": "4639B839E4220F325C14E6337D47C7CA5CCC4023B01347B9F0E5512B27D1352A"
+    },
+    {
+      "Path": "releases\\18.0.0.4\\SHA256SUMS.txt",
+      "SHA256": "758A135F218A2B50C3583D257DB976115F764A5B902F3F4FE188CE6032E4BDBB"
+    },
+    {
+      "Path": "releases\\18.0.0.4\\Tools\\tgpioctl.exe",
+      "SHA256": "1E68477AB72BBB20F32CA33EC4240F8D0676BB26F894747BCCD5FE34D44F6DF3"
+    },
+    {
+      "Path": "tools\\RootDevice.cs",
+      "SHA256": "95D5A113D0AA02050AE1A99F3BBD5F92952782C6BEC0049D4098EDF9920EBFA0"
+    }
+  ]
+}

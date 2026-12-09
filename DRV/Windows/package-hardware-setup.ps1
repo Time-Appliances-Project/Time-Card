@@ -28,6 +28,16 @@ foreach ($file in $actual | Where-Object Extension -ne '.cat') {
     & $signtool verify /kp /c $cat $file.FullName
     if ($LASTEXITCODE -ne 0) { throw "Signed catalog membership validation failed: $($file.Name)" }
 }
+$tgpio = Join-Path $PSScriptRoot 'signed\TGPIO-18.0.0.4'
+$tgpioHashes = Get-Content (Join-Path $PSScriptRoot 'signed\TGPIO-18.0.0.4.sha256.json') -Raw | ConvertFrom-Json
+foreach ($entry in $tgpioHashes.Files) {
+    if ((Get-FileHash (Join-Path $tgpio $entry.Path)).Hash -ne $entry.SHA256) { throw 'Signed TGPIO bundle hash mismatch' }
+}
+$tgpioDriver = Join-Path $tgpio 'releases\18.0.0.4\Driver'
+foreach ($file in Get-ChildItem $tgpioDriver -File | Where-Object Extension -ne '.cat') {
+    & $signtool verify /kp /c (Join-Path $tgpioDriver 'tgpio.cat') $file.FullName
+    if ($LASTEXITCODE) { throw 'Microsoft TGPIO catalog membership validation failed' }
+}
 $broker = Join-Path $PSScriptRoot 'TimeCardBroker\bin\Release\TimeCardBroker.exe'
 if (-not (Test-Path $broker)) { throw 'Build the hardware broker first with build-gui.cmd release' }
 if (-not $QualificationBuild) {
@@ -40,12 +50,13 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 $null = New-Item -ItemType Directory -Path (Join-Path $stage 'Driver'),(Join-Path $stage 'Broker') -Force
 Copy-Item -LiteralPath $actual.FullName -Destination (Join-Path $stage 'Driver')
 Copy-Item -LiteralPath $broker -Destination (Join-Path $stage 'Broker')
+Copy-Item -LiteralPath $tgpio -Destination (Join-Path $stage 'Tgpio') -Recurse
 if (Test-Path ($broker+'.config')) { Copy-Item -LiteralPath ($broker+'.config') -Destination (Join-Path $stage 'Broker') }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-hardware-broker.ps1'),(Join-Path $PSScriptRoot 'TimeCardHardwareSetup\LICENSES.txt') -Destination $stage
-$files = @(Get-ChildItem (Join-Path $stage 'Driver'),(Join-Path $stage 'Broker') -File | ForEach-Object {
+$files = @(Get-ChildItem (Join-Path $stage 'Driver'),(Join-Path $stage 'Broker'),(Join-Path $stage 'Tgpio') -File -Recurse | ForEach-Object {
     [ordered]@{Path=$_.FullName.Substring($stage.Length+1);SHA256=(Get-FileHash $_.FullName).Hash}
 })
-[ordered]@{Version='1.53.0.0';DriverVersion='1.52.0.0';Qualification=[bool]$QualificationBuild;Files=$files} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $stage 'payload.json') -Encoding UTF8
+[ordered]@{Version='1.55.0.0';DriverVersion='1.52.0.0';TgpioVersion='18.0.0.4';Qualification=[bool]$QualificationBuild;Files=$files} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $stage 'payload.json') -Encoding UTF8
 $payloadZip = Join-Path $out 'HardwareSetup.payload.zip'
 if (Test-Path $payloadZip) { Remove-Item $payloadZip }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $payloadZip -CompressionLevel Optimal
@@ -59,7 +70,7 @@ if (-not $QualificationBuild) {
     if ($LASTEXITCODE -ne 0) { throw 'Hardware setup signature validation failed' }
 }
 $suffix = if ($QualificationBuild) { '-qualification' } else { '' }
-$destination = Join-Path $out "TimeCardHardwareSetup-1.53.0-x64$suffix.exe"
+$destination = Join-Path $out "TimeCardHardwareSetup-1.55.0-x64$suffix.exe"
 Copy-Item -LiteralPath $exe -Destination $destination -Force
-[ordered]@{Package=$destination;SHA256=(Get-FileHash $destination).Hash;Qualification=[bool]$QualificationBuild;DriverVersion='1.52.0.0';BrokerVersion='1.53.0.0';DriverSignature='Microsoft Windows Hardware Compatibility Publisher';DriverUnchanged=$true} | ConvertTo-Json | Set-Content ($destination+'.json') -Encoding UTF8
+[ordered]@{Package=$destination;SHA256=(Get-FileHash $destination).Hash;Qualification=[bool]$QualificationBuild;DriverVersion='1.52.0.0';BrokerVersion='1.55.0.0';DriverSignature='Microsoft Windows Hardware Compatibility Publisher';DriverUnchanged=$true} | ConvertTo-Json | Set-Content ($destination+'.json') -Encoding UTF8
 Write-Output "Hardware setup package: $destination"
