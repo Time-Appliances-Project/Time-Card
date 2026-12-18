@@ -33,21 +33,22 @@ Linux instrument measurements are not Windows qualification results.
 Open **TGPIO Control Panel**. Studio checks the local hardware broker.
 On a configured PC, select **Connect TGPIO** to monitor the pins.
 
-On a supported PC that needs setup, Studio shows the motherboard profile.
+On a supported PC that needs setup, Studio displays the detected motherboard.
 
-- **Store app**. Select **Open setup guide** and follow the one-time instructions
-  for the separate signed Hardware Setup 1.55 installer.
-- **Offline bundle**. Extract the entire ZIP, open `TimeCardControlCenter.exe`
-  and select **Run Hardware Setup**. Verify that Windows identifies ASIX
-  Electronics Corporation as the publisher before approving the administrator
-  prompt. The offline build checks the installer against the published SHA-256
-  before opening it.
+- **Offline bundle**. Extract the entire ZIP. Open `TimeCardControlCenter.exe`,
+  choose **Set up hardware** and approve the Windows administrator prompt
+  after checking that the verified publisher is ASIX Electronics Corporation.
+  Studio installs the drivers and local broker, then starts monitoring.
+  New users have read-only access. Existing permissions stay unchanged.
+- **Store app**. Select **Open setup guide**. An administrator runs the
+  separate Hardware Setup once. Verify the detected motherboard and choose
+  **Install**. Keep the panel open for automatic detection for up to five
+  minutes or select **Check and connect** to retry.
 
-In Hardware Setup, select the displayed motherboard profile and choose
-**Install / repair**. Grant TGPIO configuration access only to change pins.
-Leave the panel open. Studio checks every five seconds for up to five minutes
-and connects when the broker verifies the driver. Leaving the panel cancels
-the check. Select **Check and connect** to retry manually.
+Closing the panel cancels automatic connection. A running installation
+continues. On a configured PC, use **Connect TGPIO**. The offline app
+monitors as a standard user. The Store app can configure pins when an
+administrator explicitly grants TGPIO access in Hardware Setup.
 
 Studio never arms pins during setup. The broker verifies the board and
 driver addresses before allowing register access. Unsupported boards and

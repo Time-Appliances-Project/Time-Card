@@ -73,13 +73,13 @@ Third-party notices and license files are included with the app.
 Microsoft Store:
 https://apps.microsoft.com/detail/9NQJ789T89VQ
 Signed hardware setup:
-https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0
+https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.56.0
 
 TGPIO timing workspace
 Open TGPIO Control Panel. If the hardware is ready, select Connect TGPIO.
 Otherwise, on a supported motherboard, choose Open setup guide. Ask an
-administrator to run Hardware Setup 1.55, select the displayed profile and
-choose Install / repair. Studio checks for the broker and Microsoft-signed
+administrator to run Hardware Setup, check the detected motherboard and
+choose Install. Studio checks for the broker and Microsoft-signed
 TGPIO-TSync 18.0.0.4 driver for five minutes while the panel stays open.
 It connects when ready. Use Check and connect to retry. Configuration access
 is needed only to change pins. No PCIe Time Card is required for TGPIO.

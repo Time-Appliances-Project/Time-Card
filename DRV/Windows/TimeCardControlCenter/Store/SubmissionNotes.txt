@@ -1,13 +1,13 @@
-Time Card Studio 1.55.1 reviewer notes
+Time Card Studio 1.56.0 reviewer notes
 Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
 Product: 9NQJ789T89VQ
 
-This update adds TGPIO setup guidance and automatic readiness checks. The app uses the existing identity and the previously approved runFullTrust capability.
+This update clarifies TGPIO setup and separates PCIe status from the motherboard timing workspace. The app uses the existing identity and the previously approved runFullTrust capability.
 
 The MSIX contains the unelevated app and its existing SSH helper. It does not install drivers or services, request allowElevation, elevate through UAC, enable SSH, create a network listener, or change firewall, account, Windows security or boot policy.
 
-Local TGPIO access uses the separate Hardware Setup 1.55 service and the unchanged Microsoft WHCP-signed TGPIO-TSync 18.0.0.4 driver. The service accepts only bounded, validated operations for a fixed hardware device. TGPIO configuration requires a separate account permission. A Time Card grant alone does not authorize motherboard pin changes. Read-only connections can inspect status without changing pins. Pin ownership is exclusive. Session cleanup stops only owned pins. Retaining outputs requires an explicit graceful Disconnect option.
+Local TGPIO access uses the separate Hardware Setup service and the unchanged Microsoft WHCP-signed TGPIO-TSync 18.0.0.4 driver. The service accepts only bounded, validated operations for a fixed hardware device. TGPIO configuration requires a separate account permission. A Time Card grant alone does not authorize motherboard pin changes. Read-only connections can inspect status without changing pins. Pin ownership is exclusive. Session cleanup stops only owned pins. Retaining outputs requires an explicit graceful Disconnect option.
 
 The TGPIO workspace supports independent pin direction/edge configuration, symmetric hardware output, exact raw ART timestamps, bipolar signed TDC, interval statistics, bounded traces and logs, requested CSV exports, reviewed calibration and JSON settings. Import/save never arms pins. Asymmetric duty, native one-shot pulses and live phase shifts are disabled on the signed driver. Linux device-node and clock-servo interfaces are not claimed for Windows. Clock mappings do not steer Windows time. Pairing uncertainty is shown separately from timing resolution.
 
@@ -17,4 +17,4 @@ Remote Time Card uses existing SSH keys and strict host verification. Forwarding
 
 To test without hardware, open Settings and select Demo. Open TGPIO Control Panel to view compatibility information. A supported board with a missing service shows the expected profile and an Open setup guide button. It opens documentation in the default browser. The Store app never downloads or starts the installer. With the panel open after requesting guidance, Studio checks the verified local broker every five seconds for up to five minutes and starts monitoring when ready. Leaving the panel stops these checks. No sign-in, purchases or hardware changes are required to view the guidance.
 
-The separate signed installer is available at https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0.
+The separate signed installer is available at https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.56.0.

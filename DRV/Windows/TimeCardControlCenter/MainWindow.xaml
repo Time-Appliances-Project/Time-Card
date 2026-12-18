@@ -97,7 +97,7 @@
                     </StackPanel>
                     <TextBlock x:Name="TopPageTitle" Grid.Column="1" Text="Overview" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedBrush}" FontFamily="Segoe UI Semibold" FontSize="13" />
-                    <Grid Grid.Column="2" Margin="8,0,14,0" VerticalAlignment="Center"
+                    <Grid x:Name="CardHeader" Grid.Column="2" Margin="8,0,14,0" VerticalAlignment="Center"
                           shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -184,7 +184,7 @@
                                         </Ellipse.RenderTransform>
                                         <Ellipse.Effect><BlurEffect Radius="7" /></Ellipse.Effect>
                                     </Ellipse>
-                                    <Image x:Name="StaticTimeCardLogo" Source="Assets/timecard-logo.png"
+                                    <Image x:Name="StaticTimeCardLogo" Source="Assets/timecard-app-icon.png"
                                            Stretch="Uniform" Visibility="Collapsed" />
                                     <Viewport3D x:Name="AnimatedTimeCardLogo" ClipToBounds="True"
                                                 IsHitTestVisible="False" RenderOptions.EdgeMode="Aliased">
@@ -207,7 +207,7 @@
                                                         <GeometryModel3D.Material>
                                                             <DiffuseMaterial>
                                                                 <DiffuseMaterial.Brush>
-                                                                    <ImageBrush ImageSource="Assets/timecard-logo.png" Stretch="Fill" />
+                                                                    <ImageBrush ImageSource="Assets/timecard-app-icon.png" Viewbox="0,0.18,1,0.64" Stretch="Fill" />
                                                                 </DiffuseMaterial.Brush>
                                                             </DiffuseMaterial>
                                                         </GeometryModel3D.Material>
@@ -343,27 +343,46 @@
                     <Grid x:Name="TgpioHost" Visibility="Collapsed" IsVisibleChanged="TgpioHost_VisibilityChanged">
                         <local:TgpioWorkspace x:Name="TgpioPage" Visibility="Collapsed" />
                         <ScrollViewer x:Name="TgpioSetupView" VerticalScrollBarVisibility="Auto">
-                            <StackPanel Margin="32,28" MaxWidth="710" HorizontalAlignment="Left">
-                                <TextBlock Text="TGPIO Control Panel" FontSize="28" />
-                                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                                        BorderThickness="1" CornerRadius="12" Padding="24" Margin="0,22,0,0">
+                            <StackPanel Margin="32,28" MaxWidth="720" HorizontalAlignment="Left">
+                                <TextBlock Text="TGPIO Control Panel" Style="{StaticResource PageTitle}" />
+                                <Border Style="{StaticResource Panel}" Margin="0,20,0,0" Padding="26,24">
                                     <StackPanel>
-                                        <TextBlock x:Name="SetupHeading" FontSize="19" FontFamily="Segoe UI Semibold"
-                                                   Text="Checking local hardware..." TextWrapping="Wrap" />
-                                        <TextBlock x:Name="SetupReason" TextWrapping="Wrap" Margin="0,10,0,0" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Stroke="{DynamicResource CyanBrush}" StrokeThickness="2" StrokeLineJoin="Round"
+                                                  Data="M0,10 L6,10 6,1 14,1 14,10 22,10 22,1 30,1" VerticalAlignment="Center" />
+                                            <TextBlock Text="MOTHERBOARD TIMING" Style="{StaticResource Eyebrow}" Margin="12,0,0,0"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="SetupHeading" FontSize="23" FontFamily="Segoe UI Semibold"
+                                                   Margin="0,14,0,0" Text="Checking local hardware..." TextWrapping="Wrap" />
+                                        <TextBlock x:Name="SetupReason" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
                                         <StackPanel x:Name="SetupInstructions" Visibility="Collapsed">
-                                            <TextBlock x:Name="SetupProfile" Foreground="{DynamicResource CyanBrush}"
-                                                       FontSize="16" Margin="0,20,0,8" TextWrapping="Wrap" />
-                                            <TextBlock TextWrapping="Wrap" Text="Run Time Card Hardware Setup 1.55 as administrator. Select the profile above and choose Install / repair. Grant TGPIO configuration access only to change pin settings." />
-                                            <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Text="Leave this panel open. Studio will connect when the broker and driver are ready. Connecting leaves both pins unchanged." />
+                                            <Border Background="{DynamicResource PanelRaisedBrush}" CornerRadius="9" Padding="16,13" Margin="0,18,0,16">
+                                                <StackPanel>
+                                                    <TextBlock Text="Detected motherboard" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+                                                    <TextBlock x:Name="SetupProfile" Foreground="{DynamicResource CyanBrush}" FontFamily="Segoe UI Semibold"
+                                                               FontSize="16" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock x:Name="SetupDetails" TextWrapping="Wrap" LineHeight="21"
+                                                Text="Run the separate Time Card Hardware Setup as administrator. Check the detected board and install the signed drivers and hardware broker." />
+                                            <TextBlock Margin="0,10,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" LineHeight="20"
+                                                Text="Keep this panel open to start monitoring automatically. Setup leaves both pins and existing permissions unchanged." />
                                         </StackPanel>
                                         <WrapPanel Margin="0,20,0,0">
                                             <Button x:Name="SetupAction" Click="TgpioSetup_Click" Visibility="Collapsed"
-                                                    Content="Open setup guide" Margin="0,0,10,8" />
+                                                    Content="Open setup guide" Margin="0,0,10,8">
+                                                <Button.ContentTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding}" Foreground="#08131F" FontFamily="Segoe UI Semibold" />
+                                                    </DataTemplate>
+                                                </Button.ContentTemplate>
+                                            </Button>
                                             <Button x:Name="SetupRetry" Click="TgpioRetry_Click" IsEnabled="False"
                                                     Style="{StaticResource SecondaryButton}" Content="Check and connect" Margin="0,0,0,8" />
                                         </WrapPanel>
-                                        <TextBlock x:Name="SetupProgress" Foreground="{DynamicResource MutedBrush}"
+                                        <ProgressBar x:Name="SetupBusy" Visibility="Collapsed" Height="3" Margin="0,10,0,8"
+                                                     Foreground="{DynamicResource AccentBrush}" AutomationProperties.Name="Installing hardware support" />
+                                        <TextBlock x:Name="SetupProgress" Foreground="{DynamicResource CyanBrush}"
                                                    AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>

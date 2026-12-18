@@ -382,6 +382,14 @@ namespace TimeCardControlCenter
             await RefreshTgpioAvailabilityAsync();
             string capturePath = StartupArgumentValue(startupArguments, "--capture");
             refreshTimer.Start();
+#if PORTABLE_HARDWARE_SETUP
+            if (!productSettings.DemoMode && startupArguments.Length == 1 && SetupAction.Visibility == Visibility.Visible)
+            {
+                TgpioNav.IsChecked = true;
+                ShowPage("TGPIO");
+                return;
+            }
+#endif
             if (productSettings.DemoMode)
             {
                 CardSelector.Text = "Demo telemetry (no hardware)";
@@ -436,6 +444,12 @@ namespace TimeCardControlCenter
 
         private void Window_Closing(object sender, CancelEventArgs e)
         {
+            if (installingHardware)
+            {
+                e.Cancel = true;
+                SetupProgress.Text = "Please wait for Hardware Setup to finish before closing Studio.";
+                return;
+            }
             if (!flashUpdating)
                 return;
             e.Cancel = true;
@@ -468,6 +482,9 @@ namespace TimeCardControlCenter
 
         private async void RefreshTimer_Tick(object sender, EventArgs e)
         {
+#if PORTABLE_HARDWARE_SETUP
+            if (installingHardware || (SetupAction.IsVisible && !productSettings.DemoMode && client == null)) return;
+#endif
             if (productSettings != null && productSettings.DemoMode)
             {
                 UpdateDemoProduct();
@@ -7572,6 +7589,8 @@ namespace TimeCardControlCenter
             OscillatordPage.Visibility = name == "Oscillatord" ? Visibility.Visible : Visibility.Collapsed;
             UartPage.Visibility = name == "Uart" ? Visibility.Visible : Visibility.Collapsed;
             SmaPage.Visibility = name == "Sma" ? Visibility.Visible : Visibility.Collapsed;
+            // PCIe inventory is independent of the motherboard timing blocks.
+            CardHeader.Visibility = ConnectionChip.Visibility = name == "TGPIO" ? Visibility.Collapsed : Visibility.Visible;
             TgpioHost.Visibility = name == "TGPIO" ? Visibility.Visible : Visibility.Collapsed;
             TimingPage.Visibility = name == "Timing" ? Visibility.Visible : Visibility.Collapsed;
             FpgaPage.Visibility = name == "Fpga" ? Visibility.Visible : Visibility.Collapsed;

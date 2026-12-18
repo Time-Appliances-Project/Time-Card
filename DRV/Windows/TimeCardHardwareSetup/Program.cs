@@ -179,7 +179,30 @@ namespace TimeCardHardwareSetup
             }
             finally { Directory.Delete(root, true); }
         }
-        [STAThread] private static void Main(string[] args)
-        { Application.EnableVisualStyles(); Application.Run(new SetupWindow(args.Length == 1 && args[0] == "/uninstall")); }
+        // The Studio action only enables monitoring. Never accept a board,
+        // account, path or permission grant from an unelevated caller.
+        [STAThread] private static int Main(string[] args)
+        {
+            if (args.Length == 1 && string.Equals(args[0], "/studio", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    string profile = HardwarePlan.Detect().Profile;
+                    if (profile == null) return 50;
+                    string result = RunSetup(false, null, 0, 0, profile);
+                    return result.Contains("Restart required: True") ? 3010 : 0;
+                }
+                catch (Exception ex)
+                {
+                    if (ex.Message.Contains("Stop active TGPIO pins") || ex.Message.Contains("Close active timing applications")) return 170;
+                    return 1603;
+                }
+            }
+            if (args.Length > 1 || (args.Length == 1 && !string.Equals(args[0], "/uninstall", StringComparison.OrdinalIgnoreCase)))
+                return 87;
+            Application.EnableVisualStyles();
+            Application.Run(new SetupWindow(args.Length == 1));
+            return 0;
+        }
     }
 }

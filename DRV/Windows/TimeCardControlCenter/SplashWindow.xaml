@@ -131,7 +131,7 @@
                                 </Ellipse.Effect>
                             </Ellipse>
 
-                            <Image Width="190" Height="136" Source="Assets/timecard-logo.png"
+                            <Image Width="190" Height="190" Source="Assets/timecard-app-icon.png"
                                    Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
                                    HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Image.RenderTransform>

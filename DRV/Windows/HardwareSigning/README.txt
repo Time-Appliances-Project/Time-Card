@@ -7,7 +7,27 @@ Microsoft-signed TimeCard-OCP 1.52 kernel package remains byte-for-byte intact.
 The Store UI is a separate MSIX. Microsoft Store signs that MSIX after approval.
 Do not place this installer or the driver in the MSIX.
 
-Installer-only handoff for 1.56.0
+Time Card Studio offline release
+
+Use the installer-only procedure below to prepare the tested setup. For
+the offline ZIP also build Studio with package-studio-offline.ps1 -BuildOnly.
+Keep its unsigned files from out\offline-signing-input and the exact
+qualified setup in a private directory. The offline launcher checks the
+qualified setup payload and ASIX signing certificate. When rebuilding
+setup, update QualifiedHash and QualifiedLength in PortableHardwareSetup.cs
+from that new build before compiling and testing Studio.
+
+Send both executables in one batch. Sign them independently with SHA-256
+and a trusted RFC 3161 timestamp. Keep the filenames unchanged and return
+both signed files. If the ASIX certificate has changed, verify the new
+certificate independently before preparing the signing batch.
+
+After checking both returns, run package-studio-offline.ps1 with
+-SignedStudio, -SignedSetup and -QualifiedDirectory. The signed installer
+can be reused unchanged for subsequent Studio-only updates. The Store app
+uses a separate build and has no offline launcher.
+
+Standalone installer-only handoff for 1.56.0
 
 Use the verified ASIX-signed broker 1.55.0.0 with its original qualified
 unsigned file. Check its signature, timestamp, hash and executable match.

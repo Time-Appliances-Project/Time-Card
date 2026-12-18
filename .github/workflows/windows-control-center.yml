@@ -46,14 +46,10 @@ jobs:
         shell: powershell
         working-directory: DRV/Windows
         run: .\package-control-center.ps1 -SkipBuild
-      - name: Package offline Studio with the pinned signed installer
+      - name: Build offline Studio and verify the signing boundary
         shell: powershell
         working-directory: DRV/Windows
-        run: |
-          $file = 'TimeCardHardwareSetup-1.55.0-x64.exe'
-          $setup = Join-Path $env:RUNNER_TEMP $file
-          Invoke-WebRequest "https://github.com/Time-Appliances-Project/Time-Card/releases/download/windows-studio-v1.55.0/$file" -OutFile $setup
-          .\package-studio-offline.ps1 -SignedSetup $setup -SkipBuild
+        run: .\package-studio-offline.ps1 -BuildOnly -SkipBuild
       - name: Validate Store MSIX
         shell: powershell
         working-directory: DRV/Windows
@@ -79,7 +75,7 @@ jobs:
             DRV/Windows/out/TimeCardHardwareSetup-*.exe.json
             DRV/Windows/TimeCardBroker/bin/Release/TimeCardBroker.exe
             DRV/Windows/TimeCardRemoteBridge/bin/Release/TimeCardRemoteBridge.exe
-            DRV/Windows/out/TimeCardStudio-*-x64-offline.zip
+            DRV/Windows/out/offline-signing-input/*
             DRV/Windows/out/TimeCardControlCenter-*-x64.zip
             DRV/Windows/out/TimeCardControlCenter-*-store-unsigned.msix
             DRV/Windows/out/TimeCardControlCenter-*-store-unsigned.msix.json

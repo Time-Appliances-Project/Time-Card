@@ -1,0 +1,45 @@
+TIME CARD STUDIO
+Windows 11 x64  /  Version 1.56.0
+
+Getting started
+
+1. Extract the entire ZIP. Keep the application and installer together.
+2. Open TimeCardControlCenter.exe. This is Time Card Studio.
+3. On a supported PC that needs setup, check the detected motherboard and
+   select Set up hardware. Approve the Windows administrator prompt only
+   if it identifies ASIX Electronics Corporation as the verified publisher.
+
+Keep the TGPIO Control Panel open. Studio installs the local hardware
+broker and drivers, then starts monitoring. If Windows requests a restart,
+restart the PC and reopen Studio. On a configured PC, open TGPIO Control
+Panel and select Connect TGPIO.
+
+Supported motherboards
+
+  ASUS Pro WS W890E-SAGE SE
+  ASUS ROG MAXIMUS Z890 EXTREME
+
+Motherboard timing works without a PCIe Time Card. A message about a
+missing PCIe card applies only to the card workspaces. The Windows
+hypervisor can limit precision output. Monitoring remains available.
+Studio leaves Windows boot and security settings alone.
+
+Permissions and repairs
+
+The first run preserves existing permissions. New users can monitor
+without permission to change pins. For configuration, an administrator
+can use the separate Hardware Setup program to grant the intended user's
+TGPIO permission for the Microsoft Store edition. Standard-user access
+in this offline edition is read-only. Time Card maintenance and pin
+configuration are separate permissions.
+
+If you canceled the Windows prompt, select Set up hardware again. If a
+file is missing or fails verification, extract a fresh copy of the
+complete release. For repairs or a PCIe-only installation, close Studio
+and open TimeCardHardwareSetup-1.56.0-x64.exe. Verify the selected board
+before installing. For removal, use Installed apps in Windows Settings.
+Removing the hardware broker leaves the signed drivers installed.
+
+Support
+clk@wiwistamp.com
+https://github.com/ahmadexp/TGPIO/tree/main/windows

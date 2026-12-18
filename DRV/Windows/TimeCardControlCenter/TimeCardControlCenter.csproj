@@ -36,6 +36,8 @@
   <PropertyGroup Condition="'$(BundleHardwareSetup)' == 'true'">
     <DefineConstants>$(DefineConstants);PORTABLE_HARDWARE_SETUP</DefineConstants>
     <OutputPath>bin\Portable\</OutputPath>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
     <IntermediateOutputPath>obj\Portable\</IntermediateOutputPath>
   </PropertyGroup>
   <ItemGroup>
@@ -137,7 +139,6 @@
     <Resource Include="..\assets\timecard-app.ico"><Link>Assets\timecard-app.ico</Link></Resource>
     <Resource Include="..\assets\timecard-app-icon.png"><Link>Assets\timecard-app-icon.png</Link></Resource>
     <Resource Include="..\assets\ocp-timecard-controller-icon.png"><Link>Assets\ocp-timecard-controller.png</Link></Resource>
-    <Resource Include="..\assets\timecard-logo.png"><Link>Assets\timecard-logo.png</Link></Resource>
     <Resource Include="..\assets\subsystem-icons\timecard-atomic.png"><Link>Assets\timecard-atomic.png</Link></Resource>
     <Resource Include="..\assets\subsystem-icons\timecard-flash.png"><Link>Assets\timecard-flash.png</Link></Resource>
     <Resource Include="..\assets\subsystem-icons\timecard-gnss.png"><Link>Assets\timecard-gnss.png</Link></Resource>

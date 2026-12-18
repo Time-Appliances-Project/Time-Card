@@ -28,7 +28,7 @@ namespace TimeCardControlCenter
 
         private async Task ConnectSelectedDeviceAsync()
         {
-            if (connecting || deviceSwitching || client != null ||
+            if (installingHardware || connecting || deviceSwitching || client != null ||
                 deviceSelectionClosed || (productSettings != null &&
                 productSettings.DemoMode))
                 return;
@@ -425,7 +425,7 @@ namespace TimeCardControlCenter
 
         private bool CanChangeDevice(bool showMessage)
         {
-            string reason = flashUpdating ?
+            string reason = installingHardware ? "Wait for hardware setup to finish." : flashUpdating ?
                 "The FPGA firmware update must finish before changing cards." :
                 criticalConfigurationWrite ?
                 "The configuration write and verification must finish before changing cards." :
