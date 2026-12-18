@@ -21,7 +21,13 @@ function Run-Setup([string[]]$Options) {
     if ($LASTEXITCODE -notin @(0,3010)) { throw "Setup exited $LASTEXITCODE" }
 }
 try {
-    Run-Setup -Options @('-Qualification','-OperatorSid',$sid,'-Maintenance','-TgpioConfiguration')
+    # Exercise the same extraction and install path as the Install / repair button.
+    # Direct invocation of the staged script misses failures in the embedded ZIP.
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -AssemblyName System.IO.Compression
+    $assembly = [Reflection.Assembly]::LoadFrom($setup)
+    $install = $assembly.GetType('TimeCardHardwareSetup.SetupWindow', $true).GetMethod('RunSetup', [Reflection.BindingFlags]'NonPublic,Static')
+    $install.Invoke($null, [object[]]@($false, $sid, $true, $false, $true, $null))
     if ((Get-Service $name).Status -ne 'Running') { throw 'Installed service is not running' }
     if ((Get-ItemProperty ($policy+'\Maintainers')).$sid -ne 1) { throw 'Maintenance grant missing' }
     if ((Get-ItemProperty ($policy+'\TgpioOperators')).$sid -ne 1) { throw 'TGPIO grant missing' }

@@ -73,7 +73,7 @@ Third-party notices and license files are included with the app.
 Microsoft Store:
 https://apps.microsoft.com/detail/9NQJ789T89VQ
 Signed hardware setup:
-https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0
+https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0
 
 TGPIO timing workspace
 Open TGPIO Control Panel and select Connect TGPIO. The separate hardware setup

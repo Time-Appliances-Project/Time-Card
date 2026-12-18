@@ -92,6 +92,12 @@ namespace TimeCardHardwareSetup
                     {
                         string path = Path.GetFullPath(Path.Combine(root, entry.FullName));
                         if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Invalid setup payload path");
+                        // Compress-Archive can include explicit directories. File entries create their parents below.
+                        if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
+                        {
+                            if (entry.Length != 0) throw new InvalidDataException("Unexpected data in setup directory entry");
+                            continue;
+                        }
                         Directory.CreateDirectory(Path.GetDirectoryName(path));
                         using (Stream source = entry.Open()) using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write)) source.CopyTo(output);
                     }
