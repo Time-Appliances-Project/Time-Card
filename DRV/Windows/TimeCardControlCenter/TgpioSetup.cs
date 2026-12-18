@@ -44,6 +44,11 @@ namespace TimeCardControlCenter
                 board = result.Board;
                 reason = result.Reason;
             }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 5)
+            {
+                return new TgpioSetup(false, null, "The hardware broker denied access. Open Studio from the Windows desktop. " +
+                    "If access is still denied, ask an administrator to check your account permissions.");
+            }
             catch (Win32Exception ex) when (ex.NativeErrorCode == 2 || ex.NativeErrorCode == 1060 ||
                                             ex.NativeErrorCode == 1062 || ex.NativeErrorCode == 87)
             {

@@ -43,29 +43,7 @@ namespace TimeCardControlCenter
             {
                 TgpioSetup state = await Task.Run(() => TgpioSetup.Check(TgpioClient.Probe, TgpioSetup.LocalBoard));
                 if (generation != setupGeneration || TgpioPage.HasSession) return;
-                TgpioSetupView.Visibility = state.Ready ? Visibility.Collapsed : Visibility.Visible;
-                TgpioPage.Visibility = state.Ready ? Visibility.Visible : Visibility.Collapsed;
-                if (state.Ready)
-                {
-                    bool startMonitoring = (connect || setupElapsed.IsRunning) && TgpioHost.IsVisible;
-                    StopSetupWatch();
-                    SetupProgress.Text = "";
-                    if (startMonitoring) await TgpioPage.ConnectAfterSetupAsync();
-                    return;
-                }
-                SetupHeading.Text = state.CanSetUp ? "Set up motherboard timing" : "TGPIO is unavailable";
-                SetupReason.Text = state.Reason;
-                SetupInstructions.Visibility = state.CanSetUp ? Visibility.Visible : Visibility.Collapsed;
-                SetupProfile.Text = state.Profile;
-                SetupAction.Visibility = SetupInstructions.Visibility;
-#if PORTABLE_HARDWARE_SETUP
-                SetupAction.Content = "Run Hardware Setup";
-#endif
-                if (!state.CanSetUp || setupElapsed.Elapsed >= TimeSpan.FromMinutes(5))
-                {
-                    StopSetupWatch();
-                    SetupProgress.Text = "Choose Check and connect when the hardware is ready.";
-                }
+                if (PresentTgpioSetup(state, connect)) await TgpioPage.ConnectAfterSetupAsync();
             }
             finally
             {
@@ -73,6 +51,33 @@ namespace TimeCardControlCenter
                 SetupRetry.IsEnabled = true;
                 SetupAction.IsEnabled = !setupElapsed.IsRunning;
             }
+        }
+
+        private bool PresentTgpioSetup(TgpioSetup state, bool connect)
+        {
+            TgpioSetupView.Visibility = state.Ready ? Visibility.Collapsed : Visibility.Visible;
+            TgpioPage.Visibility = state.Ready ? Visibility.Visible : Visibility.Collapsed;
+            if (state.Ready)
+            {
+                bool startMonitoring = (connect || setupElapsed.IsRunning) && TgpioHost.IsVisible;
+                StopSetupWatch();
+                SetupProgress.Text = "";
+                return startMonitoring;
+            }
+            SetupHeading.Text = state.CanSetUp ? "Set up motherboard timing" : "TGPIO is unavailable";
+            SetupReason.Text = state.Reason;
+            SetupInstructions.Visibility = state.CanSetUp ? Visibility.Visible : Visibility.Collapsed;
+            SetupProfile.Text = state.Profile;
+            SetupAction.Visibility = SetupInstructions.Visibility;
+#if PORTABLE_HARDWARE_SETUP
+            SetupAction.Content = "Run Hardware Setup";
+#endif
+            if (!state.CanSetUp || setupElapsed.Elapsed >= TimeSpan.FromMinutes(5))
+            {
+                StopSetupWatch();
+                SetupProgress.Text = state.CanSetUp ? "Automatic checks ended. Choose Check and connect to retry." : "";
+            }
+            return false;
         }
 
         private async void TgpioRetry_Click(object sender, RoutedEventArgs e)

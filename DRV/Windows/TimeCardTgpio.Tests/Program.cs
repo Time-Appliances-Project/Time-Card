@@ -53,7 +53,10 @@ internal static class Program
                 Check(!state.CanSetUp && !state.Ready, "never guess a board profile");
             }
         }
-        foreach (Exception error in new Exception[] { new Win32Exception(5), new UnauthorizedAccessException(),
+        state = TgpioSetup.Check(() => { throw new Win32Exception(5, "Install or repair"); }, noFallback);
+        Check(!state.Ready && !state.CanSetUp && state.Reason.Contains("denied access") &&
+              !state.Reason.Contains("repair"), "denied access does not imply a broken installation");
+        foreach (Exception error in new Exception[] { new UnauthorizedAccessException(),
                 new InvalidDataException(), new Win32Exception(231) })
         {
             state = TgpioSetup.Check(() => { throw error; }, noFallback);
