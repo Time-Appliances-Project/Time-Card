@@ -12,7 +12,7 @@ $ErrorActionPreference='Stop'
 if(-not $Publisher.StartsWith('CN=',[StringComparison]::OrdinalIgnoreCase)){throw 'Use the exact Publisher distinguished name from Partner Center.'}
 if(-not $SkipBuild){
     & (Join-Path $PSScriptRoot 'build-gui.cmd') release
-    if($LASTEXITCODE -ne 0){throw 'Control Center build failed'}
+    if($LASTEXITCODE -ne 0){throw 'Time Card Studio build failed'}
 }
 if(-not $MakeAppx){
     $MakeAppx=Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue|Sort-Object FullName -Descending|Select-Object -First 1 -ExpandProperty FullName
@@ -80,7 +80,7 @@ $manifest=@"
 </Package>
 "@
 $manifest|Set-Content -LiteralPath (Join-Path $stage 'AppxManifest.xml') -Encoding UTF8
-$package=Join-Path $out "TimeCardControlCenter-$tag-x64$suffix.msix"
+$package=Join-Path $out "TimeCardStudio-$tag-x64$suffix.msix"
 if(Test-Path $package){throw 'Package already exists; use a new version or review the existing output'}
 & $MakeAppx pack /d $stage /p $package /o
 if($LASTEXITCODE -ne 0){throw 'MSIX schema or package validation failed'}

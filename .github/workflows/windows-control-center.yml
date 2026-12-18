@@ -1,4 +1,4 @@
-name: Windows Control Center
+name: Windows Time Card Studio
 
 on:
   workflow_dispatch:
@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Build native miniCOD DLL and Control Center
+      - name: Build native miniCOD DLL and Time Card Studio
         shell: cmd
         working-directory: DRV/Windows
         run: build-gui.cmd release
@@ -33,6 +33,7 @@ jobs:
         working-directory: DRV/Windows
         run: |
           .\tools\test-tgpio.ps1
+          .\tools\test-studio-archive.ps1
           .\tools\test-remote-timecard.ps1
           .\tools\test-hardware-broker.ps1
           .\tools\test-native-discipline.ps1
@@ -42,7 +43,7 @@ jobs:
           .\tools\test-ublox-f9t.ps1
           .\tools\test-board-profiles.ps1
           .\tools\test-multi-card-control-center.ps1
-      - name: Package Control Center
+      - name: Package development build
         shell: powershell
         working-directory: DRV/Windows
         run: .\package-control-center.ps1 -SkipBuild
@@ -66,10 +67,10 @@ jobs:
         shell: powershell
         working-directory: DRV/Windows
         run: .\tools\test-external-hardware-signing.ps1
-      - name: Upload Control Center package
+      - name: Upload Time Card Studio artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TimeCardControlCenter-x64
+          name: TimeCardStudio-x64
           path: |
             DRV/Windows/out/TimeCardHardwareSetup-*.exe
             DRV/Windows/out/TimeCardHardwareSetup-*.exe.json
@@ -77,6 +78,6 @@ jobs:
             DRV/Windows/TimeCardRemoteBridge/bin/Release/TimeCardRemoteBridge.exe
             DRV/Windows/out/offline-signing-input/*
             DRV/Windows/out/TimeCardControlCenter-*-x64.zip
-            DRV/Windows/out/TimeCardControlCenter-*-store-unsigned.msix
-            DRV/Windows/out/TimeCardControlCenter-*-store-unsigned.msix.json
+            DRV/Windows/out/TimeCardStudio-*-store-unsigned.msix
+            DRV/Windows/out/TimeCardStudio-*-store-unsigned.msix.json
           if-no-files-found: error

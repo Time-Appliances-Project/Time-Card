@@ -22,10 +22,23 @@ and a trusted RFC 3161 timestamp. Keep the filenames unchanged and return
 both signed files. If the ASIX certificate has changed, verify the new
 certificate independently before preparing the signing batch.
 
-After checking both returns, run package-studio-offline.ps1 with
--SignedStudio, -SignedSetup and -QualifiedDirectory. The signed installer
-can be reused unchanged for subsequent Studio-only updates. The Store app
-uses a separate build and has no offline launcher.
+From DRV\Windows, run the following in Windows PowerShell 5.1. Keep
+both signed files in Returned. Keep the unsigned TimeCardStudio.exe,
+TimeCardStudio.exe.config, notices and qualified installer in Qualified.
+
+ .\package-studio-offline.ps1 -SignedStudio .\Returned\TimeCardStudio.exe -SignedSetup .\Returned\TimeCardHardwareSetup-1.56.0-x64.exe -QualifiedDirectory .\Qualified
+
+If the earlier signing request was already processed, use the returned
+TimeCardControlCenter.exe path for -SignedStudio. Both app filenames
+are checked against the same qualified TimeCardStudio.exe. The script writes
+the app to out\TimeCardStudio-1.56.0-x64-offline.zip as TimeCardStudio.exe
+and the config as TimeCardStudio.exe.config. It verifies all eight entries
+against their inputs. The original files stay intact. Extract the ZIP into
+a new folder, verify both signatures and launch TimeCardStudio.exe on
+each supported board before publishing.
+
+The Store app uses a separate build. Keep its executable name unchanged
+because the broker checks the installed package path.
 
 Standalone installer-only handoff for 1.56.0
 

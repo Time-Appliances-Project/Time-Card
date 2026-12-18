@@ -2,7 +2,7 @@
 
 Author: Ahmad Byagowi
 
-Time Card Studio 1.55 adds a motherboard timing workspace alongside the PCIe
+Time Card Studio includes a motherboard timing workspace alongside the PCIe
 Time Card workspaces. It uses the separately installed hardware broker and the
 unchanged Microsoft-signed TGPIO-TSync 18.0.0.4 driver. A PCIe Time Card is not
 required for TGPIO. Firmware ACPI enumeration is optional.
@@ -13,7 +13,7 @@ The [TGPIO overview](https://github.com/ahmadexp/TGPIO#feature-overview) primari
 describes Linux. The following table records the Windows coverage of each group.
 Linux instrument measurements are not Windows qualification results.
 
-| Upstream feature group | Windows coverage in this candidate |
+| Upstream feature group | Windows support |
 | --- | --- |
 | Periodic output | Both blocks, symmetric hardware generation, delayed starts, clock-grid alignment and explicit polarity correction. |
 | Asymmetric duty | Requires a driver extension. The signed driver accepts equal high and low intervals; the app enforces that limit. |
@@ -35,7 +35,8 @@ On a configured PC, select **Connect TGPIO** to monitor the pins.
 
 On a supported PC that needs setup, Studio displays the detected motherboard.
 
-- **Offline bundle**. Extract the entire ZIP. Open `TimeCardControlCenter.exe`,
+- **Offline bundle**. Extract the entire ZIP into a new folder. Open
+  `TimeCardStudio.exe`,
   choose **Set up hardware** and approve the Windows administrator prompt
   after checking that the verified publisher is ASIX Electronics Corporation.
   Studio installs the drivers and local broker, then starts monitoring.

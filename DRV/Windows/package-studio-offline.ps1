@@ -23,21 +23,26 @@ if ($BuildOnly) {
     $portable = Join-Path $PSScriptRoot 'TimeCardControlCenter\bin\Portable'
     $stage = Join-Path $out 'offline-signing-input'
     $null = New-Item -Type Directory $stage -Force
-    Copy-Item "$portable\TimeCardControlCenter.exe","$portable\TimeCardControlCenter.exe.config","$portable\THIRD_PARTY_NOTICES.md","$portable\MINICOD-LICENSE.txt" $stage -Force
-    $app = [Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes("$stage\TimeCardControlCenter.exe"))
+    foreach ($suffix in '', '.config') {
+        Copy-Item -LiteralPath "$portable\TimeCardControlCenter.exe$suffix" -Destination "$stage\TimeCardStudio.exe$suffix" -Force
+        # An incremental build can leave the old filename in this generated directory.
+        $legacy = "$stage\TimeCardControlCenter.exe$suffix"
+        if (Test-Path -LiteralPath $legacy) { Remove-Item -LiteralPath $legacy -Force }
+    }
+    Copy-Item "$portable\THIRD_PARTY_NOTICES.md","$portable\MINICOD-LICENSE.txt" $stage -Force
+    $app = [Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes("$stage\TimeCardStudio.exe"))
     $null = $app.GetType('TimeCardControlCenter.PortableHardwareSetup',$true)
-    Get-FileHash "$stage\TimeCardControlCenter.exe"
+    Get-FileHash "$stage\TimeCardStudio.exe"
     return
 }
 # Only package complete signed returns. Never rebuild after signing.
 $q=(Get-Item -LiteralPath $QualifiedDirectory).FullName
 $studio=Get-Item -LiteralPath $SignedStudio
 $setup=Get-Item -LiteralPath $SignedSetup
-if ($studio.Name -cne 'TimeCardControlCenter.exe' -or $setup.Name -cne 'TimeCardHardwareSetup-1.56.0-x64.exe') {throw 'Unexpected return filenames'}
-$files=@($studio.FullName,$setup.FullName,"$q\TimeCardControlCenter.exe.config","$q\THIRD_PARTY_NOTICES.md","$q\MINICOD-LICENSE.txt",
-    "$PSScriptRoot\..\..\LICENSE.md","$PSScriptRoot\TimeCardControlCenter\GettingStarted.txt","$PSScriptRoot\TimeCardControlCenter\TGPIO.md")
+if ($studio.Name -cnotin @('TimeCardStudio.exe','TimeCardControlCenter.exe') -or $setup.Name -cne 'TimeCardHardwareSetup-1.56.0-x64.exe') {throw 'Unexpected return filenames'}
 foreach($file in $studio,$setup){
-    $original=Join-Path $q $file.Name
+    # Both ASIX handoffs used identical Studio bytes. Always verify against the same baseline.
+    $original=if ($file -eq $studio) { Join-Path $q 'TimeCardStudio.exe' } else { Join-Path $q $setup.Name }
     Assert-SameExecutable $original $file.FullName
     $sig=Assert-Authenticode $file.FullName
     if ($file.VersionInfo.FileVersion -ne '1.56.0.0' -or $sig.SignatureType -ne 'Authenticode' -or
@@ -56,5 +61,7 @@ try {
     $type.GetMethod('VerifyPublisher',$flags).Invoke($null,[object[]]@($setup.FullName,$stream))
 } finally { $stream.Dispose() }
 $zip=Join-Path $out 'TimeCardStudio-1.56.0-x64-offline.zip'
-Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
+. (Join-Path $PSScriptRoot 'HardwareSigning\StudioArchive.ps1')
+Write-StudioArchive -Destination $zip -Studio $studio.FullName -Setup $setup.FullName `
+    -QualifiedDirectory $q -WindowsRoot $PSScriptRoot
 Get-FileHash $zip

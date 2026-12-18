@@ -1,7 +1,7 @@
 Time Card Studio
 Author: Ahmad Byagowi
 
-Open the app normally. Settings > Demo shows clearly labeled synthetic data
+Open Time Card Studio from Start. Settings > Demo shows clearly labeled synthetic data
 without hardware or administrator access.
 
 Local hardware requires Windows 11 x64 and the separate Time Card Hardware
@@ -35,9 +35,7 @@ user@address and the helper's absolute path. Select the intended card explicitly
 Read-only is the default. Optional configuration requires reviewed changes,
 a matching host-side permission, and a typed APPLY confirmation.
 
-Store version 1.54.1 registers a console launch alias for the Windows host helper.
-Launch the dashboard from Start or the Store. Its former command-line Store
-alias is replaced by the helper alias; the desktop app identity is unchanged.
+The Store package provides the TimeCardRemoteBridge.exe console alias.
 An administrator who has installed this app for the SSH account can find its
 package-specific alias in that account's PowerShell session:
   $package = Get-AppxPackage AhmadByagowi.TimeCardControlCenter

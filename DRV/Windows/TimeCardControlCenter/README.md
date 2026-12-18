@@ -2,18 +2,20 @@
 
 Windows application author: Ahmad Byagowi
 
-Version **1.53.0** is available in
-[Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) as
-**Time Card Studio**. For live hardware, install the separate
-[signed Time Card Hardware Setup](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0).
-It includes the unchanged Microsoft-signed TimeCard-OCP 1.52 driver (ABI 15)
-and ASIX-signed local hardware broker. The Store app runs as the normal
-Windows user and does not request elevation. Demo mode needs no hardware.
+**Offline release**. Extract the complete Windows x64 ZIP into a new folder
+and open `TimeCardStudio.exe`. Keep `TimeCardStudio.exe.config` and the bundled
+hardware installer beside the app. On a supported motherboard, select
+**Set up hardware** if prompted and approve the verified ASIX installer.
+See [Getting started](GettingStarted.txt) for setup, permissions and repairs.
+
+**[Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ)**.
+For live hardware, use the in-app guide to install Hardware Setup once.
+The Store app runs as the normal Windows user. Demo mode needs no hardware.
 See [hardware broker and setup](../TimeCardBroker/README.md) for deployment,
 authorization, repair, and removal.
 
 
-The Time Card Studio is a dependency-free Windows desktop dashboard
+Time Card Studio is a dependency-free Windows desktop dashboard
 for the Time Card driver. The Store build reaches the public versioned IOCTL ABI through the local hardware broker;
 it does not shell out to `timecardctl` or scrape Device Manager.
 
@@ -175,11 +177,15 @@ The executable is written to:
 TimeCardControlCenter\bin\Release\TimeCardControlCenter.exe
 ```
 
-Create the portable ZIP, including the required license and notice files, with:
+To create a development ZIP with the original build filename, run the following command.
 
 ```powershell
 .\package-control-center.ps1 -SkipBuild
 ```
+
+For the signed offline release, follow the [signing and packaging instructions](../HardwareSigning/README.txt).
+The offline signing input and release ZIP use `TimeCardStudio.exe`. The raw
+build output and the Store package use `TimeCardControlCenter.exe`.
 
 ## Run
 
@@ -191,26 +197,26 @@ A portable development build can access that driver directly when elevated;
 it receives read-only broker access when unelevated. The production driver is
 1.52.0.0 / ABI 15.
 
-The driver and card must already be installed. The dashboard reconnects every
+The PCIe dashboard needs a card and its driver. It reconnects every
 five seconds if the card is temporarily unavailable.
 
-Workspaces can be opened directly for lab consoles, documentation, or test
-automation:
+Run the examples below in PowerShell from the extracted offline folder.
+For a local development build, substitute `.\TimeCardControlCenter.exe`.
 
 ```powershell
-TimeCardControlCenter.exe --page Clock
-TimeCardControlCenter.exe --page Gnss
-TimeCardControlCenter.exe --page Uart --uart-port=3
-TimeCardControlCenter.exe --page Uart --com-port=COM3
-TimeCardControlCenter.exe --page Sma
-TimeCardControlCenter.exe --page Timing
-TimeCardControlCenter.exe --page Fpga
-TimeCardControlCenter.exe --page Sensors
-TimeCardControlCenter.exe --page I2c
-TimeCardControlCenter.exe --page Telemetry
-TimeCardControlCenter.exe --page Operations
-TimeCardControlCenter.exe --page Subsystems
-TimeCardControlCenter.exe --page Flash
+.\TimeCardStudio.exe --page Clock
+.\TimeCardStudio.exe --page Gnss
+.\TimeCardStudio.exe --page Uart --uart-port=3
+.\TimeCardStudio.exe --page Uart --com-port=COM3
+.\TimeCardStudio.exe --page Sma
+.\TimeCardStudio.exe --page Timing
+.\TimeCardStudio.exe --page Fpga
+.\TimeCardStudio.exe --page Sensors
+.\TimeCardStudio.exe --page I2c
+.\TimeCardStudio.exe --page Telemetry
+.\TimeCardStudio.exe --page Operations
+.\TimeCardStudio.exe --page Subsystems
+.\TimeCardStudio.exe --page Flash
 ```
 
 Use `--demo` to exercise the topology, telemetry, profiles, and guided test UI
@@ -218,9 +224,9 @@ without opening the kernel device. Demo mode is synthetic and disables profile
 application:
 
 ```powershell
-TimeCardControlCenter.exe --demo --page Telemetry
-TimeCardControlCenter.exe --demo --compact --theme=High-contrast
-TimeCardControlCenter.exe --demo --demo-no-imu --page Sensors
+.\TimeCardStudio.exe --demo --page Telemetry
+.\TimeCardStudio.exe --demo --compact --theme=High-contrast
+.\TimeCardStudio.exe --demo --demo-no-imu --page Sensors
 ```
 
 `--demo-no-imu` exercises the Sensors workspace exactly as a supported card
@@ -238,8 +244,8 @@ the selected live application window to PNG after the initial connection pass,
 then exits:
 
 ```powershell
-TimeCardControlCenter.exe --page Uart --uart-port=3 --capture=nmea.png
-TimeCardControlCenter.exe --demo --page Telemetry --capture-delay=3000 --capture=telemetry.png
+.\TimeCardStudio.exe --page Uart --uart-port=3 --capture=nmea.png
+.\TimeCardStudio.exe --demo --page Telemetry --capture-delay=3000 --capture=telemetry.png
 ```
 
 ## UART console

@@ -3,8 +3,8 @@ Windows 11 x64  /  Version 1.56.0
 
 Getting started
 
-1. Extract the entire ZIP. Keep the application and installer together.
-2. Open TimeCardControlCenter.exe. This is Time Card Studio.
+1. Extract the entire ZIP to a new folder. Keep all files together.
+2. Open TimeCardStudio.exe.
 3. On a supported PC that needs setup, check the detected motherboard and
    select Set up hardware. Approve the Windows administrator prompt only
    if it identifies ASIX Electronics Corporation as the verified publisher.
