@@ -4,11 +4,11 @@ Author: Ahmad Byagowi
 Open the app normally. Settings > Demo shows clearly labeled synthetic data
 without hardware or administrator access.
 
-Live hardware requires Windows 11 x64. Install a supported PCIe Time Card and
-the separate Time Card Hardware Setup package from the release link below. An administrator
-runs that installer once. It contains the Microsoft-signed Time Card 1.52
-kernel driver (ABI 15) and the Time Card Hardware Broker service. Neither the
-driver nor its installer is included in this Store app.
+Local hardware requires Windows 11 x64 and the separate Time Card Hardware
+Setup package listed below. An administrator runs it once to install the
+hardware broker, the Microsoft-signed Time Card 1.52 driver (ABI 15) and,
+for a supported motherboard, the optional TGPIO driver. A PCIe Time Card
+is required only for the PCIe workspaces.
 
 The Store app uses a local authenticated service connection and stays
 unelevated. Setup can authorize a Windows account for configuration. Firmware,
@@ -76,11 +76,13 @@ Signed hardware setup:
 https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0
 
 TGPIO timing workspace
-Open TGPIO Control Panel and select Connect TGPIO. The separate hardware setup
-must include broker 1.55 or later and Microsoft-signed TGPIO-TSync 18.0.0.4.
-TGPIO installation is optional in Hardware Setup; choose the verified motherboard
-profile and explicitly grant the Windows account TGPIO configuration permission.
-A PCIe Time Card is not required. Read-only accounts can inspect configured pins.
+Open TGPIO Control Panel. If the hardware is ready, select Connect TGPIO.
+Otherwise, on a supported motherboard, choose Open setup guide. Ask an
+administrator to run Hardware Setup 1.55, select the displayed profile and
+choose Install / repair. Studio checks for the broker and Microsoft-signed
+TGPIO-TSync 18.0.0.4 driver for five minutes while the panel stays open.
+It connects when ready. Use Check and connect to retry. Configuration access
+is needed only to change pins. No PCIe Time Card is required for TGPIO.
 Use one output into the other input for wired loopback. TDC requires both pins
 as inputs. Settings import and saving never arm pins automatically.
 The signed driver supports symmetric periodic output. Unsupported native timing

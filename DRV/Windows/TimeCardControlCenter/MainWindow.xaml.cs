@@ -372,7 +372,6 @@ namespace TimeCardControlCenter
                 page.Equals("Subsystems", StringComparison.OrdinalIgnoreCase) ? SubsystemsNav :
                 page.Equals("Diagnostics", StringComparison.OrdinalIgnoreCase) ? DiagnosticsNav :
                 OverviewNav;
-            if (navigation == TgpioNav && !TgpioNav.IsEnabled) return;
             navigation.IsChecked = true;
             ShowPage(Convert.ToString(navigation.Tag, CultureInfo.InvariantCulture));
         }
@@ -448,6 +447,7 @@ namespace TimeCardControlCenter
 
         private void Window_Closed(object sender, EventArgs e)
         {
+            StopSetupWatch();
             TgpioPage.Dispose();
             CloseDeviceSelection();
             refreshTimer.Stop();
@@ -7527,25 +7527,6 @@ namespace TimeCardControlCenter
                     vector.X, vector.Y, vector.Z);
         }
 
-        private async Task RefreshTgpioAvailabilityAsync()
-        {
-            try
-            {
-                TgpioAvailability availability = await Task.Run(() => TgpioClient.Probe());
-                TgpioNav.IsEnabled = availability.Ready;
-                TgpioNav.Opacity = availability.Ready ? 1 : 0.4;
-                TgpioNav.ToolTip = "TGPIO Control Panel: " + availability.Reason;
-            }
-            catch (Exception ex)
-            {
-                TgpioNav.IsEnabled = false; TgpioNav.Opacity = 0.4;
-                var windows = ex as Win32Exception;
-                TgpioNav.ToolTip = windows != null && windows.NativeErrorCode == 87 ?
-                    "TGPIO Control Panel requires Time Card Hardware Setup 1.55 or later. Install or repair it, then rescan." :
-                    "TGPIO Control Panel is unavailable. " + ex.Message;
-            }
-        }
-
         private async void Navigate_Checked(object sender, RoutedEventArgs e)
         {
             RadioButton button = sender as RadioButton;
@@ -7591,7 +7572,7 @@ namespace TimeCardControlCenter
             OscillatordPage.Visibility = name == "Oscillatord" ? Visibility.Visible : Visibility.Collapsed;
             UartPage.Visibility = name == "Uart" ? Visibility.Visible : Visibility.Collapsed;
             SmaPage.Visibility = name == "Sma" ? Visibility.Visible : Visibility.Collapsed;
-            TgpioPage.Visibility = name == "TGPIO" ? Visibility.Visible : Visibility.Collapsed;
+            TgpioHost.Visibility = name == "TGPIO" ? Visibility.Visible : Visibility.Collapsed;
             TimingPage.Visibility = name == "Timing" ? Visibility.Visible : Visibility.Collapsed;
             FpgaPage.Visibility = name == "Fpga" ? Visibility.Visible : Visibility.Collapsed;
             SensorsPage.Visibility = name == "Sensors" ? Visibility.Visible : Visibility.Collapsed;

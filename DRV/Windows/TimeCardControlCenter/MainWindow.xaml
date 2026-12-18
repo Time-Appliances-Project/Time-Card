@@ -301,8 +301,7 @@
                             <RadioButton x:Name="SmaNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Sma"
                                          Content="&#xE9CA;" ToolTip="SMA Connectors" Checked="Navigate_Checked" />
                             <RadioButton x:Name="TgpioNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="TGPIO"
-                                         Content="&#xE9D9;" ToolTip="Checking local TGPIO compatibility" IsEnabled="False" Opacity="0.4"
-                                         ToolTipService.ShowOnDisabled="True" Checked="Navigate_Checked" />
+                                         Content="&#xE9D9;" ToolTip="TGPIO Control Panel" Checked="Navigate_Checked" />
                             <RadioButton x:Name="TimingNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Timing"
                                          Content="&#xE9D2;" ToolTip="Generators &amp; Freq." Checked="Navigate_Checked" />
                             <RadioButton x:Name="FpgaNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Fpga"
@@ -341,8 +340,37 @@
                 </Border>
 
                 <Grid Grid.Column="1" Background="{DynamicResource WindowBrush}">
+                    <Grid x:Name="TgpioHost" Visibility="Collapsed" IsVisibleChanged="TgpioHost_VisibilityChanged">
+                        <local:TgpioWorkspace x:Name="TgpioPage" Visibility="Collapsed" />
+                        <ScrollViewer x:Name="TgpioSetupView" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="32,28" MaxWidth="710" HorizontalAlignment="Left">
+                                <TextBlock Text="TGPIO Control Panel" FontSize="28" />
+                                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1" CornerRadius="12" Padding="24" Margin="0,22,0,0">
+                                    <StackPanel>
+                                        <TextBlock x:Name="SetupHeading" FontSize="19" FontFamily="Segoe UI Semibold"
+                                                   Text="Checking local hardware..." TextWrapping="Wrap" />
+                                        <TextBlock x:Name="SetupReason" TextWrapping="Wrap" Margin="0,10,0,0" />
+                                        <StackPanel x:Name="SetupInstructions" Visibility="Collapsed">
+                                            <TextBlock x:Name="SetupProfile" Foreground="{DynamicResource CyanBrush}"
+                                                       FontSize="16" Margin="0,20,0,8" TextWrapping="Wrap" />
+                                            <TextBlock TextWrapping="Wrap" Text="Run Time Card Hardware Setup 1.55 as administrator. Select the profile above and choose Install / repair. Grant TGPIO configuration access only to change pin settings." />
+                                            <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Text="Leave this panel open. Studio will connect when the broker and driver are ready. Connecting leaves both pins unchanged." />
+                                        </StackPanel>
+                                        <WrapPanel Margin="0,20,0,0">
+                                            <Button x:Name="SetupAction" Click="TgpioSetup_Click" Visibility="Collapsed"
+                                                    Content="Open setup guide" Margin="0,0,10,8" />
+                                            <Button x:Name="SetupRetry" Click="TgpioRetry_Click" IsEnabled="False"
+                                                    Style="{StaticResource SecondaryButton}" Content="Check and connect" Margin="0,0,0,8" />
+                                        </WrapPanel>
+                                        <TextBlock x:Name="SetupProgress" Foreground="{DynamicResource MutedBrush}"
+                                                   AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
                     <!-- OVERVIEW -->
-                    <local:TgpioWorkspace x:Name="TgpioPage" Visibility="Collapsed" />
                     <ScrollViewer x:Name="OverviewPage" VerticalScrollBarVisibility="Auto">
                         <Grid Margin="32,28,32,34">
                             <Grid.RowDefinitions>

@@ -30,11 +30,29 @@ Linux instrument measurements are not Windows qualification results.
 
 ## Compatibility
 
-The TGPIO Control Panel navigation is disabled and dimmed when the local
-motherboard is outside the verified profiles, the required broker is absent, or
-the TGPIO driver cannot open with the correct board addresses. Its tooltip
-explains the reason. Rescan checks again after hardware setup is installed. The
-broker enforces the same board/profile check before allowing register access.
+Open **TGPIO Control Panel**. Studio checks the local hardware broker.
+On a configured PC, select **Connect TGPIO** to monitor the pins.
+
+On a supported PC that needs setup, Studio shows the motherboard profile.
+
+- **Store app**. Select **Open setup guide** and follow the one-time instructions
+  for the separate signed Hardware Setup 1.55 installer.
+- **Offline bundle**. Extract the entire ZIP, open `TimeCardControlCenter.exe`
+  and select **Run Hardware Setup**. Verify that Windows identifies ASIX
+  Electronics Corporation as the publisher before approving the administrator
+  prompt. The offline build checks the installer against the published SHA-256
+  before opening it.
+
+In Hardware Setup, select the displayed motherboard profile and choose
+**Install / repair**. Grant TGPIO configuration access only to change pins.
+Leave the panel open. Studio checks every five seconds for up to five minutes
+and connects when the broker verifies the driver. Leaving the panel cancels
+the check. Select **Check and connect** to retry manually.
+
+Studio never arms pins during setup. The broker verifies the board and
+driver addresses before allowing register access. Unsupported boards and
+unverified broker connections cannot launch setup.
+
 Hypervisor presence disables precision output controls while retaining capture
 and TDC observation.
 

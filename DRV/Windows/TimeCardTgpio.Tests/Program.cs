@@ -24,8 +24,41 @@ internal static class Program
     public static void Main()
     {
         Intervals(); Bipolar(); RepeatedStarts(); CounterBehavior(); ExactArithmetic(); Statistics();
-        Protocol(); Ownership(); ClockMapping(); Settings();
+        Protocol(); Ownership(); ClockMapping(); Settings(); Setup();
         Console.WriteLine("PASS: " + assertions + " TGPIO acquisition and statistics assertions");
+    }
+    private static void Setup()
+    {
+        const string w890 = "Pro WS W890E-SAGE SE";
+        const string z890 = "ROG MAXIMUS Z890 EXTREME";
+        Func<string> noFallback = () => { throw new Exception("Unexpected firmware lookup"); };
+        var available = new TgpioAvailability { Board = z890, Supported = true, Ready = true };
+        var state = TgpioSetup.Check(() => available, noFallback);
+        Check(state.Ready && !state.CanSetUp, "configured systems skip setup");
+        available.Ready = false;
+        available.Reason = "Profile mismatch";
+        state = TgpioSetup.Check(() => available, noFallback);
+        Check(!state.Ready && state.CanSetUp && state.Profile == "ASUS " + z890 &&
+              state.Reason == available.Reason, "known board with unavailable driver");
+        available.Supported = false;
+        Check(!TgpioSetup.Check(() => available, noFallback).CanSetUp, "broker rejection is final");
+        foreach (int code in new[] { 2, 1060, 1062, 87 })
+        {
+            Func<TgpioAvailability> missing = () => { throw new Win32Exception(code); };
+            state = TgpioSetup.Check(missing, () => w890);
+            Check(!state.Ready && state.CanSetUp && state.Profile == "ASUS " + w890, "setup for missing or old broker");
+            foreach (string board in new[] { "", "Z890", w890 + " II", "Other" })
+            {
+                state = TgpioSetup.Check(missing, () => board);
+                Check(!state.CanSetUp && !state.Ready, "never guess a board profile");
+            }
+        }
+        foreach (Exception error in new Exception[] { new Win32Exception(5), new UnauthorizedAccessException(),
+                new InvalidDataException(), new Win32Exception(231) })
+        {
+            state = TgpioSetup.Check(() => { throw error; }, noFallback);
+            Check(!state.Ready && !state.CanSetUp && state.Reason == error.Message, "no setup for access or transport errors");
+        }
     }
     private static void Throws<T>(Action action, string name) where T : Exception
     {

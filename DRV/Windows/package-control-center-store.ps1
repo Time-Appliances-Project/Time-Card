@@ -20,6 +20,10 @@ if(-not $MakeAppx){
 if(-not $MakeAppx -or -not (Test-Path -LiteralPath $MakeAppx)){throw 'Windows SDK x64 MakeAppx.exe is required'}
 $release=Join-Path $PSScriptRoot 'TimeCardControlCenter\bin\Release'
 $exe=Join-Path $release 'TimeCardControlCenter.exe'
+$app = [Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes($exe))
+if ($app.GetType('TimeCardControlCenter.PortableHardwareSetup', $false)) {
+    throw 'The offline installer launcher cannot be included in a Store build.'
+}
 $version=[Version](Get-Item $exe).VersionInfo.FileVersion
 if($version.Revision -ne 0){throw 'Microsoft Store requires the final package version component to be zero'}
 $tag=$version.ToString()

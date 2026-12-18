@@ -251,7 +251,7 @@ namespace TimeCardControlCenter
                 workspace == "Telemetry" ? TelemetryNav :
                 workspace == "Operations" ? OperationsNav :
                 workspace == "Diagnostics" ? DiagnosticsNav : SubsystemsNav;
-            if (navigation != TgpioNav || TgpioNav.IsEnabled) navigation.IsChecked = true;
+            navigation.IsChecked = true;
         }
 
         private void ProfileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

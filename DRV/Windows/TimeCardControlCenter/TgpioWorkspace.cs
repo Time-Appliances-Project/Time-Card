@@ -232,15 +232,24 @@ namespace TimeCardControlCenter
                 table.Columns.Add(new DataGridTextColumn { Header = property, Binding = new Binding(property) { StringFormat = property == "ObservedUtc" ? "{0:O}" : "{0}" } });
             return table;
         }
+        internal bool HasSession { get { return client != null || busy || disposed; } }
+        internal async Task ConnectAfterSetupAsync()
+        {
+            try { await ConnectAsync(); }
+            catch (Exception ex) { Failure(ex); }
+        }
         private async Task ConnectAsync()
         {
-            if (client != null || busy) return;
+            if (HasSession) return;
             busy = true; connect.IsEnabled = false;
             try
             {
-                client = await Task.Run(() => new TgpioClient());
+                var opened = await Task.Run(() => new TgpioClient());
+                if (disposed) { opened.Dispose(); return; }
+                client = opened;
                 analysis = new TgpioAnalysis(client.Information.ArtFrequencyHz); clock = new TgpioClock(client.Information.ArtFrequencyHz);
-                latest = await Task.Run(() => client.Read());
+                latest = await Task.Run(() => opened.Read());
+                if (disposed) return;
                 clock.Select(settings.ClockMode, latest.CrossTimestamp, client.Information.TscNumerator, client.Information.TscDenominator);
                 if (clock.Mode == TgpioClockMode.Adjustable) clock.Adjust(latest.CrossTimestamp.ArtCycles, settings.ClockOffsetNanoseconds, settings.RateTrimPartsPerBillion);
                 ConfigureAnalysis(); analysis.Process(latest); timestamps.Clear(); measurements.Clear(); skippedPolls = 0;

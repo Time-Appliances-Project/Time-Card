@@ -11,6 +11,7 @@
   <ItemGroup><Reference Include="System" /><Reference Include="System.Core" /><Reference Include="System.Web.Extensions" /></ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="..\TimeCardControlCenter\TgpioSetup.cs"><Link>TgpioSetup.cs</Link></Compile>
     <Compile Include="..\TimeCardControlCenter\BrokerAccess.cs"><Link>BrokerAccess.cs</Link></Compile>
     <Compile Include="..\TimeCardControlCenter\TgpioProtocol.cs"><Link>TgpioProtocol.cs</Link></Compile>
     <Compile Include="..\TimeCardBroker\TgpioHardwareContract.cs"><Link>TgpioHardwareContract.cs</Link></Compile>

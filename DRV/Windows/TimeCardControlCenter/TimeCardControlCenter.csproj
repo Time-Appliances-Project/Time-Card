@@ -33,6 +33,11 @@
     <OutputPath>bin\Release\</OutputPath>
     <DefineConstants>TRACE</DefineConstants>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(BundleHardwareSetup)' == 'true'">
+    <DefineConstants>$(DefineConstants);PORTABLE_HARDWARE_SETUP</DefineConstants>
+    <OutputPath>bin\Portable\</OutputPath>
+    <IntermediateOutputPath>obj\Portable\</IntermediateOutputPath>
+  </PropertyGroup>
   <ItemGroup>
     <None Include="App.config" />
     <Reference Include="System" />
@@ -94,6 +99,9 @@
     <Compile Include="TgpioAnalysis.cs" />
     <Compile Include="TgpioProtocol.cs" />
     <Compile Include="TgpioClient.cs" />
+    <Compile Include="TgpioSetup.cs" />
+    <Compile Include="MainWindow.Tgpio.cs" />
+    <Compile Include="PortableHardwareSetup.cs" Condition="'$(BundleHardwareSetup)' == 'true'" />
     <Compile Include="TgpioClock.cs" />
     <Compile Include="TgpioWorkspace.cs" />
     <Compile Include="TgpioSettingsStore.cs" />

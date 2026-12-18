@@ -1,9 +1,9 @@
-Time Card Studio 1.55 reviewer notes
+Time Card Studio 1.55.1 reviewer notes
 Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
 Product: 9NQJ789T89VQ
 
-This update renames the existing app to Time Card Studio and adds a local TGPIO measurement workspace. The identity AhmadByagowi.TimeCardControlCenter, publisher, ControlCenter application ID and remote helper alias are retained for updates and existing settings. The only restricted capability is the previously approved runFullTrust.
+This update adds TGPIO setup guidance and automatic readiness checks. The app uses the existing identity and the previously approved runFullTrust capability.
 
 The MSIX contains the unelevated app and its existing SSH helper. It does not install drivers or services, request allowElevation, elevate through UAC, enable SSH, create a network listener, or change firewall, account, Windows security or boot policy.
 
@@ -15,8 +15,6 @@ No PCIe Time Card is required for TGPIO. Physical output tests require the verif
 
 Remote Time Card uses existing SSH keys and strict host verification. Forwarding is disabled and the app does not collect passwords. Observation is read-only by default. Supported changes require the existing expiring card-bound review and confirmation. The packaged helper remains inside its protected Store package and launches through its registered console alias. No WindowsApps ACL change is needed.
 
-To test without hardware, open Settings and select Demo. Explore the simulated Time Card and its clock readings. Open TGPIO Control Panel and choose Connect TGPIO to see setup guidance on a machine without the service. No sign-in, purchases or hardware changes are required for this review.
-
-The x64 app passed the required Windows App Certification Kit checks. After testing, we updated only the Quick Start download link and verified the repackaged MSIX block hashes. The executable files and manifest are unchanged. The optional blocked executables check flagged static byte sequences in icons and managed code. Hardware testing covered 88 checks before and 88 after a warm restart. The signed Hardware Setup 1.55 installer completed installation and repair on a Windows 11 W890 system with the drivers already installed. Both WiWi and Orolia/Safran ART clocks advanced through the broker, and all seven protected-boot TGPIO checks passed.
+To test without hardware, open Settings and select Demo. Open TGPIO Control Panel to view compatibility information. A supported board with a missing service shows the expected profile and an Open setup guide button. It opens documentation in the default browser. The Store app never downloads or starts the installer. With the panel open after requesting guidance, Studio checks the verified local broker every five seconds for up to five minutes and starts monitoring when ready. Leaving the panel stops these checks. No sign-in, purchases or hardware changes are required to view the guidance.
 
 The separate signed installer is available at https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0.
