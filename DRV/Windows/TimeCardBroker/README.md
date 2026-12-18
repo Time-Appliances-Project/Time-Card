@@ -2,10 +2,10 @@
 
 Author: Ahmad Byagowi. Support: clk@wiwistamp.com.
 
-Version 1.53.0 is released. Get the app from
+Get the app from
 [Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) and the
 ASIX-signed installer and service from the
-[hardware setup release](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0).
+[hardware setup release](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0).
 The Store UI uses the local
 `TimeCardHardwareBroker` Windows service. The separate administrator-run
 Time Card Hardware Setup includes the complete, unchanged Microsoft-signed
@@ -27,10 +27,16 @@ an administrator-assigned permission under
   This includes SPI flash, discipline EEPROM writes, FPGA image contracts, and setting
   the Windows clock from the card.
 
-Setup grants configuration to the explicitly selected Windows user. Maintenance
-is opt-in. Rerunning setup for that account with Configuration revokes its
-maintenance permission. Choosing Read only revokes both write permissions. An administrator can revoke either role by removing
-that account's registry value. Policy changes take effect on new connections;
+- `TgpioOperators` permits configuration of TGPIO pins for that user.
+
+Hardware Setup 1.56 defaults to **Keep existing permissions** for both
+Time Card and TGPIO. New users can monitor hardware. Confirm the suggested
+Windows account before changing its access. Setup uses the current desktop
+session and leaves the account blank if it cannot identify the user.
+
+Time Card **Configuration** removes maintenance access for that user.
+**Read only** revokes writes for the selected category. Leaving the other
+category unchanged preserves its permissions. Policy changes take effect on new connections;
 restart the service to terminate existing authorized sessions immediately.
 Elevated administrators retain full access. Unelevated portable clients receive
 status access only; an administrator can run the portable build directly.
@@ -68,8 +74,10 @@ packaging. This does not alter or resign the Microsoft-signed driver.
 ## Installation, repair, and removal
 
 Live hardware setup requires Windows 11 x64. Run TimeCardHardwareSetup.exe
-as an administrator, select the account to
-authorize and optional maintenance permission, then choose Install / repair.
+as an administrator. Version 1.56 detects PCIe cards and preselects TGPIO
+on the ASUS Pro WS W890E-SAGE SE and ROG MAXIMUS Z890 EXTREME. Uncheck it
+to leave TGPIO alone. Other boards keep their existing driver. Review access
+and choose **Install**. Running setup again repairs the installation.
 The service runs as LocalSystem because the certified driver restricts access
 to SYSTEM and administrators. Executables and policy are protected from normal
 user writes. Installation uses versioned service directories, serializes setup,

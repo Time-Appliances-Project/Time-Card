@@ -56,7 +56,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-hardware-broker.ps1'),(
 $files = @(Get-ChildItem (Join-Path $stage 'Driver'),(Join-Path $stage 'Broker'),(Join-Path $stage 'Tgpio') -File -Recurse | ForEach-Object {
     [ordered]@{Path=$_.FullName.Substring($stage.Length+1);SHA256=(Get-FileHash $_.FullName).Hash}
 })
-[ordered]@{Version='1.55.0.0';DriverVersion='1.52.0.0';TgpioVersion='18.0.0.4';Qualification=[bool]$QualificationBuild;Files=$files} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $stage 'payload.json') -Encoding UTF8
+[ordered]@{Version='1.56.0.0';DriverVersion='1.52.0.0';TgpioVersion='18.0.0.4';Qualification=[bool]$QualificationBuild;Files=$files} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $stage 'payload.json') -Encoding UTF8
 $payloadZip = Join-Path $out 'HardwareSetup.payload.zip'
 if (Test-Path $payloadZip) { Remove-Item $payloadZip }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $payloadZip -CompressionLevel Optimal
@@ -70,7 +70,7 @@ if (-not $QualificationBuild) {
     if ($LASTEXITCODE -ne 0) { throw 'Hardware setup signature validation failed' }
 }
 $suffix = if ($QualificationBuild) { '-qualification' } else { '' }
-$destination = Join-Path $out "TimeCardHardwareSetup-1.55.0-x64$suffix.exe"
+$destination = Join-Path $out "TimeCardHardwareSetup-1.56.0-x64$suffix.exe"
 Copy-Item -LiteralPath $exe -Destination $destination -Force
 [ordered]@{Package=$destination;SHA256=(Get-FileHash $destination).Hash;Qualification=[bool]$QualificationBuild;DriverVersion='1.52.0.0';BrokerVersion='1.55.0.0';DriverSignature='Microsoft Windows Hardware Compatibility Publisher';DriverUnchanged=$true} | ConvertTo-Json | Set-Content ($destination+'.json') -Encoding UTF8
 Write-Output "Hardware setup package: $destination"

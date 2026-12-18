@@ -4,9 +4,10 @@
 param(
     [Parameter(Mandatory=$true)][string]$PayloadDirectory,
     [ValidatePattern('^S-1-5-21-[0-9-]+$')][string]$OperatorSid,
-    [switch]$Maintenance,
-    [switch]$ReadOnly,
-    [switch]$TgpioConfiguration,
+    # 0 preserves existing roles, 1 revokes writes, 2 grants configuration.
+    # Card access 3 additionally enables sensitive maintenance.
+    [ValidateRange(0,3)][int]$CardAccess = 0,
+    [ValidateRange(0,2)][int]$PinAccess = 0,
     [ValidateSet('W890','Z890')][string]$TgpioProfile,
     [switch]$Qualification,
     [switch]$Uninstall
@@ -44,9 +45,10 @@ if ($Uninstall) {
     Write-Output 'Hardware broker removed. The Time Card driver and your exported files remain installed.'
     exit 0
 }
+if (($CardAccess -or $PinAccess) -and !$OperatorSid) { throw 'Select a user for permission changes.' }
 $payload = [IO.Path]::GetFullPath($PayloadDirectory)
 $manifest = Get-Content -LiteralPath (Join-Path $payload 'payload.json') -Raw | ConvertFrom-Json
-if ($manifest.Version -ne '1.55.0.0') { throw 'Unsupported hardware setup payload version' }
+if ($manifest.Version -ne '1.56.0.0') { throw 'Unsupported hardware setup payload version' }
 foreach ($file in $manifest.Files) {
     if ($file.Path -notmatch '^(Driver|Broker)\\[A-Za-z0-9_.-]+$' -and $file.Path -notmatch '^Tgpio\\(?:[A-Za-z0-9_.-]+\\)*[A-Za-z0-9_.-]+$' -or $file.Path.Split('\') -contains '..') { throw 'Unexpected payload path' }
     $path = Join-Path $payload $file.Path
@@ -67,8 +69,31 @@ if (-not $Qualification) {
         throw 'Time Card hardware setup requires Windows 11 x64. Demo mode in the Store app can run without this hardware setup.'
     }
 }
+$skipTgpio = $false
 if ($TgpioProfile) {
     & (Join-Path $payload 'Tgpio\Install-SignedDriver.ps1') -Profile $TgpioProfile -ValidateOnly | Write-Output
+    $current = Get-CimInstance Win32_SystemDriver -Filter "Name='tgpio'"
+    $nodes = @(Get-PnpDevice -PresentOnly | Where-Object { $_.HardwareID -contains 'ROOT\TGPIO' })
+    if ($current -and $current.State -eq 'Running' -and $nodes.Count -eq 1 -and $nodes[0].Status -eq 'OK') {
+        $path = $current.PathName -replace '^\\\?\?\\',''
+        $expected = Join-Path $payload 'Tgpio\releases\18.0.0.4\Driver\tgpio.sys'
+        $address = if ($TgpioProfile -eq 'W890') { 0xF6801210 } else { 0xFE001210 }
+        $key = Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Services\tgpio\Parameters'
+        if ((Get-FileHash -LiteralPath $path).Hash -eq (Get-FileHash $expected).Hash -and
+            $key.GetValue('Addr0Low') -eq $address -and $key.GetValue('Addr1Low') -eq ($address + 0x100) -and
+            $key.GetValue('Addr0High') -eq 0 -and $key.GetValue('Addr1High') -eq 0 -and
+            $key.GetValue('MmioSize') -eq 0x38 -and $key.GetValue('UseSecond') -eq 1) {
+            $ctl = Join-Path $payload 'Tgpio\releases\18.0.0.4\Tools\tgpioctl.exe'
+            & $ctl info
+            if ($LASTEXITCODE) { throw 'Close active timing applications and retry the driver check.' }
+            foreach ($i in 0,1) {
+                $state = & $ctl status $i
+                if ($LASTEXITCODE -or $state -notmatch 'mode=off ctl=0x00') { throw 'Stop active TGPIO pins before setup.' }
+            }
+            Write-Output "Verified existing $TgpioProfile TGPIO driver and profile. No rebinding required."
+            $skipTgpio = $true
+        }
+    }
 }
 Protect-Directory $base
 $lock = [IO.File]::Open((Join-Path $base 'setup.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
@@ -123,26 +148,20 @@ try {
         $acl.AddAccessRule($rule)
     }
     Set-Acl $policy $acl
-    if ($OperatorSid) {
-        $role = Join-Path $policy 'Operators'
-        if (-not (Test-Path $role)) { $null = New-Item $role -Force }
-        if ($ReadOnly) { Remove-ItemProperty $role -Name $OperatorSid -ErrorAction SilentlyContinue }
-        else { $null = New-ItemProperty $role -Name $OperatorSid -Value 1 -PropertyType DWord -Force }
-        $tgpioRole = Join-Path $policy 'TgpioOperators'
-        if ($TgpioConfiguration -and -not $ReadOnly) {
-            if (-not (Test-Path $tgpioRole)) { $null = New-Item $tgpioRole -Force }
-            $null = New-ItemProperty $tgpioRole -Name $OperatorSid -Value 1 -PropertyType DWord -Force
-        } elseif ($ReadOnly -and (Test-Path $tgpioRole)) {
-            Remove-ItemProperty $tgpioRole -Name $OperatorSid -ErrorAction SilentlyContinue
-        }
-        $maintainers = Join-Path $policy 'Maintainers'
-        if ($Maintenance -and -not $ReadOnly) {
-            if (-not (Test-Path $maintainers)) { $null = New-Item $maintainers -Force }
-            $null = New-ItemProperty $maintainers -Name $OperatorSid -Value 1 -PropertyType DWord -Force
-        } elseif (Test-Path $maintainers) {
-            Remove-ItemProperty $maintainers -Name $OperatorSid -ErrorAction SilentlyContinue
+    function Set-Role([string]$Name, [bool]$Enabled) {
+        $role = Join-Path $policy $Name
+        if ($Enabled) {
+            if (-not (Test-Path $role)) { $null = New-Item $role -Force }
+            $null = New-ItemProperty $role -Name $OperatorSid -Value 1 -PropertyType DWord -Force
+        } elseif ((Test-Path $role) -and (Get-Item $role).GetValueNames() -contains $OperatorSid) {
+            Remove-ItemProperty $role -Name $OperatorSid
         }
     }
+    if ($CardAccess -ne 0) {
+        Set-Role 'Operators' ($CardAccess -ge 2)
+        Set-Role 'Maintainers' ($CardAccess -eq 3)
+    }
+    if ($PinAccess -ne 0) { Set-Role 'TgpioOperators' ($PinAccess -eq 2) }
     Start-Service $service
     (Get-Service $service).WaitForStatus('Running',[TimeSpan]::FromSeconds(30))
     # Keep the standalone, signed setup for repair/removal through Installed Apps.
@@ -151,7 +170,7 @@ try {
     Copy-Item -LiteralPath $setup -Destination $installedSetup -Force
     $registrationTouched = $true
     if (-not (Test-Path $registration)) { $null = New-Item $registration -Force }
-    $values = @{DisplayName='Time Card Hardware Setup';DisplayVersion='1.55.0.0';Publisher='Ahmad Byagowi';
+    $values = @{DisplayName='Time Card Hardware Setup';DisplayVersion='1.56.0.0';Publisher='Ahmad Byagowi';
         HelpLink='mailto:clk@wiwistamp.com';InstallLocation=$target;
         UninstallString=('"'+$installedSetup+'" /uninstall');ModifyPath=('"'+$installedSetup+'"');NoModify=0;NoRepair=0}
     foreach ($key in $values.Keys) { Set-ItemProperty $registration $key $values[$key] }
@@ -185,7 +204,7 @@ public static class TimeCardDriverSetup {
         throw (New-Object ComponentModel.Win32Exception([Runtime.InteropServices.Marshal]::GetLastWin32Error()))
     }
     }
-    if ($TgpioProfile) {
+    if ($TgpioProfile -and !$skipTgpio) {
         & (Join-Path $payload 'Tgpio\Install-SignedDriver.ps1') -Profile $TgpioProfile | Write-Output
     }
     Write-Output ('Time Card hardware setup completed. Restart required: ' + $reboot)

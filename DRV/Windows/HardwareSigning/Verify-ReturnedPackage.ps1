@@ -3,7 +3,7 @@
 param([switch]$AllowUntimestampedTest)
 . (Join-Path $PSScriptRoot 'SigningCommon.ps1')
 $broker=Join-Path $PSScriptRoot 'TimeCardBroker.exe'
-$setup=Join-Path $PSScriptRoot 'TimeCardHardwareSetup-1.55.0-x64.exe'
+$setup=Join-Path $PSScriptRoot 'TimeCardHardwareSetup-1.56.0-x64.exe'
 $brokerSignature=Assert-Authenticode $broker
 $setupSignature=Assert-Authenticode $setup
 if(-not $AllowUntimestampedTest -and (!$brokerSignature.TimeStamperCertificate -or !$setupSignature.TimeStamperCertificate)){

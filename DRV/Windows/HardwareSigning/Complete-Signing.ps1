@@ -45,17 +45,17 @@ Copy-Item $broker (Join-Path $stage 'Broker\TimeCardBroker.exe')
 Copy-Item $tgpio (Join-Path $stage 'Tgpio') -Recurse
 Copy-Item (Join-Path $PSScriptRoot 'install-hardware-broker.ps1'),(Join-Path $PSScriptRoot 'LICENSES.txt') $stage
 $files=@(Get-ChildItem (Join-Path $stage 'Driver'),(Join-Path $stage 'Broker'),(Join-Path $stage 'Tgpio') -File -Recurse|ForEach-Object {[ordered]@{Path=$_.FullName.Substring($stage.Length+1);SHA256=(Get-FileHash $_.FullName).Hash}})
-[ordered]@{Version='1.55.0.0';DriverVersion='1.52.0.0';TgpioVersion='18.0.0.4';Qualification=$false;Files=$files}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $stage 'payload.json') -Encoding UTF8
+[ordered]@{Version='1.56.0.0';DriverVersion='1.52.0.0';TgpioVersion='18.0.0.4';Qualification=$false;Files=$files}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $stage 'payload.json') -Encoding UTF8
 $zip=Join-Path $PSScriptRoot 'HardwareSetup.payload.zip'
 if(Test-Path $zip){Remove-Item $zip}
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
 $compiler=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $unsigned=Join-Path $PSScriptRoot 'TimeCardHardwareSetup.unsigned.exe'
-& $compiler /nologo /target:winexe /platform:x64 /optimize+ /warnaserror+ "/out:$unsigned" "/win32manifest:$PSScriptRoot\Source\app.manifest" "/win32icon:$PSScriptRoot\Source\timecard-app.ico" "/resource:$zip,TimeCardHardwareSetup.Payload" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'Source\Program.cs')
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ /warnaserror+ "/out:$unsigned" "/win32manifest:$PSScriptRoot\Source\app.manifest" "/win32icon:$PSScriptRoot\Source\timecard-app.ico" "/resource:$zip,TimeCardHardwareSetup.Payload" /reference:System.dll /reference:System.Core.dll /reference:System.Management.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'Source\Program.cs') (Join-Path $PSScriptRoot 'Source\HardwarePlan.cs')
 if($LASTEXITCODE -ne 0){throw 'Production hardware setup compilation failed'}
-$setup=Join-Path $PSScriptRoot 'TimeCardHardwareSetup-1.55.0-x64.exe'
+$setup=Join-Path $PSScriptRoot 'TimeCardHardwareSetup-1.56.0-x64.exe'
 Copy-Item $unsigned $setup -Force
 Sign-Code $setup
 [ordered]@{Created=(Get-Date -Format o);QualifiedBrokerSHA256=$expected.UnsignedBrokerSHA256;SignedBrokerSHA256=(Get-FileHash $broker).Hash;UnsignedSetupSHA256=(Get-FileHash $unsigned).Hash;UnsignedSetupPayloadSHA256=(Get-NormalizedPeHash $unsigned);SetupSHA256=(Get-FileHash $setup).Hash;DriverVersion='1.52.0.0';BrokerVersion='1.55.0.0';ProductionBootstrap=$true;InstallerStillNeedsSigning=(!$CertificateThumbprint)}|ConvertTo-Json|Set-Content (Join-Path $PSScriptRoot 'signing-result.json') -Encoding UTF8
 if($CertificateThumbprint){& (Join-Path $PSScriptRoot 'Verify-ReturnedPackage.ps1')}
-else{Write-Output 'Production installer built with the signed broker. Sign TimeCardHardwareSetup-1.55.0-x64.exe, then run Verify-ReturnedPackage.ps1.'}
+else{Write-Output 'Production installer built with the signed broker. Sign TimeCardHardwareSetup-1.56.0-x64.exe, then run Verify-ReturnedPackage.ps1.'}
