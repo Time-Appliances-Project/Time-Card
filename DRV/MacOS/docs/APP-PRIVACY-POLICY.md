@@ -1,13 +1,13 @@
-# Time Card Control Center privacy policy
+# Time Card Studio privacy policy
 
 Effective September 7, 2026.
 
-Time Card Control Center is a free macOS application. This policy describes
+Time Card Studio is a free macOS application. This policy describes
 the native macOS app and its included Time Card driver.
 
 ## Local hardware information
 
-Time Card Control Center reads information from Time Card hardware, attached
+Time Card Studio reads information from Time Card hardware, attached
 GNSS receivers, atomic clocks, motion sensors and serial devices to provide
 the functions you use. This may include precise GNSS coordinates, device serial
 numbers, timing measurements, sensor readings and the contents of serial
@@ -64,4 +64,4 @@ chosen to send, contact Ahmad Byagowi at
 [ahmadexp@gmail.com](mailto:ahmadexp@gmail.com).
 
 This policy will be updated when the app's data practices change. For help
-using the app, see [Time Card Control Center support](APP-SUPPORT.md).
+using the app, see [Time Card Studio support](APP-SUPPORT.md).

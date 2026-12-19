@@ -1,17 +1,17 @@
-# Time Card Control Center support
+# Time Card Studio support
 
-Time Card Control Center is a free, native macOS app for Time Card hardware
+Time Card Studio is a free, native macOS app for Time Card hardware
 diagnostics and configuration. Brought to you by Ahmad Byagowi.
 
 ## Contact
 
 Email [ahmadexp@gmail.com](mailto:ahmadexp@gmail.com) for help with the macOS app
-or questions about privacy. Use a subject such as **Time Card Control Center
+or questions about privacy. Use a subject such as **Time Card Studio
 support** and describe the issue and what you expected to happen.
 
 Useful details include:
 
-- App version and build from About Time Card Control Center.
+- App version and build from About Time Card Studio.
 - macOS version and Mac model.
 - Time Card variant, FPGA firmware version and attached peripheral model.
 - Steps to reproduce the issue and the exact error message.
