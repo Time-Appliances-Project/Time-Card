@@ -1,5 +1,8 @@
 To save spec as PDF - select text below (including images) -> right click -> Print -> Save as PDF
 # Time Card
+
+[Code signing policy](CODE_SIGNING.md) for Time Card Studio and Hardware Setup on Windows.
+
 #### Spec revision № 1.0
 Time Card is the heart of the [Open Time Server](http://www.opentimeserver.com) Project.
 

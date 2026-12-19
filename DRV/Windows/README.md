@@ -4,6 +4,8 @@ Author: Ahmad Byagowi. Support: clk@wiwistamp.com.
 
 ## Download and install
 
+[Code signing policy](../../CODE_SIGNING.md)
+
 **[Get Time Card Studio from Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ)**
 
 For live hardware, first download **[Time Card Hardware Setup 1.53.0 for Windows x64](https://github.com/Time-Appliances-Project/Time-Card/releases/download/windows-control-center-v1.53.0/TimeCardHardwareSetup-1.53.0-x64.exe)**.

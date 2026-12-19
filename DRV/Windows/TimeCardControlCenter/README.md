@@ -2,10 +2,12 @@
 
 Windows application author: Ahmad Byagowi
 
+[Code signing policy](../../../CODE_SIGNING.md)
+
 **Offline release**. Extract the complete Windows x64 ZIP into a new folder
 and open `TimeCardStudio.exe`. Keep `TimeCardStudio.exe.config` and the bundled
 hardware installer beside the app. On a supported motherboard, select
-**Set up hardware** if prompted and approve the verified ASIX installer.
+**Set up hardware** if prompted and check the installer publisher against the release notes before approving.
 See [Getting started](GettingStarted.txt) for setup, permissions and repairs.
 
 **[Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ)**.

@@ -1,0 +1,146 @@
+name: Time Card Studio offline signing
+
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Request SignPath approval for this reviewed master build
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-signpath-${{ inputs.sign && 'release' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: powershell
+        working-directory: DRV/Windows
+    outputs:
+      pair: ${{ steps.pair.outputs.artifact-id }}
+      notices: ${{ steps.notices.outputs.artifact-id }}
+    steps:
+      - name: Require opt-in and a new run on the protected release branch
+        if: >-
+          inputs.sign && (github.repository != 'Time-Appliances-Project/Time-Card' ||
+          github.ref != 'refs/heads/master' || !github.ref_protected ||
+          github.run_attempt != 1 || vars.STUDIO_SIGNPATH_ENABLED != 'true')
+        working-directory: .
+        run: throw 'Signing is disabled or this source is ineligible'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build native library and desktop tools
+        shell: cmd
+        run: build-gui.cmd release
+      - name: Run Windows regressions
+        run: |
+          .\tools\test-tgpio.ps1
+          .\tools\test-studio-archive.ps1
+          .\tools\test-control-center-product.ps1
+          .\tools\test-native-discipline.ps1
+          .\tools\test-hardware-broker.ps1
+          .\tools\test-multi-card-control-center.ps1
+      - name: Build installer first and bind its identity into offline Studio
+        env:
+          SIGN: ${{ inputs.sign }}
+        run: |
+          $release = $env:SIGN -eq 'true'
+          .\SignPath\Prepare.ps1 -ForSigning:$release
+          .\package-studio-offline.ps1 -BuildOnly -SkipBuild -SignPathBuild
+          .\SignPath\Stage.ps1 -ForSigning:$release
+          .\SignPath\Test.ps1
+      - name: Upload only the two signing targets
+        if: inputs.sign
+        id: pair
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-studio-pair
+          path: DRV/Windows/out/signpath-input/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Preserve configuration and license files outside signing
+        if: inputs.sign
+        id: notices
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: studio-notices
+          path: |
+            DRV/Windows/out/offline-signing-input/TimeCardStudio.exe.config
+            DRV/Windows/out/offline-signing-input/THIRD_PARTY_NOTICES.md
+            DRV/Windows/out/offline-signing-input/MINICOD-LICENSE.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    if: >-
+      inputs.sign && github.repository == 'Time-Appliances-Project/Time-Card' &&
+      github.ref == 'refs/heads/master' && github.ref_protected &&
+      github.run_attempt == 1 && vars.STUDIO_SIGNPATH_ENABLED == 'true'
+    environment: studio-signpath
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-2022
+    timeout-minutes: 85
+    steps:
+      - name: Check configuration before requesting signatures
+        shell: powershell
+        env:
+          ORG_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          POLICY: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          CONFIG: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          PAIR: ${{ needs.build.outputs.pair }}
+          NOTICES: ${{ needs.build.outputs.notices }}
+        run: |
+          foreach ($value in $env:ORG_ID,$env:PROJECT,$env:POLICY,$env:CONFIG,$env:PAIR,$env:NOTICES) {
+              if ([string]::IsNullOrWhiteSpace($value)) { throw 'Incomplete signing configuration' }
+          }
+      - name: Request manual approval for this run's artifact
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ needs.build.outputs.pair }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ${{ runner.temp }}/studio-return
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.pair }}
+          merge-multiple: true
+          path: DRV/Windows/out/signpath-input
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.notices }}
+          merge-multiple: true
+          path: DRV/Windows/out/notices
+      - name: Verify both returns before packaging
+        shell: powershell
+        working-directory: DRV/Windows
+        run: |
+          Move-Item -LiteralPath "$env:RUNNER_TEMP\studio-return" -Destination '.\out\signpath-return'
+          .\SignPath\Verify.ps1
+      - name: Retain verified files for testing without publishing a release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-studio-1.56.0-x64
+          path: DRV/Windows/out/verified/
+          if-no-files-found: error
+          retention-days: 7

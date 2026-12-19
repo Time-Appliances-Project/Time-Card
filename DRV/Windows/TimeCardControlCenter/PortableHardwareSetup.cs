@@ -8,12 +8,14 @@ using System.Security.Cryptography.X509Certificates;
 namespace TimeCardControlCenter
 {
     // Compiled only into the offline desktop bundle, never the Store app.
-    internal static class PortableHardwareSetup
+    internal static partial class PortableHardwareSetup
     {
         internal const string FileName = "TimeCardHardwareSetup-1.56.0-x64.exe";
+#if !SIGNPATH_SETUP
         private const string QualifiedHash = "BA95CEA8A88BCE1409C09F6DB26CD4F1E5BEDFE0006E8E5CDF1C319E0D084870";
         private const int QualifiedLength = 1222656;
         private const string Publisher = "C2A048A48112DB11675154BCADEF66488F5B74C9";
+#endif
 
         [StructLayout(LayoutKind.Sequential)]
         private struct FileInfo
@@ -51,7 +53,12 @@ namespace TimeCardControlCenter
                 if (WinVerifyTrust(new IntPtr(-1), ref action, ref data) != 0)
                     throw new InvalidDataException("Windows could not verify the Hardware Setup signature.");
                 using (var cert = new X509Certificate2(X509Certificate.CreateFromSignedFile(path)))
+#if SIGNPATH_SETUP
+                using (var sha = SHA256.Create())
+                    if (BitConverter.ToString(sha.ComputeHash(cert.RawData)).Replace("-", "") != Publisher)
+#else
                     if (cert.Thumbprint != Publisher)
+#endif
                         throw new InvalidDataException("Hardware Setup has an unexpected publisher.");
             }
             finally

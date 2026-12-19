@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 [CmdletBinding()]
-param([string]$CertificateThumbprint,[string]$TimestampUrl,[switch]$MachineStore,[string]$SignTool)
+param([string]$CertificateThumbprint,[string]$TimestampUrl,[switch]$MachineStore,[string]$SignTool,[switch]$ReusePublishedBroker)
 . (Join-Path $PSScriptRoot 'SigningCommon.ps1')
 if(-not $SignTool){$SignTool=Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe"|Sort-Object FullName -Descending|Select-Object -First 1 -ExpandProperty FullName}
 if(-not $SignTool){throw 'Windows SDK SignTool is required'}
@@ -15,13 +15,25 @@ function Sign-Code([string]$Path) {
 }
 $original=Join-Path $PSScriptRoot 'TimeCardBroker.unsigned.exe'
 $broker=Join-Path $PSScriptRoot 'TimeCardBroker.exe'
-$expected=Get-Content (Join-Path $PSScriptRoot 'qualification.json') -Raw|ConvertFrom-Json
-if((Get-FileHash $original).Hash -ne $expected.UnsignedBrokerSHA256){throw 'Qualified broker source hash mismatch'}
-if(!(Test-Path $broker)){Copy-Item $original $broker}
-Assert-SameExecutable $original $broker
-Sign-Code $broker
-$null=Assert-Authenticode $broker
-Assert-SameExecutable $original $broker
+if ($ReusePublishedBroker) {
+    if ($CertificateThumbprint -or $TimestampUrl -or $MachineStore) { throw 'Published broker must never be re-signed' }
+    if ((Get-FileHash -LiteralPath $broker).Hash -ne '72E8EBE1BCD1906BAB7DCD2A080D20B4B89C0ECB11368F7BD16F97B5CBBFCFF1') {
+        throw 'Expected the unchanged signed broker from Hardware Setup 1.55.0'
+    }
+    $signature = Assert-Authenticode $broker
+    if (!$signature.TimeStamperCertificate -or $signature.SignatureType -ne 'Authenticode' -or
+        $signature.SignerCertificate.Thumbprint -ne 'C2A048A48112DB11675154BCADEF66488F5B74C9') { throw 'Unexpected broker signer' }
+    # This path verifies the published file directly. There is no local unsigned broker input.
+    $expected = @{ UnsignedBrokerSHA256 = $null }
+} else {
+    $expected=Get-Content (Join-Path $PSScriptRoot 'qualification.json') -Raw|ConvertFrom-Json
+    if((Get-FileHash $original).Hash -ne $expected.UnsignedBrokerSHA256){throw 'Qualified broker source hash mismatch'}
+    if(!(Test-Path $broker)){Copy-Item $original $broker}
+    Assert-SameExecutable $original $broker
+    Sign-Code $broker
+    $null=Assert-Authenticode $broker
+    Assert-SameExecutable $original $broker
+}
 $driver=Join-Path $PSScriptRoot 'Driver'
 $driverHashes=Get-Content (Join-Path $PSScriptRoot 'driver-hashes.json') -Raw|ConvertFrom-Json
 foreach($entry in $driverHashes.Files){if((Get-FileHash (Join-Path $driver $entry.Path)).Hash -ne $entry.SHA256){throw 'Certified driver package changed'}}

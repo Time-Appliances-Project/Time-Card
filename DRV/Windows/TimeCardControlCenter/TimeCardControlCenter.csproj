@@ -35,6 +35,7 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(BundleHardwareSetup)' == 'true'">
     <DefineConstants>$(DefineConstants);PORTABLE_HARDWARE_SETUP</DefineConstants>
+    <DefineConstants Condition="'$(SignPathBuild)' == 'true'">$(DefineConstants);SIGNPATH_SETUP</DefineConstants>
     <OutputPath>bin\Portable\</OutputPath>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
@@ -103,6 +104,7 @@
     <Compile Include="TgpioClient.cs" />
     <Compile Include="TgpioSetup.cs" />
     <Compile Include="MainWindow.Tgpio.cs" />
+    <Compile Include="..\out\SignPathIdentity.cs" Condition="'$(BundleHardwareSetup)' == 'true' and '$(SignPathBuild)' == 'true'" />
     <Compile Include="PortableHardwareSetup.cs" Condition="'$(BundleHardwareSetup)' == 'true'" />
     <Compile Include="TgpioClock.cs" />
     <Compile Include="TgpioWorkspace.cs" />

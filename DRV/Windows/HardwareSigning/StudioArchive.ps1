@@ -2,7 +2,7 @@
 function Write-StudioArchive {
     param(
         [string]$Destination, [string]$Studio, [string]$Setup,
-        [string]$QualifiedDirectory, [string]$WindowsRoot
+        [string]$QualifiedDirectory, [string]$WindowsRoot, [switch]$Foundation
     )
     $ErrorActionPreference = 'Stop'
     $files = [ordered]@{
@@ -14,6 +14,15 @@ function Write-StudioArchive {
         'LICENSE.md' = Join-Path $WindowsRoot '..\..\LICENSE.md'
         'GettingStarted.txt' = Join-Path $WindowsRoot 'TimeCardControlCenter\GettingStarted.txt'
         'TGPIO.md' = Join-Path $WindowsRoot 'TimeCardControlCenter\TGPIO.md'
+    }
+    if ($Foundation) {
+        foreach ($name in 'GettingStarted.txt', 'TGPIO.md') {
+            $source = Get-Content -LiteralPath $files[$name] -Raw -Encoding UTF8
+            if (!$source.Contains('ASIX Electronics Corporation')) { throw "Review publisher instructions in $name" }
+            $files[$name] = Join-Path $QualifiedDirectory $name
+            $source.Replace('ASIX Electronics Corporation', 'SignPath Foundation') |
+                Set-Content -LiteralPath $files[$name] -Encoding UTF8
+        }
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $temp = "$Destination.$([Guid]::NewGuid()).tmp"
