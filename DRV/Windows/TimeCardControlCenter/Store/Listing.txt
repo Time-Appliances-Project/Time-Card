@@ -21,7 +21,7 @@ Local PCIe Time Card requirements
 Windows 11 x64, a supported PCIe Time Card, and the separate Time Card Hardware Setup package. An administrator runs that setup once to install the Microsoft-signed Time Card 1.52 driver (ABI 15) and the Time Card Hardware Broker service, and assign account permissions. The Store app runs with normal user permissions. Demo mode requires neither component.
 
 Download the signed hardware setup here
-https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.56.0
+https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0
 
 Remote hardware requirements
 The client PC needs Windows OpenSSH Client and an existing SSH key with a verified host identity. The hardware host needs its native Time Card driver, a compatible remote helper and administrator-configured SSH access. The Windows helper is included in this Store package. macOS and Linux host setup is documented in the project repository. No local Time Card or driver is required on a remote-only client. Remote access is read-only by default. Supported configuration changes require an explicit review and confirmation. Remote raw PHC readings do not establish UTC accuracy or synchronization.
@@ -33,6 +33,6 @@ Hardware information is processed on your client and the hardware host you selec
 Developed by Ahmad Byagowi. Hardware setup and support: clk@wiwistamp.com.
 
 Release notes
-Version 1.56.0 checks TGPIO readiness and shows setup guidance for supported motherboards. Studio connects automatically when the separate hardware setup finishes while the panel is waiting.
+Version 1.56.0 starts the live satellite sky map when you open GNSS on a supported local Time Card. Watch signal strength and see which satellites are used in the fix. Pause or resume the map at any time. The TGPIO panel now checks setup readiness and connects automatically after Hardware Setup completes.
 
 On WiWi Time Cards without FPGA fix status, the GNSS indicator turns green on a valid receiver fix and amber if updates stop. Studio also maps WiWi LED fault reports to the correct channels.

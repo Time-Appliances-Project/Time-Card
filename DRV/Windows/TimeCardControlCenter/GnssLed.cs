@@ -5,7 +5,7 @@ using System.Diagnostics;
 
 namespace TimeCardControlCenter
 {
-    // Per connection, never shared across devices. The WiWi FPGA can expose
+    // Shared passive receiver for the sky map and WiWi indicator. The FPGA can expose
     // the receiver UART without exposing the optional GNSS summary registers.
     internal sealed class GnssLed
     {
@@ -19,6 +19,10 @@ namespace TimeCardControlCenter
         private State receiver;
         internal int Satellites { get; private set; }
         internal uint? Epoch { get { return lastEpoch; } }
+
+        internal byte[] Sky { get; private set; }
+        internal byte[] Navigation { get; private set; }
+        internal uint? SkyEpoch { get; private set; }
 
         private static readonly uint[] WiWiChannels = { 4u, 5u, 2u, 3u, 0u, 1u };
 
@@ -60,7 +64,7 @@ namespace TimeCardControlCenter
 
         internal State Latest { get { return Current(clock.ElapsedMilliseconds); } }
 
-        // Feed only complete, checksum-validated messages from port 0. Do not
+        // Consume only complete, checksum-validated messages. Do not
         // extend the lifetime of a fix by replaying a cached navigation epoch.
         internal void Feed(byte[] bytes, long now)
         {
@@ -69,12 +73,24 @@ namespace TimeCardControlCenter
             byte[] p;
             while (TimeCardClient.TryTakeUbxFrame(buffer, out cls, out id, out p))
             {
-                if (cls != 1 || id != 7 || p.Length != 92) continue;
+                if (cls != 1) continue;
+                if (id == 0x35 && p.Length >= 8 && p[4] == 1 && p.Length == 8 + 12 * p[5])
+                {
+                    uint next = BitConverter.ToUInt32(p, 0);
+                    if (next >= 604800000u || next == SkyEpoch ||
+                        (SkyEpoch.HasValue && (next + 604800000u - SkyEpoch.Value) % 604800000u > 302400000u))
+                        continue;
+                    SkyEpoch = next;
+                    Sky = p;
+                    continue;
+                }
+                if (id != 7 || p.Length != 92) continue;
                 uint epoch = BitConverter.ToUInt32(p, 0);
                 if (epoch >= 604800000u || epoch == lastEpoch) continue;
                 if (lastEpoch.HasValue && Current(now) != State.Unknown &&
                     (epoch + 604800000u - lastEpoch.Value) % 604800000u > 302400000u)
                     continue;
+                Navigation = p;
                 lastEpoch = epoch;
                 lastUpdate = now;
                 Satellites = p[23];
@@ -93,9 +109,9 @@ namespace TimeCardControlCenter
         // Drop queued data at start and after a gap. Read only what is already
         // available, without transmitting, changing baud or holding the bus
         // while waiting for the next one-second navigation cycle.
-        internal void Poll(TimeCardClient card)
+        internal bool Poll(TimeCardClient card, uint port = 0)
         {
-            if (card.GetDisciplineLease().IsActive) { Pause(); return; }
+            if (card.GetDisciplineLease().IsActive) { Pause(); return false; }
             long start = clock.ElapsedMilliseconds;
             if (lastUpdate >= 0 && start - lastUpdate >= LifetimeMs)
             {
@@ -104,14 +120,15 @@ namespace TimeCardControlCenter
             }
             for (int i = 0; i < 40 && clock.ElapsedMilliseconds - start < 350; ++i)
             {
-                var part = card.ReadUart(0, 256, 0);
+                var part = card.ReadUart(port, 256, 0);
                 if (drained && part.Data.Length > 0) Feed(part.Data, clock.ElapsedMilliseconds);
-                if (part.Data.Length < 256) { drained = true; return; }
+                if (part.Data.Length < 256) { drained = true; return true; }
             }
             // A full queue may still contain old fixes. Drain to a known
             // boundary before trusting any new observations.
             Pause();
             lastUpdate = -1;
+            return true;
         }
     }
 }

@@ -858,7 +858,7 @@
                                             <StackPanel>
                                                 <TextBlock Text="u-blox receiver configuration" Style="{StaticResource SectionTitle}" />
                                                 <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                                    <TextBlock x:Name="UbloxModuleText" Text="Receiver not queried" FontFamily="Segoe UI Semibold" />
+                                                    <TextBlock x:Name="UbloxModuleText" Text="Refresh for receiver details" FontFamily="Segoe UI Semibold" />
                                                     <TextBlock Text="  ·  " Foreground="{DynamicResource MutedBrush}" />
                                                     <TextBlock x:Name="UbloxFirmwareText" Text="Firmware unknown" Foreground="{DynamicResource MutedBrush}" />
                                                 </StackPanel>
@@ -919,9 +919,15 @@
                                             <TextBlock Text="North-up polar view from UBX-NAV-SAT: zenith is centered and the horizon is the outer ring. Marker size follows C/N₀."
                                                        Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0" />
                                         </StackPanel>
-                                        <TextBlock x:Name="UbloxSkyMapStatusText" Grid.Column="1" Text="AWAITING UBX-NAV-SAT"
-                                                   Foreground="{DynamicResource GoldBrush}" FontFamily="Segoe UI Semibold" FontSize="10"
-                                                   VerticalAlignment="Top" Margin="18,3,0,0" />
+                                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <TextBlock x:Name="SkyMode" Text="Waiting for receiver" VerticalAlignment="Center" Margin="10,0" FontSize="12" />
+                                                <Button x:Name="SkyToggle" Content="Pause map" Click="SkyToggle_Click" IsEnabled="False" Padding="12,5" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="UbloxSkyMapStatusText" HorizontalAlignment="Right" Text="AWAITING UBX-NAV-SAT"
+                                                       Foreground="{DynamicResource GoldBrush}" FontFamily="Segoe UI Semibold" FontSize="10"
+                                                       VerticalAlignment="Top" Margin="18,3,0,0" />
+                                        </StackPanel>
                                     </Grid>
                                     <Grid Grid.Row="1" Margin="0,16,0,0">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="1*" /><ColumnDefinition Width="330" /></Grid.ColumnDefinitions>

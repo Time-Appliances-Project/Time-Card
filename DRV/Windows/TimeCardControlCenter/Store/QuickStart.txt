@@ -70,8 +70,16 @@ Third-party notices and license files are included with the app.
 
 Microsoft Store:
 https://apps.microsoft.com/detail/9NQJ789T89VQ
-Signed hardware setup:
-https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.56.0
+Signed Hardware Setup 1.55.0
+https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0
+
+Live satellite sky map
+Open GNSS on a connected Time Card with configuration access. The selected
+receiver must stream UBX NAV-SAT at the current UART settings. The map
+updates automatically. A white ring marks a satellite used in the fix.
+Choose Pause map to hold the display or leave GNSS to stop the map.
+For external serial readers, also disable automatic LED mapping on WiWi.
+Refresh u-blox queries receiver details and configuration separately.
 
 WiWi GNSS indicator
 Automatic status mapping uses UART 0 if the FPGA lacks GNSS fix status.

@@ -80,3 +80,54 @@ Assert-BlueFlag 0 0 0 0x6000 $false
 Assert-BlueFlag 1 0 0 0x4000 $false
 Assert-BlueFlag 0 0 0 0 $false
 'PASS WiWi OUT15 idle, driven, combined fault and other LED cases'
+
+# Replay the shared passive reader used by the live sky map.
+function New-SatelliteFrame([uint32]$epoch,[byte]$version=1,[byte]$count=1) {
+    $bytes = [byte[]]::new(28)
+    ([byte[]](181,98,1,53,20,0)).CopyTo($bytes,0)
+    [BitConverter]::GetBytes($epoch).CopyTo($bytes,6)
+    $bytes[10]=$version
+    $bytes[11]=$count
+    # GPS 12, 42 dB-Hz, 35 degrees elevation, 270 degrees azimuth, used.
+    ([byte[]](0,12,42,35,14,1,0,0,8,0,0,0)).CopyTo($bytes,14)
+    $a=0
+    $b=0
+    for ($i=2;$i -lt 26;$i++) {
+        $a=($a+$bytes[$i]) -band 255
+        $b=($b+$a) -band 255
+    }
+    $bytes[26]=$a
+    $bytes[27]=$b
+    return ,$bytes
+}
+$state=[Activator]::CreateInstance($policy,$true)
+$sky=$policy.GetProperty('Sky',$flags)
+$time=$policy.GetProperty('SkyEpoch',$flags)
+$bad=New-SatelliteFrame 1000
+$bad[27]=$bad[27] -bxor 1
+Add-Frame $bad 0
+Add-Frame (New-SatelliteFrame 1000 2) 1
+Add-Frame (New-SatelliteFrame 1000 1 2) 2
+Add-Frame (New-SatelliteFrame 604800000) 3
+if($null -ne $sky.GetValue($state,$null)){throw 'Malformed sky accepted'}
+$frame=New-SatelliteFrame 604799000
+Add-Frame $frame[0..13] 10
+if($null -ne $sky.GetValue($state,$null)){throw 'Partial sky accepted'}
+Add-Frame $frame[14..27] 11
+$first=$sky.GetValue($state,$null)
+if($time.GetValue($state,$null) -ne 604799000){throw 'Split sky frame lost'}
+Add-Frame $frame 12
+Add-Frame (New-SatelliteFrame 604798000) 13
+if(![object]::ReferenceEquals($first,$sky.GetValue($state,$null))){throw 'Stale satellite data replaced fresh data'}
+Add-Frame (New-SatelliteFrame 0) 14
+Add-Frame (New-PvtFrame 0 3 1 1) 15
+if($time.GetValue($state,$null) -ne 0){throw 'Sky week rollover failed'}
+Assert-Indicator 15 Locked '0,180,30'
+$factory=$assembly.GetType('TimeCardControlCenter.UbloxClient',$true).GetMethod('SkySnapshot',$flags)
+$snap=$factory.Invoke($null,@($sky.GetValue($state,$null),$policy.GetProperty('Navigation',$flags).GetValue($state,$null)))
+$sat=$snap.Satellites[0]
+if(!$snap.FixValid -or $snap.SatellitesVisible -ne 1 -or !$sat.IsUsed -or $sat.AzimuthDegrees -ne 270 -or $sat.ElevationDegrees -ne 35 -or $sat.CarrierToNoise -ne 42){throw 'Incorrect live geometry or fix'}
+Add-Frame (New-SatelliteFrame 1000) 16
+$mixed=$factory.Invoke($null,@($sky.GetValue($state,$null),$policy.GetProperty('Navigation',$flags).GetValue($state,$null)))
+if($mixed.FixValid){throw 'Unrelated receiver epochs were combined'}
+'PASS NAV-SAT checksum, version, length, fragments, duplicate, order, rollover, geometry and NAV-PVT pairing'
