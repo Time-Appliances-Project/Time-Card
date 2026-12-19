@@ -768,6 +768,15 @@ namespace TimeCardControlCenter
             }
         }
 
+        internal static UbloxReceiverSnapshot SkySnapshot(byte[] satellites, byte[] navigation)
+        {
+            var snapshot = new UbloxReceiverSnapshot(new Dictionary<uint, ulong>(), new List<string>());
+            ParseSatellites(satellites, snapshot);
+            if (navigation != null && ReadUInt32(navigation, 0) == ReadUInt32(satellites, 0))
+                ParseNavigation(navigation, snapshot);
+            return snapshot;
+        }
+
         private static void ParseSatellites(byte[] payload, UbloxReceiverSnapshot snapshot)
         {
             if (payload.Length < 8)

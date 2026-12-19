@@ -122,6 +122,7 @@
     <Compile Include="TimeCardClient.cs" />
     <Compile Include="TimeCardDeviceSelection.cs" />
     <Compile Include="GnssLed.cs" />
+    <Compile Include="MainWindow.Sky.cs" />
     <Compile Include="UbloxClient.cs" />
     <Compile Include="UbloxStreamDecoder.cs" />
     <Compile Include="TimeCardBrokerTransport.cs" />

@@ -3,7 +3,9 @@ Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
 Product: 9NQJ789T89VQ
 
-This update clarifies TGPIO setup and separates PCIe status from the motherboard timing workspace. The app uses the existing identity and the previously approved runFullTrust capability.
+This update adds a live GNSS sky map, clarifies TGPIO setup and separates PCIe status from the motherboard timing workspace. The app uses the existing identity and the previously approved runFullTrust capability.
+
+On a supported local Time Card with broker configuration access and a receiver streaming UBX NAV-SAT, open GNSS. The map listens without changing the baud rate or sending commands. Pause and resume, or leave and reopen GNSS to restart. The UART monitor and clock discipline take priority. With read-only access, Studio displays the permission requirement. The existing Refresh u-blox button requests receiver configuration separately.
 
 On WiWi cards without FPGA fix telemetry, automatic GNSS status mapping listens to UART 0 without sending receiver commands. With configuration permission, enable Automatic status mapping in the I2C and LED workspace. A valid fix turns the indicator green. It returns to amber after five seconds without fresh data. Disable automatic mapping before using an external UART reader. The GNSS tooltip distinguishes an isolated OUT15 short flag while blue is off from a fault while driven.
 
@@ -19,4 +21,4 @@ Remote Time Card uses existing SSH keys and strict host verification. Forwarding
 
 To test without hardware, open Settings and select Demo. Open TGPIO Control Panel to view compatibility information. A supported board with a missing service shows the expected profile and an Open setup guide button. It opens documentation in the default browser. The Store app never downloads or starts the installer. With the panel open after requesting guidance, Studio checks the verified local broker every five seconds for up to five minutes and starts monitoring when ready. Leaving the panel stops these checks. No sign-in, purchases or hardware changes are required to view the guidance.
 
-The separate signed installer is available at https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.56.0.
+The existing signed Hardware Setup 1.55.0 is available at https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0.

@@ -514,6 +514,7 @@ namespace TimeCardControlCenter
                     await ConnectAsync();
                 return;
             }
+            await RefreshSkyAsync();
             await RefreshSnapshotAsync(false);
             if (SensorsPage.Visibility == Visibility.Visible ||
                 TelemetryPage.Visibility == Visibility.Visible)
@@ -1782,6 +1783,7 @@ namespace TimeCardControlCenter
                 lastUbloxSnapshot = null;
                 lastUbloxPort = null;
                 lastUbloxBaud = null;
+                skyFrame = null;
                 RenderUbloxSkyMap(null);
                 SetUbloxConfigurationEnabled(false);
                 UbloxConnectionText.Text = "RECEIVER UNAVAILABLE";
@@ -1807,30 +1809,20 @@ namespace TimeCardControlCenter
             lastUbloxSnapshot = null;
             lastUbloxPort = null;
             lastUbloxBaud = null;
-            RenderUbloxSkyMap(null);
+            ResetSky();
             SetUbloxConfigurationEnabled(false);
             UbloxConnectionText.Text = "REFRESH REQUIRED";
             UbloxConnectionText.Foreground = (Brush)FindResource("GoldBrush");
         }
 
-        private void ApplyUbloxSnapshot(UbloxReceiverSnapshot snapshot)
+        private void ShowNavigationMetrics(UbloxReceiverSnapshot snapshot)
         {
-            UbloxModuleText.Text = string.IsNullOrWhiteSpace(snapshot.Module) ?
-                "u-blox receiver" : snapshot.Module;
-            UbloxFirmwareText.Text = string.Format(CultureInfo.InvariantCulture,
-                "{0} · protocol {1}", snapshot.Firmware, snapshot.ProtocolVersion);
-
             UbloxFixText.Text = UbloxFixName(snapshot.FixType);
             UbloxFixText.Foreground = snapshot.FixValid ?
                 (Brush)FindResource("AccentBrush") : (Brush)FindResource("GoldBrush");
             UbloxFixDetailText.Text = snapshot.FixValid ?
                 (snapshot.DifferentialSolution ? "Valid differential solution" : "Valid navigation solution") :
                 "Fix not currently valid";
-            UbloxSatelliteText.Text = string.Format(CultureInfo.InvariantCulture,
-                "{0} / {1}", snapshot.SatellitesUsed, snapshot.SatellitesVisible);
-            UbloxConstellationText.Text = string.IsNullOrWhiteSpace(snapshot.ConstellationSummary) ?
-                "Constellations unavailable" : snapshot.ConstellationSummary +
-                string.Format(CultureInfo.InvariantCulture, " · C/N₀ {0:N1} dB-Hz", snapshot.AverageCno);
             UbloxUtcText.Text = snapshot.Utc.HasValue ?
                 snapshot.Utc.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : "-";
             UbloxTimeAccuracyText.Text = snapshot.Utc.HasValue ?
@@ -1845,10 +1837,36 @@ namespace TimeCardControlCenter
                 string.Format(CultureInfo.InvariantCulture, "{0:F7}, {1:F7} · pDOP {2:N2}",
                     snapshot.Latitude, snapshot.Longitude, snapshot.PositionDop) :
                 "Position unavailable";
+        }
+
+        private void ShowSatelliteMetrics(UbloxReceiverSnapshot snapshot)
+        {
+            UbloxSatelliteText.Text = string.Format(CultureInfo.InvariantCulture,
+                "{0} / {1}", snapshot.SatellitesUsed, snapshot.SatellitesVisible);
+            UbloxConstellationText.Text = string.IsNullOrWhiteSpace(snapshot.ConstellationSummary) ?
+                "Constellations unavailable" : snapshot.ConstellationSummary +
+                string.Format(CultureInfo.InvariantCulture, " · C/N₀ {0:N1} dB-Hz", snapshot.AverageCno);
+        }
+
+        private void ApplyUbloxSnapshot(UbloxReceiverSnapshot snapshot)
+        {
+            UbloxModuleText.Text = string.IsNullOrWhiteSpace(snapshot.Module) ?
+                "u-blox receiver" : snapshot.Module;
+            UbloxFirmwareText.Text = string.Format(CultureInfo.InvariantCulture,
+                "{0} · protocol {1}", snapshot.Firmware, snapshot.ProtocolVersion);
+
+            ShowNavigationMetrics(snapshot);
+            ShowSatelliteMetrics(snapshot);
             UbloxSignalSupportText.Text = "Reported support: " +
                 (string.IsNullOrWhiteSpace(snapshot.SupportedGnss) ? "not reported" : snapshot.SupportedGnss);
             ApplyUbloxTimingSnapshot(snapshot);
-            RenderUbloxSkyMap(snapshot);
+            if (skyVisible)
+            {
+                skyFrame = snapshot;
+                RenderUbloxSkyMap(snapshot);
+                if (!skyPaused) skyAge.Restart();
+                SkyState(skyPaused ? "Paused · snapshot" : "Receiver snapshot", false);
+            }
 
             UbloxRatePanel.IsEnabled = snapshot.RateConfigurationSupported;
             UbloxSignalPanel.IsEnabled = snapshot.SignalConfigurationSupported;
@@ -2003,7 +2021,7 @@ namespace TimeCardControlCenter
         {
             if (UbloxSkyMapCanvas == null || UbloxSatelliteListPanel == null)
                 return;
-            RenderUbloxSkyMap(lastUbloxSnapshot);
+            RenderUbloxSkyMap(skyFrame);
         }
 
         private void RenderUbloxSkyMap(UbloxReceiverSnapshot snapshot)
@@ -2063,7 +2081,7 @@ namespace TimeCardControlCenter
                 new List<UbloxSatelliteInfo>().AsReadOnly() : snapshot.Satellites;
             List<UbloxSatelliteInfo> plotted = satellites.Where(satellite =>
                 satellite.ElevationDegrees >= 0 && satellite.ElevationDegrees <= 90 &&
-                satellite.AzimuthDegrees >= 0).ToList();
+                satellite.AzimuthDegrees >= 0 && satellite.AzimuthDegrees <= 360).ToList();
 
             foreach (UbloxSatelliteInfo satellite in plotted
                 .OrderBy(item => item.IsUsed ? 1 : 0)
@@ -2114,7 +2132,7 @@ namespace TimeCardControlCenter
             }
 
             if (plotted.Count == 0)
-                AddSkyMapText(canvas, snapshot == null ? "REFRESH RECEIVER" :
+                AddSkyMapText(canvas, snapshot == null ? "WAITING FOR NAV-SAT" :
                     "NO SATELLITES ABOVE HORIZON", centerX - 79, centerY - 8,
                     mutedBrush, 10, FontWeights.SemiBold);
 
@@ -2124,7 +2142,7 @@ namespace TimeCardControlCenter
                 UbloxSkyMapStatusText.Text = "AWAITING UBX-NAV-SAT";
                 UbloxSkyMapStatusText.Foreground = (Brush)FindResource("GoldBrush");
                 UbloxSkyMapSummaryText.Text =
-                    "Refresh the selected receiver to load satellite geometry.";
+                    "Live plotting uses the existing receiver settings. Use Refresh u-blox to query receiver details.";
             }
             else
             {
@@ -4762,7 +4780,9 @@ namespace TimeCardControlCenter
 
                 if (reader != gnssLed || client != activeClient || deviceSelectionClosed || deviceSwitching ||
                     I2cLedAutoCheckBox.IsChecked != true) return;
-                if (IsWiWi && lastSnapshot != null && !lastSnapshot.GnssTelemetryAvailable &&
+                // The primary sky map already processes NAV-PVT for this LED.
+                bool sharedRead = skyReader == reader || !gnssLedRead.IsCompleted;
+                if (!sharedRead && IsWiWi && lastSnapshot != null && !lastSnapshot.GnssTelemetryAvailable &&
                     CanSampleGnssLed() && I2cLedAutoCheckBox.IsChecked == true)
                 {
                     try
@@ -4777,7 +4797,7 @@ namespace TimeCardControlCenter
                         I2cLedGnss1StatusText.ToolTip = "Receiver unavailable. " + ex.Message;
                     }
                 }
-                else reader.Pause();
+                else if (!sharedRead) reader.Pause();
                 if (client != activeClient || deviceSelectionClosed || deviceSwitching ||
                     reader != gnssLed || I2cLedAutoCheckBox.IsChecked != true) return;
                 BoardLedColor[] desired = BuildAutomaticLedColors();
@@ -7628,7 +7648,7 @@ namespace TimeCardControlCenter
             string page = Convert.ToString(button.Tag, CultureInfo.InvariantCulture);
             ShowPage(page);
             if (page == "Gnss")
-                await RefreshUbloxAsync(false);
+                await RefreshSkyAsync();
             else if (page == "Atomic")
                 await RefreshAtomicAsync(false);
             else if (page == "Oscillatord")
@@ -7660,6 +7680,7 @@ namespace TimeCardControlCenter
                 RefreshGenericComPorts(false);
             OverviewPage.Visibility = name == "Overview" ? Visibility.Visible : Visibility.Collapsed;
             ClockPage.Visibility = name == "Clock" ? Visibility.Visible : Visibility.Collapsed;
+            SetSkyVisible(name == "Gnss");
             GnssPage.Visibility = name == "Gnss" ? Visibility.Visible : Visibility.Collapsed;
             AtomicPage.Visibility = name == "Atomic" ? Visibility.Visible : Visibility.Collapsed;
             OscillatordPage.Visibility = name == "Oscillatord" ? Visibility.Visible : Visibility.Collapsed;

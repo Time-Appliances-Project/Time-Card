@@ -263,6 +263,7 @@ namespace TimeCardControlCenter
                 UpdateDeviceSelectionControls();
                 SetConnectionState(false, "Switching Time Cards...", false);
 
+                await WaitForGnssLedReadAsync();
                 await StopUartMonitorAndWaitAsync();
                 await StopNativeDisciplineAsync(false);
 
@@ -348,6 +349,7 @@ namespace TimeCardControlCenter
                 Interlocked.Increment(ref deviceSessionGeneration);
                 client = null;
                 activeDevice = null;
+                await WaitForGnssLedReadAsync();
                 await StopUartMonitorAndWaitAsync();
                 await StopNativeDisciplineAsync(false);
                 await Task.Run(() => failedClient.Dispose());
@@ -383,6 +385,7 @@ namespace TimeCardControlCenter
             lastSa53Snapshot = null;
             lastMro50Status = null;
             gnssLed = new GnssLed();
+            ResetSky();
             lastUbloxSnapshot = null;
             lastUbloxPort = null;
             lastUbloxBaud = null;
