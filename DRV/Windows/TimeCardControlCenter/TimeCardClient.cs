@@ -1408,7 +1408,7 @@ namespace TimeCardControlCenter
             return frame;
         }
 
-        private static bool TryTakeUbxFrame(List<byte> data, out byte messageClass,
+        internal static bool TryTakeUbxFrame(List<byte> data, out byte messageClass,
             out byte messageId, out byte[] payload)
         {
             messageClass = 0;

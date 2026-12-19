@@ -5,6 +5,8 @@ Product: 9NQJ789T89VQ
 
 This update clarifies TGPIO setup and separates PCIe status from the motherboard timing workspace. The app uses the existing identity and the previously approved runFullTrust capability.
 
+On WiWi cards without FPGA fix telemetry, automatic GNSS status mapping listens to UART 0 without sending receiver commands. With configuration permission, enable Automatic status mapping in the I2C and LED workspace. A valid fix turns the indicator green. It returns to amber after five seconds without fresh data. Disable automatic mapping before using an external UART reader. The GNSS tooltip distinguishes an isolated OUT15 short flag while blue is off from a fault while driven.
+
 The MSIX contains the unelevated app and its existing SSH helper. It does not install drivers or services, request allowElevation, elevate through UAC, enable SSH, create a network listener, or change firewall, account, Windows security or boot policy.
 
 Local TGPIO access uses the separate Hardware Setup service and the unchanged Microsoft WHCP-signed TGPIO-TSync 18.0.0.4 driver. The service accepts only bounded, validated operations for a fixed hardware device. TGPIO configuration requires a separate account permission. A Time Card grant alone does not authorize motherboard pin changes. Read-only connections can inspect status without changing pins. Pin ownership is exclusive. Session cleanup stops only owned pins. Retaining outputs requires an explicit graceful Disconnect option.

@@ -34,3 +34,5 @@ Developed by Ahmad Byagowi. Hardware setup and support: clk@wiwistamp.com.
 
 Release notes
 Version 1.56.0 checks TGPIO readiness and shows setup guidance for supported motherboards. Studio connects automatically when the separate hardware setup finishes while the panel is waiting.
+
+On WiWi Time Cards without FPGA fix status, the GNSS indicator turns green on a valid receiver fix and amber if updates stop. Studio also maps WiWi LED fault reports to the correct channels.

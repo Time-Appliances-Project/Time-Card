@@ -121,6 +121,7 @@
     <Compile Include="Sa53Client.cs" />
     <Compile Include="TimeCardClient.cs" />
     <Compile Include="TimeCardDeviceSelection.cs" />
+    <Compile Include="GnssLed.cs" />
     <Compile Include="UbloxClient.cs" />
     <Compile Include="UbloxStreamDecoder.cs" />
     <Compile Include="TimeCardBrokerTransport.cs" />

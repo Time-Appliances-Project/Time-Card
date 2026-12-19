@@ -70,6 +70,24 @@ namespace TimeCardControlCenter
             new ImuOrientationFilter(3);
         private bool i2cRefreshing;
         private bool ledAutomationUpdating;
+        private GnssLed gnssLed = new GnssLed();
+        private Task gnssLedRead = Task.CompletedTask;
+
+        // Let an outstanding passive read finish before a foreground consumer
+        // starts a UART transaction. The UI sets its busy flag before waiting.
+        private async Task WaitForGnssLedReadAsync()
+        {
+            try { await gnssLedRead; }
+            catch (Exception) { /* LED automation reports its own read errors. */ }
+        }
+
+        private bool IsWiWi { get { return activeDevice != null && activeDevice.BoardName == "WiWi Time Card"; } }
+        private bool CanSampleGnssLed()
+        {
+            return !ubloxRefreshing && uartMonitorCancellation == null &&
+                (nativeDisciplineEngine == null || !nativeDisciplineEngine.IsRunning) &&
+                !deviceSwitching && !criticalConfigurationWrite && !flashUpdating;
+        }
         private bool ledControlsUpdating;
         private bool subsystemsRefreshing;
         private bool flashUpdating;
@@ -1157,6 +1175,8 @@ namespace TimeCardControlCenter
                 if (!TryCaptureDeviceSession(out activeClient, out generation))
                     throw new InvalidOperationException(
                         "The selected Time Card is no longer connected.");
+                await WaitForGnssLedReadAsync();
+                if (!IsDeviceSessionCurrent(activeClient, generation)) return;
                 while (!cancellationToken.IsCancellationRequested)
                 {
                     UartReadResult result = await Task.Run(() =>
@@ -1734,6 +1754,9 @@ namespace TimeCardControlCenter
             {
                 uint port = SelectedUbloxPort();
                 uint baud = SelectedUbloxBaud();
+                TimeCardClient receiverClient = client;
+                await WaitForGnssLedReadAsync();
+                if (receiverClient == null || receiverClient != client) return;
                 UbloxReceiverSnapshot snapshot = await Task.Run(
                     () => new UbloxClient(client, port, baud).Refresh());
                 lastUbloxSnapshot = snapshot;
@@ -2508,6 +2531,9 @@ namespace TimeCardControlCenter
             UbloxConnectionText.Foreground = (Brush)FindResource("GoldBrush");
             try
             {
+                TimeCardClient receiverClient = client;
+                await WaitForGnssLedReadAsync();
+                if (receiverClient == null || receiverClient != client) return;
                 UbloxReceiverSnapshot snapshot = await Task.Run(() =>
                 {
                     UbloxClient receiver = new UbloxClient(client, port, baud);
@@ -4504,6 +4530,8 @@ namespace TimeCardControlCenter
             I2cLedAutoCheckBox.IsEnabled = boardControls;
             I2cLedManualPanel.IsEnabled = boardControls &&
                 I2cLedAutoCheckBox.IsChecked != true;
+            I2cLedAutoCheckBox.ToolTip = IsWiWi ?
+                "Uses fresh UART 0 NAV-PVT if FPGA fix status is unavailable. Pause before using an external serial reader." : null;
             I2cMuxPanel.IsEnabled = !isArt && boardControls;
             I2cMuxPanel.Opacity = isArt ? 0.55 : 1.0;
             I2cLedPanel.IsEnabled = boardControls;
@@ -4518,7 +4546,7 @@ namespace TimeCardControlCenter
             }
             if (isArt && reliableReads)
             {
-                I2cLedAutoCheckBox.IsChecked = false;
+                // Keep the saved automation choice when switching back to WiWi.
                 I2cDriverBadgeText.Text = "OROLIA ART \u00B7 READS";
                 I2cSafetyBannerText.Text =
                     "Direct OpenCores I\u00B2C at BAR + 0x00350000 exposes the ART 24c08 EEPROM banks at 0x50-0x57. This board profile has no PCA9546A sensor mux or IS32FL3207 LEDs.";
@@ -4673,7 +4701,14 @@ namespace TimeCardControlCenter
                 return;
             }
 
+            if (!HasHardwareAccess(BrokerAccess.Configure))
+            {
+                I2cLedOperationText.Text = "Automatic LED mapping requires configuration access.";
+                return;
+            }
+
             ledAutomationUpdating = true;
+            var reader = gnssLed;
             TimeCardClient activeClient = client;
             try
             {
@@ -4705,7 +4740,7 @@ namespace TimeCardControlCenter
                         lastSmaLedStates[index] = routes[index];
                 }
 
-                if (lastSnapshot != null && lastSnapshot.AbiVersion >= 6 &&
+                if (!IsWiWi && lastSnapshot != null && lastSnapshot.AbiVersion >= 6 &&
                     now - lastSecondaryLedObservationUtc >=
                     TimeSpan.FromSeconds(10))
                 {
@@ -4725,6 +4760,26 @@ namespace TimeCardControlCenter
                     }
                 }
 
+                if (reader != gnssLed || client != activeClient || deviceSelectionClosed || deviceSwitching ||
+                    I2cLedAutoCheckBox.IsChecked != true) return;
+                if (IsWiWi && lastSnapshot != null && !lastSnapshot.GnssTelemetryAvailable &&
+                    CanSampleGnssLed() && I2cLedAutoCheckBox.IsChecked == true)
+                {
+                    try
+                    {
+                        gnssLedRead = Task.Run(() => reader.Poll(activeClient));
+                        await gnssLedRead;
+                    }
+                    catch (Exception ex)
+                    {
+                        reader.Pause();
+                        if (client != activeClient) return;
+                        I2cLedGnss1StatusText.ToolTip = "Receiver unavailable. " + ex.Message;
+                    }
+                }
+                else reader.Pause();
+                if (client != activeClient || deviceSelectionClosed || deviceSwitching ||
+                    reader != gnssLed || I2cLedAutoCheckBox.IsChecked != true) return;
                 BoardLedColor[] desired = BuildAutomaticLedColors();
                 for (int index = 0; index < desired.Length; index++)
                     ApplyBoardLedVisual(index, desired[index]);
@@ -4735,7 +4790,7 @@ namespace TimeCardControlCenter
                 List<int> changed = new List<int>();
                 for (int index = 0; index < desired.Length; index++)
                 {
-                    if (!desired[index].SameColor(lastAppliedLedColors[index]))
+                    if (!(IsWiWi && index == 1) && !desired[index].SameColor(lastAppliedLedColors[index]))
                         changed.Add(index);
                 }
                 if (changed.Count == 0)
@@ -4759,7 +4814,7 @@ namespace TimeCardControlCenter
                     }
                     return states;
                 });
-                if (client != activeClient)
+                if (client != activeClient || reader != gnssLed || I2cLedAutoCheckBox.IsChecked != true)
                     return;
                 foreach (int index in changed)
                     lastAppliedLedColors[index] = desired[index];
@@ -4767,6 +4822,17 @@ namespace TimeCardControlCenter
                 foreach (BoardLedState state in applied)
                 {
                     bool hasFault = HasBoardLedFault(state);
+                    if (state.Led == 0) I2cLedGnss1StatusText.ToolTip = DescribeBoardLedFaults(state);
+                    if (hasFault && IsWiWi && GnssLed.IsIdleBlueFlag(state.Led, state.Blue,
+                        state.OpenOutputMask, state.ShortOutputMask))
+                    {
+                        // Retain the diagnostic, but distinguish an off-channel
+                        // indication from a confirmed fault under drive.
+                        I2cLedGnss1StatusText.ToolTip =
+                            "OUT15 short flag with blue off. Verify while blue is on.";
+                        boardLedHardwareFaults[0] = false;
+                        continue;
+                    }
                     boardLedHardwareFaults[state.Led] = hasFault;
                     if (!hasFault)
                         continue;
@@ -4808,18 +4874,25 @@ namespace TimeCardControlCenter
         {
             BoardLedColor[] colors = new BoardLedColor[6];
             TimeCardSnapshot snapshot = lastSnapshot;
-            colors[0] = snapshot != null && snapshot.GnssFixOk ?
-                new BoardLedColor(0, 180, 30, "FIX LOCKED") :
-                snapshot != null && snapshot.SatelliteDataValid &&
-                snapshot.SeenSatellites != 0 ?
-                    new BoardLedColor(170, 78, 0, "SEARCHING") :
-                    new BoardLedColor(180, 0, 0, "NO FIX");
+            var status = GnssLed.Choose(snapshot != null && snapshot.GnssTelemetryAvailable,
+                snapshot != null && snapshot.GnssFixOk,
+                snapshot != null && snapshot.SatelliteDataValid,
+                snapshot == null ? 0 : snapshot.SeenSatellites,
+                IsWiWi ? gnssLed.Latest : GnssLed.State.NoFix);
+            byte[] rgb = GnssLed.Color(status);
+            string label = status == GnssLed.State.Locked ? "FIX LOCKED" :
+                status == GnssLed.State.Searching ? "SEARCHING" :
+                status == GnssLed.State.NoFix ? "NO FIX" : "FIX UNKNOWN";
+            if (IsWiWi && snapshot != null && !snapshot.GnssTelemetryAvailable &&
+                status != GnssLed.State.Unknown) label += " · UBX";
+            colors[0] = new BoardLedColor(rgb[0], rgb[1], rgb[2], label);
             colors[1] = secondaryGnssPresent == true ?
                 new BoardLedColor(0, 165, 30, "UART ACTIVE") :
                 secondaryGnssPresent == false ?
                     new BoardLedColor(180, 0, 0, "NOT PRESENT") :
                     new BoardLedColor(145, 64, 0, "UART UNKNOWN");
 
+            if (IsWiWi) colors[1] = new BoardLedColor(0, 0, 0, "NOT FITTED");
             for (int index = 0; index < 4; index++)
             {
                 SmaConnectorState state = lastSmaLedStates[index];
@@ -4872,6 +4945,7 @@ namespace TimeCardControlCenter
 
         private void I2cLedAuto_Click(object sender, RoutedEventArgs e)
         {
+            gnssLed = new GnssLed();
             bool automatic = I2cLedAutoCheckBox.IsChecked == true;
             I2cLedManualPanel.IsEnabled = SupportsI2cBoardControls() && !automatic;
             if (automatic)
@@ -5102,6 +5176,8 @@ namespace TimeCardControlCenter
 
         private uint BoardLedPhysicalIndex(uint logicalLed)
         {
+            if (IsWiWi)
+                return GnssLed.WiWiPhysicalIndex(logicalLed);
             if (lastSensorSnapshot != null && lastSensorSnapshot.IsCelestica)
             {
                 uint[] celesticaMap = { 4u, 5u, 0u, 1u, 2u, 3u };

@@ -786,6 +786,24 @@ on for five seconds before restoring the saved state. Open/short results are
 shown in the workspace, and automatic mapping marks affected packages as
 `HARDWARE FAULT` instead of reporting a successful visible update.
 
+### WiWi GNSS indicator
+
+With **Automatic status mapping** enabled, keep Time Card Studio running
+with WiWi selected. If the FPGA has no GNSS summary, Studio listens for
+checksum-verified UBX NAV-PVT messages on UART 0. Green means a valid fix,
+including a valid time-only fix. Amber means searching or unknown status.
+Without a fresh update for five seconds, the fix becomes unknown. Red means
+the receiver reports no valid fix and no satellites in use.
+
+Studio sends no commands to the receiver for LED updates. Reading consumes
+UART data, so turn off automatic mapping before using an external reader.
+The listener pauses during Studio serial monitoring and active discipline.
+
+On WiWi, OUT15 drives GNSS blue. If its short flag appears alone while
+blue is off, hover over the GNSS status for the diagnostic. Check the flag
+again with blue driven. A persistent short flag while driven still triggers
+the hardware fault warning.
+
 ## Sensors and IMU
 
 On Meta/Facebook profiles, the Sensors & IMU workspace resolves the

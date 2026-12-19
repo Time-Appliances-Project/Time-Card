@@ -382,6 +382,7 @@ namespace TimeCardControlCenter
             lastSensorSnapshot = null;
             lastSa53Snapshot = null;
             lastMro50Status = null;
+            gnssLed = new GnssLed();
             lastUbloxSnapshot = null;
             lastUbloxPort = null;
             lastUbloxBaud = null;

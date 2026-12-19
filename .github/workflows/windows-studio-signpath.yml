@@ -1,6 +1,9 @@
 name: Time Card Studio offline signing
 
 on:
+  # Integration branch pushes always rehearse without credentials or uploads.
+  push:
+    branches: [windows/studio-signpath]
   workflow_dispatch:
     inputs:
       sign:
@@ -51,13 +54,15 @@ jobs:
           .\tools\test-multi-card-control-center.ps1
       - name: Build installer first and bind its identity into offline Studio
         env:
-          SIGN: ${{ inputs.sign }}
+          SIGN: ${{ github.event_name == 'workflow_dispatch' && inputs.sign }}
         run: |
           $release = $env:SIGN -eq 'true'
           .\SignPath\Prepare.ps1 -ForSigning:$release
           .\package-studio-offline.ps1 -BuildOnly -SkipBuild -SignPathBuild
           .\SignPath\Stage.ps1 -ForSigning:$release
           .\SignPath\Test.ps1
+      - name: Replay WiWi GNSS and fault tests against the staged offline app
+        run: .\tools\test-gnss-led.ps1 -Offline
       - name: Upload only the two signing targets
         if: inputs.sign
         id: pair
@@ -83,7 +88,7 @@ jobs:
   sign:
     needs: build
     if: >-
-      inputs.sign && github.repository == 'Time-Appliances-Project/Time-Card' &&
+      github.event_name == 'workflow_dispatch' && inputs.sign && github.repository == 'Time-Appliances-Project/Time-Card' &&
       github.ref == 'refs/heads/master' && github.ref_protected &&
       github.run_attempt == 1 && vars.STUDIO_SIGNPATH_ENABLED == 'true'
     environment: studio-signpath

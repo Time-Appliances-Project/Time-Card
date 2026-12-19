@@ -73,6 +73,12 @@ https://apps.microsoft.com/detail/9NQJ789T89VQ
 Signed hardware setup:
 https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.56.0
 
+WiWi GNSS indicator
+Automatic status mapping uses UART 0 if the FPGA lacks GNSS fix status.
+With configuration access, green indicates a valid fix and amber indicates
+searching or unknown status. Disable automatic mapping before connecting
+an external UART reader. The listener consumes messages on that port.
+
 TGPIO timing workspace
 Open TGPIO Control Panel. If the hardware is ready, select Connect TGPIO.
 Otherwise, on a supported motherboard, choose Open setup guide. Ask an
