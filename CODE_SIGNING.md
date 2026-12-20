@@ -2,7 +2,7 @@
 
 Time Appliances Project | Time Card Studio and Time Card Hardware Setup for Windows
 
-**Application pending.** We have applied to SignPath Foundation for the two Windows executables. No current download is represented as signed by the Foundation. Check the release notes for the publisher of each download.
+**Application pending.** We applied to SignPath Foundation for Studio and Hardware Setup. The proposed release also requires approval for the hardware broker before signing can begin. No current download is represented as signed by the Foundation. Check the release notes for the publisher of each download.
 
 ## What to check before running a download
 
@@ -10,8 +10,9 @@ Get the [Windows releases](https://github.com/Time-Appliances-Project/Time-Card/
 
 | Distribution | Signing scope |
 | --- | --- |
-| Offline Studio and Hardware Setup | The proposed Foundation workflow signs only `TimeCardStudio.exe` and the versioned `TimeCardHardwareSetup-*-x64.exe`. Each release specifies the exact installer filename. |
-| Existing Hardware Setup 1.55 and embedded broker 1.55 | ASIX Electronics Corporation. The new workflow preserves the signed broker bytes. |
+| Offline Studio and Hardware Setup | The second request covers `TimeCardStudio.exe` and the versioned `TimeCardHardwareSetup-*-x64.exe`. Each release specifies the exact installer filename. |
+| Existing Hardware Setup 1.55 and embedded broker 1.55 | ASIX Electronics Corporation. This is the existing release. |
+| Hardware broker 1.56 | The first proposed Foundation request covers `TimeCardBroker.exe`. The installer embeds the verified signed broker. |
 | Time Card and TGPIO drivers | Microsoft driver signing is separate. The workflow verifies the existing driver packages and leaves their signatures intact. |
 | [Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) | Microsoft handles the Store MSIX signature. The offline installer is distributed separately. |
 
@@ -23,7 +24,7 @@ These are the proposed roles for the first Foundation release. Confirm assignmen
 - **Release approver** is [Ahmad Byagowi](https://github.com/ahmadexp). Each signing request requires a manual decision in SignPath after reviewing the source revision, test results, artifact names, hashes and release version. The automated submitter cannot approve requests.
 - All signing team members must use multi-factor authentication on GitHub and SignPath. Access is limited to active maintainers and removed when responsibilities change.
 
-A release starts from a reviewed commit on the protected release branch. GitHub Actions builds the two files from source and records their hashes. SignPath verifies build origin. The packaging job checks both signatures, timestamps, the approved certificate fingerprint and the original executable contents. A successful workflow produces a candidate for hardware testing. Publishing requires a separate release decision.
+A release starts from a reviewed commit on the protected release branch. GitHub Actions builds the broker from source and records its hash. After the first approval, the build verifies the signed broker, embeds it in Hardware Setup and binds Studio to that installer. The second request covers Studio and Hardware Setup. SignPath verifies build origin for both requests. Each return must match the original executable contents and carry a valid timestamped signature from the approved certificate. A successful workflow produces a candidate for hardware testing. Publishing requires a separate release decision.
 
 For releases explicitly identified as Foundation-signed, the credit is **Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)**.
 

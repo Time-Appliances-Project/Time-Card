@@ -20,6 +20,12 @@ $systemDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::Sys
 $base = Join-Path $programFiles 'Time Card\Hardware Broker'
 $policy = 'HKLM:\SOFTWARE\TimeCard\HardwareBroker'
 $registration = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\TimeCardHardwareBroker'
+function Test-IdleTgpioBlock([int]$Block, [object]$Status) {
+    # The driver can retain EP_TOGGLE after disabling a periodic output.
+    # Require one complete readback, a disabled block and cleared timers.
+    return ($Status -is [string] -and
+        $Status -cmatch "^block $($Block): mode=off ctl=0x0[08] compv=0 piv=0 events=[0-9]+ flop=(low|high)$")
+}
 function Invoke-SC([string[]]$Arguments) {
     & (Join-Path $systemDirectory 'sc.exe') @Arguments | Write-Output
     if ($LASTEXITCODE -ne 0) { throw "Service configuration failed: $LASTEXITCODE" }
@@ -88,7 +94,7 @@ if ($TgpioProfile) {
             if ($LASTEXITCODE) { throw 'Close active timing applications and retry the driver check.' }
             foreach ($i in 0,1) {
                 $state = & $ctl status $i
-                if ($LASTEXITCODE -or $state -notmatch 'mode=off ctl=0x00') { throw 'Stop active TGPIO pins before setup.' }
+                if ($LASTEXITCODE -or !(Test-IdleTgpioBlock $i $state)) { throw 'Stop active TGPIO pins before setup.' }
             }
             Write-Output "Verified existing $TgpioProfile TGPIO driver and profile. No rebinding required."
             $skipTgpio = $true
@@ -135,7 +141,7 @@ try {
         $created = $true
     }
     Invoke-SC -Arguments @('sdset',$service,'D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCLORC;;;AU)')
-    Invoke-SC -Arguments @('description',$service,'Local authorized access to Time Card hardware for Time Card Control Center.')
+    Invoke-SC -Arguments @('description',$service,'Local authorized access to Time Card hardware for Time Card Studio.')
     Invoke-SC -Arguments @('failure',$service,'reset=','86400','actions=','restart/5000/restart/15000/restart/60000')
     # Only SYSTEM and administrators can alter policy; users can inspect their permissions.
     $policyTouched = $true

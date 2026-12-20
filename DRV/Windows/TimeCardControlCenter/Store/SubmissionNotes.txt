@@ -1,9 +1,9 @@
-Time Card Studio 1.56.0 reviewer notes
+Time Card Studio 1.56.1 reviewer notes
 Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
 Product: 9NQJ789T89VQ
 
-This update adds a live GNSS sky map, clarifies TGPIO setup and separates PCIe status from the motherboard timing workspace. The app uses the existing identity and the previously approved runFullTrust capability.
+This update allows supported TGPIO output with the Windows hypervisor active and warns when restarting a pin may cause an early high level. The app uses the existing identity and the previously approved runFullTrust capability.
 
 On a supported local Time Card with broker configuration access and a receiver streaming UBX NAV-SAT, open GNSS. The map listens without changing the baud rate or sending commands. Pause and resume, or leave and reopen GNSS to restart. The UART monitor and clock discipline take priority. With read-only access, Studio displays the permission requirement. The existing Refresh u-blox button requests receiver configuration separately.
 
@@ -21,4 +21,4 @@ Remote Time Card uses existing SSH keys and strict host verification. Forwarding
 
 To test without hardware, open Settings and select Demo. Open TGPIO Control Panel to view compatibility information. A supported board with a missing service shows the expected profile and an Open setup guide button. It opens documentation in the default browser. The Store app never downloads or starts the installer. With the panel open after requesting guidance, Studio checks the verified local broker every five seconds for up to five minutes and starts monitoring when ready. Leaving the panel stops these checks. No sign-in, purchases or hardware changes are required to view the guidance.
 
-The existing signed Hardware Setup 1.55.0 is available at https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0.
+For output with a hypervisor active, install Hardware Setup 1.56 with broker 1.56 from https://github.com/Time-Appliances-Project/Time-Card/releases.

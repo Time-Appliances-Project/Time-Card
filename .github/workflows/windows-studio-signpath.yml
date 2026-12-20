@@ -3,7 +3,7 @@ name: Time Card Studio offline signing
 on:
   # Integration branch pushes always rehearse without credentials or uploads.
   push:
-    branches: [windows/studio-signpath]
+    branches: [windows/studio-signpath, windows/studio-1.56.1]
   workflow_dispatch:
     inputs:
       sign:
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  compile:
     runs-on: windows-2022
     timeout-minutes: 35
     defaults:
@@ -28,8 +28,7 @@ jobs:
         shell: powershell
         working-directory: DRV/Windows
     outputs:
-      pair: ${{ steps.pair.outputs.artifact-id }}
-      notices: ${{ steps.notices.outputs.artifact-id }}
+      broker: ${{ steps.broker.outputs.artifact-id }}
     steps:
       - name: Require opt-in and a new run on the protected release branch
         if: >-
@@ -47,22 +46,120 @@ jobs:
       - name: Run Windows regressions
         run: |
           .\tools\test-tgpio.ps1
+          .\tools\test-tgpio-setup-state.ps1
           .\tools\test-studio-archive.ps1
           .\tools\test-control-center-product.ps1
           .\tools\test-native-discipline.ps1
           .\tools\test-hardware-broker.ps1
           .\tools\test-multi-card-control-center.ps1
-      - name: Build installer first and bind its identity into offline Studio
+      - name: Validate the freshly built broker
         env:
           SIGN: ${{ github.event_name == 'workflow_dispatch' && inputs.sign }}
+        run: .\SignPath\Broker.ps1 -ForSigning:($env:SIGN -eq 'true')
+      - name: Stage only the broker for the first request
+        if: inputs.sign
+        id: broker
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-studio-broker
+          path: DRV/Windows/out/broker-input/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Rehearse with an unsigned qualification installer
+        if: ${{ !inputs.sign }}
         run: |
-          $release = $env:SIGN -eq 'true'
-          .\SignPath\Prepare.ps1 -ForSigning:$release
+          .\SignPath\Prepare.ps1
           .\package-studio-offline.ps1 -BuildOnly -SkipBuild -SignPathBuild
-          .\SignPath\Stage.ps1 -ForSigning:$release
+          .\SignPath\Stage.ps1
           .\SignPath\Test.ps1
-      - name: Replay WiWi GNSS and fault tests against the staged offline app
-        run: .\tools\test-gnss-led.ps1 -Offline
+          .\tools\test-gnss-led.ps1 -Offline
+
+  sign-broker:
+    needs: compile
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.sign && github.repository == 'Time-Appliances-Project/Time-Card' &&
+      github.ref == 'refs/heads/master' && github.ref_protected &&
+      github.run_attempt == 1 && vars.STUDIO_SIGNPATH_ENABLED == 'true'
+    environment: studio-signpath
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-2022
+    timeout-minutes: 85
+    outputs:
+      signed: ${{ steps.signed.outputs.artifact-id }}
+    steps:
+      - name: Check configuration before requesting signatures
+        shell: powershell
+        env:
+          ORG_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          POLICY: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          CONFIG: ${{ vars.SIGNPATH_BROKER_CONFIGURATION_SLUG }}
+          PAIR_CONFIG: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          BROKER: ${{ needs.compile.outputs.broker }}
+        run: |
+          foreach ($value in $env:ORG_ID,$env:PROJECT,$env:POLICY,$env:CONFIG,$env:PAIR_CONFIG,$env:BROKER) {
+              if ([string]::IsNullOrWhiteSpace($value)) { throw 'Incomplete signing configuration' }
+          }
+          if ($env:CONFIG -eq $env:PAIR_CONFIG) { throw 'Use distinct broker and release configurations' }
+      - name: Request manual approval for the broker
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_BROKER_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ needs.compile.outputs.broker }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ${{ runner.temp }}/broker-return
+      - name: Pass the broker return to the isolated build job
+        id: signed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: studio-broker-return
+          path: ${{ runner.temp }}/broker-return/
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    needs: [compile, sign-broker]
+    if: github.event_name == 'workflow_dispatch' && inputs.sign && github.run_attempt == 1
+    runs-on: windows-2022
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: powershell
+        working-directory: DRV/Windows
+    outputs:
+      pair: ${{ steps.pair.outputs.artifact-id }}
+      notices: ${{ steps.notices.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build native library and desktop tools
+        shell: cmd
+        run: build-gui.cmd release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.compile.outputs.broker }}
+          merge-multiple: true
+          path: DRV/Windows/out/broker-input
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign-broker.outputs.signed }}
+          merge-multiple: true
+          path: DRV/Windows/out/broker-return
+      - name: Verify the signed broker, embed it and bind Studio to this exact installer
+        run: |
+          .\SignPath\Prepare.ps1 -ForSigning
+          .\package-studio-offline.ps1 -BuildOnly -SkipBuild -SignPathBuild
+          .\SignPath\Stage.ps1 -ForSigning
+          .\SignPath\Test.ps1 -ForSigning
+          .\tools\test-gnss-led.ps1 -Offline
       - name: Upload only the two signing targets
         if: inputs.sign
         id: pair
@@ -145,7 +242,7 @@ jobs:
       - name: Retain verified files for testing without publishing a release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: verified-studio-1.56.0-x64
+          name: verified-studio-1.56.1-x64
           path: DRV/Windows/out/verified/
           if-no-files-found: error
           retention-days: 7

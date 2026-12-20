@@ -7,7 +7,11 @@ Microsoft-signed TimeCard-OCP 1.52 kernel package remains byte-for-byte intact.
 The Store UI is a separate MSIX. Microsoft Store signs that MSIX after approval.
 Do not place this installer or the driver in the MSIX.
 
-Time Card Studio offline release
+For Studio 1.56.1 with broker 1.56, follow ../SignPath/README.md.
+Sign the broker first, then sign the installer and Studio. Keep the
+original Microsoft-signed Time Card and TGPIO packages unchanged.
+
+Legacy ASIX offline procedure
 
 Use the installer-only procedure below to prepare the tested setup. For
 the offline ZIP also build Studio with package-studio-offline.ps1 -BuildOnly.
@@ -31,7 +35,7 @@ TimeCardStudio.exe.config, notices and qualified installer in Qualified.
 If the earlier signing request was already processed, use the returned
 TimeCardControlCenter.exe path for -SignedStudio. Both app filenames
 are checked against the same qualified TimeCardStudio.exe. The script writes
-the app to out\TimeCardStudio-1.56.0-x64-offline.zip as TimeCardStudio.exe
+the app to out\TimeCardStudio-1.56.1-x64-offline.zip as TimeCardStudio.exe
 and the config as TimeCardStudio.exe.config. It verifies all eight entries
 against their inputs. The original files stay intact. Extract the ZIP into
 a new folder, verify both signatures and launch TimeCardStudio.exe on

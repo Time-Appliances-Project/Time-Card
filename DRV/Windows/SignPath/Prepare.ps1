@@ -8,29 +8,20 @@ $stage = Join-Path $out 'signpath-build'
 $pin = if ($ForSigning) { Get-PublisherPin } else { '0' * 64 }
 $null = New-Item -ItemType Directory -Path $stage
 
-# Extract a single pinned component from the published installer. Do not run it.
-$prior = Join-Path $stage 'HardwareSetup-1.55.exe'
-$url = 'https://github.com/Time-Appliances-Project/Time-Card/releases/download/windows-studio-v1.55.0/TimeCardHardwareSetup-1.55.0-x64.exe'
-Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $prior -TimeoutSec 120
-if ((Get-FileHash $prior).Hash -ne 'AAB6EE6BB828BA81888613EC9DCEAAAF78176C67F3C04848D6F897B3211C4CC3') {
-    throw 'Hardware Setup 1.55.0 digest mismatch'
-}
-$sig = Assert-Authenticode $prior
-if (!$sig.TimeStamperCertificate -or $sig.SignatureType -ne 'Authenticode' -or
-    $sig.SignerCertificate.Thumbprint -ne 'C2A048A48112DB11675154BCADEF66488F5B74C9') { throw 'Unexpected 1.55 installer signer' }
-Add-Type -AssemblyName System.IO.Compression
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($prior))
-$resource = $assembly.GetManifestResourceStream('TimeCardHardwareSetup.Payload')
-$archive = [IO.Compression.ZipArchive]::new($resource, 'Read')
-try {
-    $entries = @($archive.Entries | Where-Object { $_.FullName.Replace('\','/') -ceq 'Broker/TimeCardBroker.exe' })
-    if ($entries.Count -ne 1) { throw 'Missing or duplicate signed broker' }
-    [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], "$stage\TimeCardBroker.exe")
-} finally { $archive.Dispose(); $resource.Dispose() }
+$brokerInput = "$out\broker-input"
+Assert-BrokerArtifact $brokerInput
+$original = "$brokerInput\TimeCardBroker.exe"
+Copy-Item -LiteralPath $original -Destination "$stage\TimeCardBroker.unsigned.exe"
+if ($ForSigning) {
+    # Only an authenticated return matching this run's exact unsigned PE may be embedded.
+    Assert-BrokerArtifact "$out\broker-return" -Original $original -Signed
+    Copy-Item -LiteralPath "$out\broker-return\TimeCardBroker.exe" -Destination $stage
+    @{ UnsignedBrokerSHA256 = (Get-FileHash $original).Hash } | ConvertTo-Json |
+        Set-Content -Encoding ASCII "$stage\qualification.json"
+} elseif (Test-Path "$out\broker-return") { throw 'Dry run cannot consume a signed broker' }
 
 # Only manifest-listed driver files are staged. Complete-Signing checks both
-# catalogs and all hashes, including the signed broker, before compilation.
+# catalogs and all hashes, including the broker, before compilation.
 foreach ($bundle in @(
     @{ Name='Driver'; Source='1.52.0.0' },
     @{ Name='Tgpio'; Source='TGPIO-18.0.0.4' }
@@ -50,8 +41,9 @@ Copy-Item "$root\HardwareSigning\Complete-Signing.ps1","$root\HardwareSigning\Si
     "$root\install-hardware-broker.ps1","$root\TimeCardHardwareSetup\LICENSES.txt" $stage
 Copy-Item "$root\TimeCardHardwareSetup\Program.cs","$root\TimeCardHardwareSetup\HardwarePlan.cs",
     "$root\TimeCardHardwareSetup\app.manifest","$root\assets\timecard-app.ico" "$stage\Source"
-& "$stage\Complete-Signing.ps1" -ReusePublishedBroker
-$setup = Get-Item "$stage\TimeCardHardwareSetup-1.56.0-x64.exe"
+& "$stage\Complete-Signing.ps1" -QualificationBuild:(!$ForSigning)
+$suffix = if ($ForSigning) { '' } else { '-qualification' }
+$setup = Get-Item "$stage\TimeCardHardwareSetup-1.56.0-x64$suffix.exe"
 $hash = Get-NormalizedPeHash $setup.FullName
 if ($setup.Length % 8 -ne 0) { throw 'Unexpected installer alignment' }
 @"
