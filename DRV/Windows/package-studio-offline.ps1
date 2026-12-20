@@ -57,9 +57,10 @@ foreach($file in $studio,$setup){
         Assert-FoundationSignature $file.FullName $sig $pin
         continue
     }
-    if ($file.VersionInfo.FileVersion -ne '1.56.0.0' -or $sig.SignatureType -ne 'Authenticode' -or
+    $expectedVersion = if ($file -eq $studio) { '1.56.1.0' } else { '1.56.0.0' }
+    if ($file.VersionInfo.FileVersion -ne $expectedVersion -or $sig.SignatureType -ne 'Authenticode' -or
         !$sig.TimeStamperCertificate -or $sig.SignerCertificate.Thumbprint -ne 'C2A048A48112DB11675154BCADEF66488F5B74C9') {
-        throw 'Expected ASIX-signed, timestamped 1.56.0 binaries'
+        throw 'Expected ASIX-signed, timestamped Studio 1.56.1 and Setup 1.56.0'
     }
 }
 # Run the actual Studio checks before archiving. This also rejects stale signed builds.
@@ -72,7 +73,7 @@ try {
     $stream.Position=0
     $type.GetMethod('VerifyPublisher',$flags).Invoke($null,[object[]]@($setup.FullName,$stream))
 } finally { $stream.Dispose() }
-$zip=Join-Path $out 'TimeCardStudio-1.56.0-x64-offline.zip'
+$zip=Join-Path $out 'TimeCardStudio-1.56.1-x64-offline.zip'
 . (Join-Path $PSScriptRoot 'HardwareSigning\StudioArchive.ps1')
 Write-StudioArchive -Destination $zip -Studio $studio.FullName -Setup $setup.FullName `
     -QualifiedDirectory $q -WindowsRoot $PSScriptRoot -Foundation:$SignPathBuild

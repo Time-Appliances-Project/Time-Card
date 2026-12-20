@@ -4,6 +4,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $payload = Join-Path $root 'out\hardware-setup-stage'
 $setup = Join-Path $root 'out\TimeCardHardwareSetup-1.56.0-x64-qualification.exe'
 $script = Join-Path $root 'install-hardware-broker.ps1'
+& "$root\tools\test-tgpio-setup-state.ps1"
 $policy = 'HKLM:\SOFTWARE\TimeCard\HardwareBroker'
 $name = 'TimeCardHardwareBroker'
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value

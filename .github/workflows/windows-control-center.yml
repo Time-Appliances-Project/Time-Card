@@ -69,7 +69,7 @@ jobs:
         working-directory: DRV/Windows
         run: .\tools\test-external-hardware-signing.ps1
       - name: Upload Time Card Studio artifacts
-        if: github.ref != 'refs/heads/windows/studio-signpath'
+        if: github.ref != 'refs/heads/windows/studio-signpath' && github.ref != 'refs/heads/windows/studio-1.56.1'
         uses: actions/upload-artifact@v4
         with:
           name: TimeCardStudio-x64

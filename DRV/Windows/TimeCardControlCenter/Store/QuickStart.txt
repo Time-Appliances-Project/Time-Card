@@ -70,8 +70,8 @@ Third-party notices and license files are included with the app.
 
 Microsoft Store:
 https://apps.microsoft.com/detail/9NQJ789T89VQ
-Signed Hardware Setup 1.55.0
-https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0
+Hardware Setup 1.56 with broker 1.56 is required for output with the hypervisor active.
+https://github.com/Time-Appliances-Project/Time-Card/releases
 
 Live satellite sky map
 Open GNSS on a connected Time Card with configuration access. The selected

@@ -1,4 +1,6 @@
 #Requires -Version 5.1
+[CmdletBinding()]
+param([switch]$ForSigning)
 # Read-only tests on the built files. All mutations use disposable copies.
 . "$PSScriptRoot\Checks.ps1"
 $root = Split-Path -Parent $PSScriptRoot
@@ -7,7 +9,14 @@ $pair = "$root\out\signpath-input"
 $setup = "$pair\TimeCardHardwareSetup-1.56.0-x64.exe"
 $app = "$pair\TimeCardStudio.exe"
 $build = "$root\out\signpath-build"
-$prior = "$build\HardwareSetup-1.55.exe"
+$brokerDir = "$root\out\broker-input"
+$broker = "$brokerDir\TimeCardBroker.exe"
+Assert-BrokerArtifact $brokerDir
+if ($ForSigning) {
+    Assert-BrokerArtifact "$root\out\broker-return" -Original $broker -Signed
+    $broker = "$root\out\broker-return\TimeCardBroker.exe"
+}
+if ((Get-FileHash $broker).Hash -ne (Get-FileHash "$build\TimeCardBroker.exe").Hash) { throw 'Wrong embedded broker' }
 function Expect-Rejection([string]$Name, [scriptblock]$Check, [string]$Expected) {
     try { & $Check }
     catch {
@@ -35,15 +44,26 @@ try {
     [IO.File]::WriteAllBytes("$temp\changed.exe", $bytes)
     Expect-Rejection 'modified installer' { Assert-SameExecutable $setup "$temp\changed.exe" } 'differs'
     Expect-Rejection 'unsigned return' { Assert-Authenticode $app } 'Signature verification failed'
-    $signature = Assert-Authenticode $prior
-    Expect-Rejection 'old ASIX signer' { Assert-FoundationSignature $prior $signature ('0' * 64) } 'Unexpected SignPath'
+    $scratch = New-Item -ItemType Directory "$temp\broker"
+    Copy-Item $setup "$scratch\TimeCardBroker.exe"
+    Expect-Rejection 'installer renamed as broker' { Assert-BrokerArtifact $scratch } 'metadata'
+    Copy-Item "$brokerDir\TimeCardBroker.exe" $scratch -Force
+    Expect-Rejection 'unsigned broker return' { Assert-BrokerArtifact $scratch -Original "$brokerDir\TimeCardBroker.exe" -Signed } 'Signature verification failed'
+    Set-Content "$scratch\extra.dll" 'unexpected'
+    Expect-Rejection 'extra broker input' { Assert-BrokerArtifact $scratch } 'exactly one'
+    Remove-Item $scratch -Recurse -Force
     Expect-Rejection 'missing timestamp' {
         Assert-FoundationSignature $app @{Status='Valid'; SignatureType='Authenticode'; TimeStamperCertificate=$null} ('0' * 64)
     } 'timestamped'
+    $other = (Get-AuthenticodeSignature "$build\Driver\timecard.cat").SignerCertificate
+    if (!$other) { throw 'Missing driver catalog signer' }
+    Expect-Rejection 'unrelated signer' {
+        Assert-FoundationSignature $app @{Status='Valid'; SignatureType='Authenticode'; TimeStamperCertificate=$other; SignerCertificate=$other} ('0' * 64)
+    } 'Unexpected SignPath certificate'
     if (!(Test-Path "$PSScriptRoot\publisher.sha256")) {
         Expect-Rejection 'unapproved certificate' { Get-PublisherPin } 'not been approved'
     }
-    # Verify the production payload against the pinned broker and both repository manifests.
+    # Verify the embedded payload against the verified broker and both repository manifests.
     $expected = @{ 'Broker/TimeCardBroker.exe' = (Get-FileHash "$build\TimeCardBroker.exe").Hash }
     foreach ($name in 'Driver','Tgpio') {
         foreach ($item in (Get-Content "$build\$name-hashes.json" -Raw | ConvertFrom-Json).Files) {
@@ -61,8 +81,15 @@ try {
         if ($items.Count -ne $count + 1) { throw 'Unexpected payload size' }
         $reader = [IO.StreamReader]::new($zip.GetEntry('payload.json').Open())
         try { $manifest = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
-        if ($manifest.Qualification -ne $false -or $manifest.Version -ne '1.56.0.0' -or
+        if ($manifest.Qualification -ne (!$ForSigning) -or $manifest.Version -ne '1.56.0.0' -or
             $manifest.Files.Count -ne $count - 2) { throw 'Unexpected payload manifest' }
+        $listed = @{}
+        foreach ($file in $manifest.Files) {
+            $key = $file.Path.Replace('\','/')
+            if ($key -cnotmatch '^(Broker|Driver|Tgpio)/' -or !$expected.ContainsKey($key) -or
+                $expected[$key] -ne $file.SHA256) { throw "Unexpected manifest entry $key" }
+            $listed.Add($key, $file.SHA256)
+        }
         foreach ($entry in $items) {
             $name = $entry.FullName.Replace('\','/')
             if ($name -ceq 'payload.json') { continue }
