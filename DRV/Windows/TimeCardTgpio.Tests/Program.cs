@@ -24,7 +24,7 @@ internal static class Program
     public static void Main()
     {
         Intervals(); Bipolar(); RepeatedStarts(); CounterBehavior(); ExactArithmetic(); Statistics();
-        Protocol(); Ownership(); ClockMapping(); Settings(); Setup();
+        Protocol(); HypervisorOutputs(); OutputStop(); Ownership(); ClockMapping(); Settings(); Setup();
         Console.WriteLine("PASS: " + assertions + " TGPIO acquisition and statistics assertions");
     }
     private static void Setup()
@@ -113,8 +113,12 @@ internal static class Program
         internal readonly List<int> Calls = new List<int>();
         internal bool FailSecondInput;
         internal readonly TgpioSnapshot State = CompleteSnapshot();
-        public TgpioInformation Information { get { return Info(); } }
-        public TgpioSnapshot Snapshot() { return State; }
+        private readonly TgpioInformation information = Info();
+        public TgpioInformation Information { get { return information; } }
+        internal Func<ulong> Clock;
+        public ulong ArtNow() { return Clock == null ? State.CrossTimestamp.ArtCycles : Clock(); }
+        internal Action OnSnapshot;
+        public TgpioSnapshot Snapshot() { if (OnSnapshot != null) OnSnapshot(); return State; }
         public void Execute(int op, byte[] data)
         {
             Calls.Add(op); uint block = TgpioProtocol.U32(data, 0);
@@ -122,6 +126,78 @@ internal static class Program
             State.Blocks[block].Direction = op == TgpioProtocol.Input ? TgpioDirection.Input : op == TgpioProtocol.Output ? TgpioDirection.Output : TgpioDirection.Off;
         }
         public void Dispose() { }
+    }
+    private static void HypervisorOutputs()
+    {
+        var coordinator = new TgpioCoordinator();
+        var hw = new FakeHardware();
+        hw.Information.HypervisorPresent = true;
+        BrokerAccess access;
+        var output = TgpioProtocol.Words(0, 0, 12500000, 0, 12500000, 0, 0, 0);
+        var pulse = TgpioProtocol.Words(0, 0, 1250000, 0, 0, 0, 0, 0);
+        var phase = TgpioProtocol.Words(0, 0, 1, 0);
+        using (var reader = new TgpioSession(coordinator, hw, BrokerAccess.Read))
+        using (var writer = new TgpioSession(coordinator, hw, BrokerAccess.Read | BrokerAccess.Configure))
+        {
+            var info = TgpioProtocol.DecodeInformation(writer.Information(), out access);
+            Check(info.HypervisorPresent && (access & BrokerAccess.Configure) != 0, "hypervisor advisory survives broker exchange");
+            Throws<UnauthorizedAccessException>(() => reader.Execute(TgpioProtocol.Output, output), "output still requires configuration permission");
+            Throws<Win32Exception>(() => writer.Execute(TgpioProtocol.Pulse, pulse), "one-shot needs driver support");
+            Throws<Win32Exception>(() => writer.Execute(TgpioProtocol.Phase, phase), "phase adjustment needs driver support");
+            Throws<Win32Exception>(() => writer.Execute(TgpioProtocol.Output, TgpioProtocol.Words(0, 0, 2, 0, 3, 0, 0, 0)), "asymmetric duty needs driver support");
+            hw.Information.Features &= ~TgpioFeatures.PeriodicOutput;
+            Throws<Win32Exception>(() => writer.Execute(TgpioProtocol.Output, output), "periodic output needs driver support");
+            Check(hw.Calls.Count == 0 && coordinator.Owners[0] == null, "rejections never touch hardware");
+            hw.Information.Features |= TgpioFeatures.PeriodicOutput;
+            writer.Execute(TgpioProtocol.Output, output);
+            Check(hw.State.Blocks[0].Direction == TgpioDirection.Output && coordinator.Owners[0] == writer, "authorized periodic output with hypervisor");
+            hw.Information.Features |= TgpioFeatures.OneShot | TgpioFeatures.PhaseAdjustment;
+            writer.Execute(TgpioProtocol.Phase, phase);
+            writer.Execute(TgpioProtocol.Pulse, pulse);
+            Check(hw.Calls.Count == 3 && hw.Calls[1] == TgpioProtocol.Phase && hw.Calls[2] == TgpioProtocol.Pulse, "advertised timing operations allowed");
+        }
+        Check(hw.Calls.Count == 4 && hw.Calls[3] == TgpioProtocol.Stop && coordinator.Owners[0] == null, "disconnect stops output under hypervisor");
+    }
+    private static void OutputStop()
+    {
+        var hw = new FakeHardware();
+        var pin = hw.State.Blocks[0];
+        var session = new TgpioSession(new TgpioCoordinator(), hw, BrokerAccess.Read | BrokerAccess.Configure);
+        byte[] output = TgpioProtocol.Words(0, 0, 12500, 0, 12500, 0, 100000, 0);
+        session.Execute(TgpioProtocol.Output, output);
+        pin.Interval = 12500;
+        var times = new Queue<ulong>(new ulong[] { 124990, 125001, 137501, 137502 });
+        hw.Clock = () => times.Dequeue();
+        session.Execute(TgpioProtocol.StopAll, null);
+        Check(times.Count == 0 && hw.Calls.Count == 2 && hw.Calls[1] == TgpioProtocol.Stop,
+            "near rise, high and stale low deferred until safe low without extra pulses");
+        session.Execute(TgpioProtocol.Output, output);
+        times.Enqueue(101000); times.Enqueue(113000); times.Enqueue(113001);
+        session.Execute(TgpioProtocol.Output, output);
+        Check(times.Count == 0 && hw.Calls.Count == 4, "active rearm waits for low");
+        times.Enqueue(1000);
+        session.Execute(TgpioProtocol.Stop, TgpioProtocol.Words(0));
+        Check(times.Count == 0 && pin.Direction == TgpioDirection.Off, "cancel before scheduled start");
+        pin.Interval = 25000000;
+        session.Execute(TgpioProtocol.Output, TgpioProtocol.Words(0, 0, 25000000, 0, 25000000, 0, 100000, 0));
+        session.Execute(TgpioProtocol.Stop, TgpioProtocol.Words(0));
+        Check(pin.Direction == TgpioDirection.Off, "long-period stop bounded");
+        hw.Clock = null;
+        pin.Interval = 12500;
+        hw.OnSnapshot = () => { throw new Win32Exception(31); };
+        session.Execute(TgpioProtocol.Output, output);
+        session.Execute(TgpioProtocol.StopAll, null);
+        Check(pin.Direction == TgpioDirection.Off, "readback error cannot block stop");
+        hw.OnSnapshot = null;
+        session.Execute(TgpioProtocol.Output, output);
+        hw.OnSnapshot = () => { throw new InvalidDataException("short driver reply"); };
+        session.Execute(TgpioProtocol.StopAll, null);
+        Check(pin.Direction == TgpioDirection.Off, "malformed status cannot block stop");
+        hw.OnSnapshot = null;
+        session.Execute(TgpioProtocol.Output, output);
+        hw.OnSnapshot = () => { throw new Exception("unexpected cleanup read"); };
+        session.Dispose();
+        Check(pin.Direction == TgpioDirection.Off, "unexpected disconnect disarms immediately");
     }
     private static void Ownership()
     {

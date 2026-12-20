@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Ahmad Byagowi.
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
+using System.Threading;
 
 namespace TimeCardControlCenter
 {
@@ -16,6 +18,8 @@ namespace TimeCardControlCenter
         private readonly TgpioCoordinator coordinator;
         private readonly ITgpioHardware hardware;
         private readonly BrokerAccess access;
+        private readonly ulong[] firstRise = new ulong[2];
+        private readonly ulong[] halfPeriod = new ulong[2];
         private bool closed;
         internal TgpioSession(TgpioCoordinator coordinator, ITgpioHardware hardware, BrokerAccess access)
         {
@@ -47,6 +51,7 @@ namespace TimeCardControlCenter
                     coordinator.Owners[0] = coordinator.Owners[1] = this;
                     try
                     {
+                        firstRise[0] = firstRise[1] = 0;
                         hardware.Execute(TgpioProtocol.Input, TgpioProtocol.Words(0, 1, TgpioProtocol.U32(input, 0), 0));
                         hardware.Execute(TgpioProtocol.Input, TgpioProtocol.Words(1, 1, TgpioProtocol.U32(input, 4), 0));
                     }
@@ -61,7 +66,18 @@ namespace TimeCardControlCenter
                 {
                     bool previouslyOwned = coordinator.Owners[block] == this;
                     coordinator.Owners[block] = this;
-                    try { hardware.Execute(operation, input); }
+                    try
+                    {
+                        if (operation == TgpioProtocol.Output) WaitForLow(block);
+                        hardware.Execute(operation, input);
+                        if (operation == TgpioProtocol.Output)
+                        {
+                            ulong high = TgpioProtocol.U64(input, 8), low = TgpioProtocol.U64(input, 16);
+                            firstRise[block] = low == 0 || low == high ? TgpioProtocol.U64(input, 24) : 0;
+                            halfPeriod[block] = high;
+                        }
+                        else if (operation != TgpioProtocol.Watchdog) firstRise[block] = 0;
+                    }
                     catch
                     {
                         // A failed multi-register arm may already have changed the pin.
@@ -81,15 +97,67 @@ namespace TimeCardControlCenter
             if (coordinator.Owners[block] != null && coordinator.Owners[block] != this)
                 throw new Win32Exception(170, "This TGPIO pin is controlled by another app session. Disconnect that session before changing it.");
         }
-        private void Stop(uint block)
+        // Disabling the pin forces the pad low but preserves the toggle latch.
+        // A high latch would become visible again as soon as EN is set. Never
+        // issue a conditioning pulse or change the driver's polarity estimate.
+        private void WaitForLow(uint block)
         {
-            hardware.Execute(TgpioProtocol.Stop, TgpioProtocol.Words(block));
+            ulong first = firstRise[block], half = halfPeriod[block];
+            ulong frequency = hardware.Information.ArtFrequencyHz;
+            if (first == 0 || half == 0 || half > frequency / 2) return;
+            try
+            {
+                // A full pin snapshot can take longer than a half cycle. Use it
+                // once to check the running mode, then poll only the ART clock.
+                TgpioBlockStatus pin = hardware.Snapshot().Blocks[block];
+                if (pin.Direction != TgpioDirection.Output || pin.Interval != half) return;
+                long budgetMs = 25 + (long)(1000m * half / frequency);
+                // A stale cross-timestamp can land a stop in the next high
+                // interval. Give short waves time for the I/O latency to settle.
+                if (half >= frequency / 10000) budgetMs = Math.Max(250L, budgetMs);
+                ulong guard = Math.Min(frequency / 400, 3 * half / 4);
+                ulong previous = 0;
+                var timer = Stopwatch.StartNew();
+                do
+                {
+                    ulong now = hardware.ArtNow();
+                    bool fresh = previous != 0 && now > previous && now - previous <= half / 5;
+                    previous = now;
+                    if (now < first && first - now > guard && !pin.TrackedHigh) return;
+                    if (now >= first)
+                    {
+                        ulong phase = (now - first) % (2 * half);
+                        if (phase >= half && phase < 2 * half - guard)
+                        {
+                            if (fresh) return;
+                            continue;
+                        }
+                        ulong untilLow = phase < half ? half - phase : 3 * half - phase;
+                        if (untilLow > frequency / 200)
+                        {
+                            Thread.Sleep(Math.Min(50, (int)(1000m * untilLow / frequency) - 2));
+                            continue;
+                        }
+                    }
+                    Thread.SpinWait(32);
+                } while (timer.ElapsedMilliseconds < budgetMs);
+            }
+            catch (Win32Exception) { } // A failed status read must never block disarm.
+            catch (IOException) { }
+            catch (InvalidDataException) { }
+        }
+        private void Stop(uint block, bool graceful = true)
+        {
+            byte[] request = TgpioProtocol.Words(block);
+            if (graceful) WaitForLow(block);
+            hardware.Execute(TgpioProtocol.Stop, request);
+            firstRise[block] = 0;
             coordinator.Owners[block] = null;
         }
         private void StopOwnedBestEffort(uint block)
         {
             if (coordinator.Owners[block] != this) return;
-            try { Stop(block); } catch (Win32Exception) { } catch (IOException) { }
+            try { Stop(block, false); } catch (Win32Exception) { } catch (IOException) { }
         }
         private void Close(uint retainMask)
         {

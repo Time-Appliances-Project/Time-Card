@@ -98,5 +98,6 @@ is needed only to change pins. No PCIe Time Card is required for TGPIO.
 Use one output into the other input for wired loopback. TDC requires both pins
 as inputs. Settings import and saving never arm pins automatically.
 The signed driver supports symmetric periodic output. Unsupported native timing
-operations remain disabled. Precision output timing requires a qualified boot
-without the Windows hypervisor; the app does not alter Windows boot settings.
+operations remain disabled. With a hypervisor active, output requires the
+updated hardware broker (1.56 or later). Verify absolute start times with
+an external reference. Studio leaves Windows boot settings unchanged.
