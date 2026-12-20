@@ -7,6 +7,36 @@ Time Card workspaces. It uses the separately installed hardware broker and the
 unchanged Microsoft-signed TGPIO-TSync 18.0.0.4 driver. A PCIe Time Card is not
 required for TGPIO. Firmware ACPI enumeration is optional.
 
+## ASUS and ASRock motherboard coverage
+
+The board owner tested TGPIO on these nine additional models. The table
+separates the signal routing reported in the survey from Windows software
+checks. A signal under the BGA does not provide an external header.
+
+| Manufacturer | Windows product name | Survey label | TGPIO access |
+| --- | --- | --- | --- |
+| ASRock | SP2C741D16-2T | SP2C741D16-2T | Two U.FL connectors |
+| ASRock | W790D8UD-1L1N2T/BCM | W790D8UD-1L1N2T/BCM | Two U.FL connectors |
+| ASUS | Pro WS W790E-SAGE SE | W790SE | One signal under BGA |
+| ASUS | ROG MAXIMUS Z790 EXTREME | Z790 Maximus Extreme | One signal under BGA |
+| ASUS | ROG STRIX Z690-I GAMING WIFI | Z690-I | One signal under BGA |
+| ASUS | ROG STRIX Z790-G GAMING WIFI | Z790-G WIFI | One signal under BGA |
+| ASUS | ROG MAXIMUS Z690 EXTREME | Z690-Extreme | One signal under BGA |
+| ASUS | Pro WS W790-ACE | W790-ACE | One signal under BGA |
+| ASUS | ROG STRIX Z790-I GAMING WIFI | Z790-I | One signal under BGA |
+
+The two ASRock models use `FE00Dual` with blocks 0 and 1 at `0xFE001210`
+and `0xFE001310`. The seven ASUS models below use `FE00Single` with only
+block 0 at `0xFE001210`. These mappings come from the owner's tests.
+Single-block setup disables the second block. Dual-input TDC requires two blocks.
+
+Only the full listed product names select a board. Matching ignores case and
+outer spaces. The ASRock W790D8UD-1L1N is a different model. The
+[W790D8UD manual](https://download.asrock.com/Manual/W790D8UD-1L1N2TBCM.pdf)
+specifies the two TGPIO headers for the 1L1N2T/BCM variant.
+
+Adapted from the [PTM Readiness table](https://github.com/Time-Appliances-Project/wiki/wiki/PTM-Readiness) by the Open Compute Project Foundation and contributors ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Model names are expanded for Windows and grouped by physical access.
+
 ## Coverage of the upstream feature overview
 
 The [TGPIO overview](https://github.com/ahmadexp/TGPIO#feature-overview) primarily

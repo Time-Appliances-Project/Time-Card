@@ -1,9 +1,11 @@
-Time Card Studio 1.56.1 reviewer notes
+Time Card Studio 1.56.3 reviewer notes
 Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
 Product: 9NQJ789T89VQ
 
-This update allows supported TGPIO output with the Windows hypervisor active and warns when restarting a pin may cause an early high level. The app uses the existing identity and the previously approved runFullTrust capability.
+These notes apply to the standard package with a separately installed broker. This update adds ten motherboard profiles. Single-block boards show one available pin and disable dual-input TDC. The signed kernel driver is unchanged.
+
+Studio allows supported TGPIO output with the Windows hypervisor active and warns when restarting a pin may cause an early high level. The app uses the existing identity and the previously approved runFullTrust capability.
 
 On a supported local Time Card with broker configuration access and a receiver streaming UBX NAV-SAT, open GNSS. The map listens without changing the baud rate or sending commands. Pause and resume, or leave and reopen GNSS to restart. The UART monitor and clock discipline take priority. With read-only access, Studio displays the permission requirement. The existing Refresh u-blox button requests receiver configuration separately.
 

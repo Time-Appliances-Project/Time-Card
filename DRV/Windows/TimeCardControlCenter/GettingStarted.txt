@@ -1,5 +1,5 @@
 TIME CARD STUDIO
-Windows 11 x64  /  Version 1.56.1
+Windows 11 x64  /  Version 1.56.3
 
 Getting started
 
@@ -18,6 +18,25 @@ Supported motherboards
 
   ASUS Pro WS W890E-SAGE SE
   ASUS ROG MAXIMUS Z890 EXTREME
+  ASUS ProArt Z890-CREATOR WIFI
+
+ASRock models with two U.FL connectors
+  ASRock SP2C741D16-2T
+  ASRock W790D8UD-1L1N2T/BCM
+
+ASUS models with one signal under the BGA and no external header listed
+  ASUS Pro WS W790E-SAGE SE
+  ASUS ROG MAXIMUS Z790 EXTREME
+  ASUS ROG STRIX Z690-I GAMING WIFI
+  ASUS ROG STRIX Z790-G GAMING WIFI
+  ASUS ROG MAXIMUS Z690 EXTREME
+  ASUS Pro WS W790-ACE
+  ASUS ROG STRIX Z790-I GAMING WIFI
+
+The two ASRock models use both blocks. The seven ASUS models above
+use block 0 only. Dual-input TDC requires two blocks.
+ProArt and these nine models require the updated setup and broker.
+Hardware Setup 1.55 predates them.
 
 Motherboard timing works without a PCIe Time Card. A message about a
 missing PCIe card applies only to the card workspaces. With a hypervisor

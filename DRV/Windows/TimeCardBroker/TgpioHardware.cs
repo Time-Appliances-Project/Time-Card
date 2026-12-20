@@ -40,7 +40,7 @@ namespace TimeCardControlCenter
                 if (Information.BlockCount < 1 || Information.BlockCount > 2 || Information.ArtFrequencyHz == 0 ||
                     Information.TscNumerator == 0 || Information.TscDenominator == 0)
                     throw new InvalidDataException("The TGPIO driver returned invalid hardware information.");
-                if (Information.Addresses[0] != expectedAddress || Information.BlockCount == 2 && Information.Addresses[1] != expectedAddress + 0x100)
+                if (!TgpioBoardProfile.Matches(board, Information.BlockCount, Information.Addresses[0], Information.Addresses[1]))
                     throw new Win32Exception(50, "The installed TGPIO board profile does not match this motherboard. Repair the driver using Hardware Setup.");
                 try
                 {
@@ -75,7 +75,12 @@ namespace TimeCardControlCenter
             try
             {
                 result.Board = ReadBoard(); result.Supported = TgpioBoardProfile.FirstAddress(result.Board) != 0;
-                if (!result.Supported) { result.Reason = "TGPIO is not qualified for " + result.Board + ". The verified profiles are ASUS W890E-SAGE SE and ROG MAXIMUS Z890 EXTREME."; return result; }
+                if (!result.Supported)
+                {
+                    result.Reason = "No TGPIO profile for " + result.Board + ". Supported boards include " +
+                        TgpioBoardProfile.Models + ".";
+                    return result;
+                }
                 using (var hardware = new TgpioHardware())
                 {
                     result.Ready = true;

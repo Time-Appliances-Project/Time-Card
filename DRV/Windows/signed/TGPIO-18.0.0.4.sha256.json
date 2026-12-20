@@ -2,10 +2,11 @@
   "Product": "TGPIO-TSync",
   "Version": "18.0.0.4",
   "Source": "https://github.com/ahmadexp/TGPIO/releases/tag/windows-18.0.0.4",
+  "InstallerSource": "Updated installer for ASUS and ASRock one-block and two-block profiles. The signed release files are unchanged.",
   "Files": [
     {
       "Path": "Install-SignedDriver.ps1",
-      "SHA256": "E0A70A74653C68956A9AD80CEA03D55091F3A12A604554A4985853C16BADA2E7"
+      "SHA256": "5DB04505A3684185D308A2F40FCB8FCB7E89C396B6B0E14EB8CD0D9EAC6C4A9B"
     },
     {
       "Path": "releases\\18.0.0.4\\Driver\\tgpio.cat",

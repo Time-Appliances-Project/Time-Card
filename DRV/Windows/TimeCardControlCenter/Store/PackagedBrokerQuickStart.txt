@@ -1,0 +1,128 @@
+Time Card Studio
+Author: Ahmad Byagowi
+
+Open Time Card Studio from Start. Settings > Demo shows clearly labeled synthetic data
+without hardware or administrator access.
+
+The Windows 11 x64 Store app includes the Time Card Studio hardware broker.
+Windows may ask for administrator approval to install a packaged service.
+The service starts on demand and exits after the last local client disconnects.
+Close Studio and allow the service to finish before updating.
+
+Local hardware requires compatible Microsoft-signed drivers. If needed, ask
+an administrator to run the separate signed Hardware Setup linked below.
+It installs the Time Card 1.52 driver (ABI 15) and optional motherboard
+TGPIO driver and can assign permissions. It also installs the standalone broker
+used by earlier versions. Studio uses its packaged broker and leaves that service
+intact. Use only one application to control a given card or pin at a time.
+
+The Store app uses a local authenticated service connection and stays
+unelevated. Setup can authorize a Windows account for configuration. Firmware,
+EEPROM, FPGA image contracts, and Windows host clock changes require the
+separate maintenance permission. Other accounts receive read-only hardware
+status. Ask your administrator to rerun setup to change permissions.
+
+Choose Rescan cards and select a card. Each card has its own workspace.
+Features depend on the board, firmware and peripherals. Configuration changes
+and firmware updates require care and the existing confirmations. A GNSS
+antenna and reception are required for satellite synchronization.
+
+Diagnostic exports are created only on request, normally in Documents. They
+may contain device identifiers and GNSS positions. Review before sharing.
+PrivacyPolicy.txt describes local data handling, optional SSH hardware access
+and oscillatord TCP connections. The hardware broker accepts local connections only.
+
+Remote Time Card
+Choose Remote Time Card to read hardware hosted on Windows, macOS or Linux.
+The client PC does not need a Time Card or its kernel driver. Install the native
+driver and matching helper on the hardware host. Configure existing SSH keys
+and verify the host key with OpenSSH before connecting. Enter the SSH alias or
+user@address and the helper's absolute path. Select the intended card explicitly.
+Read-only is the default. Optional configuration requires reviewed changes,
+a matching host-side permission, and a typed APPLY confirmation.
+
+The Store package provides the TimeCardRemoteBridge.exe console alias.
+An administrator who has installed this app for the SSH account can find its
+package-specific alias in that account's PowerShell session:
+  $package = Get-AppxPackage AhmadByagowi.TimeCardControlCenter
+  Join-Path $env:LOCALAPPDATA ('Microsoft\WindowsApps\' + $package.PackageFamilyName + '\TimeCardRemoteBridge.exe')
+Use that absolute alias path in the client or an SSH forced-command configuration.
+Launching the payload directly under Program Files\WindowsApps can fail with
+Access is denied because it lacks the required package activation. The alias
+starts it with package identity and preserves console input/output for SSH.
+It remains stable across updates and keeps the executable inside its protected
+package. If disabled, enable TimeCardRemoteBridge.exe in Windows Settings >
+Apps > Advanced app settings > App execution aliases. The helper never enables
+SSH, opens a firewall port, elevates, or starts automatically. A Windows host
+SSH account needs existing administrator permission for the native driver.
+It uses the account's existing administrator token for driver access. The
+local hardware broker deliberately rejects Windows SSH network logon tokens.
+The desktop app continues to use the broker with normal user permissions.
+The helper is read-only unless explicitly started with --control. Use a
+restricted SSH key for dedicated hardware access. Keep the helper inside the
+installed package so its package integrity remains protected.
+
+Remote PHC readings show the hardware's raw epoch. An SSH connection or round
+trip does not establish UTC accuracy or synchronization. Unsupported telemetry
+stays unavailable. Setup for all hosts:
+https://github.com/Time-Appliances-Project/Time-Card/tree/master/DRV/Remote
+
+Support: clk@wiwistamp.com
+Documentation and source:
+https://github.com/Time-Appliances-Project/Time-Card/tree/master/DRV/Windows/TimeCardControlCenter
+Issues: https://github.com/Time-Appliances-Project/Time-Card/issues
+
+Third-party notices and license files are included with the app.
+
+Microsoft Store:
+https://apps.microsoft.com/detail/9NQJ789T89VQ
+Signed Hardware Setup 1.55 is available here.
+https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0
+
+Live satellite sky map
+Open GNSS on a connected Time Card with configuration access. The selected
+receiver must stream UBX NAV-SAT at the current UART settings. The map
+updates automatically. A white ring marks a satellite used in the fix.
+Choose Pause map to hold the display or leave GNSS to stop the map.
+For external serial readers, also disable automatic LED mapping on WiWi.
+Refresh u-blox queries receiver details and configuration separately.
+
+WiWi GNSS indicator
+Automatic status mapping uses UART 0 if the FPGA lacks GNSS fix status.
+With configuration access, green indicates a valid fix and amber indicates
+searching or unknown status. Disable automatic mapping before connecting
+an external UART reader. The listener consumes messages on that port.
+
+TGPIO timing workspace
+The ASUS Pro WS W890E-SAGE SE uses the W890 profile. The ASUS ROG MAXIMUS
+Z890 EXTREME and ASUS ProArt Z890-CREATOR WIFI use the Z890 profile.
+
+ASRock models with two U.FL connectors
+  ASRock SP2C741D16-2T
+  ASRock W790D8UD-1L1N2T/BCM
+
+ASUS models with one signal under the BGA and no external header listed
+  ASUS Pro WS W790E-SAGE SE
+  ASUS ROG MAXIMUS Z790 EXTREME
+  ASUS ROG STRIX Z690-I GAMING WIFI
+  ASUS ROG STRIX Z790-G GAMING WIFI
+  ASUS ROG MAXIMUS Z690 EXTREME
+  ASUS Pro WS W790-ACE
+  ASUS ROG STRIX Z790-I GAMING WIFI
+
+The two ASRock models use both blocks. The seven ASUS models above
+use block 0 only. Dual-input TDC requires two blocks.
+ProArt and these nine models require the updated setup and broker.
+Hardware Setup 1.55 predates them.
+
+Open TGPIO Control Panel. If the hardware is ready, select Connect TGPIO.
+Otherwise, on a supported motherboard, choose Open setup guide. Ask an
+administrator to run Hardware Setup, check the detected motherboard and
+choose Install. Studio checks for the broker and Microsoft-signed
+TGPIO-TSync 18.0.0.4 driver for five minutes while the panel stays open.
+It connects when ready. Use Check and connect to retry. Configuration access
+is needed only to change pins. No PCIe Time Card is required for TGPIO.
+Use one output into the other input for wired loopback. TDC requires both pins
+as inputs. Settings import and saving never arm pins automatically.
+The signed driver supports symmetric periodic output. Unsupported native timing
+operations remain disabled. The included broker 1.56 supports timed output with the hypervisor active. Verify absolute timing externally. Studio leaves Windows boot settings unchanged.

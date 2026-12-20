@@ -16,12 +16,28 @@ namespace TimeCardControlCenter
     internal sealed class HardwareBrokerService : ServiceBase
     {
         private BrokerServer server;
+#if PACKAGED_BROKER
+        private System.Threading.Timer idleTimer;
+
+        private void CheckIdle(object state)
+        {
+            BrokerServer active = server;
+            if (active != null && active.TryDrainIdle()) Stop();
+        }
+#endif
         private HardwareBrokerService()
         { ServiceName = BrokerProtocol.ServiceName; CanShutdown = true; }
         protected override void OnStart(string[] arguments)
         {
             BrokerServer started = new BrokerServer();
-            try { started.Start(); server = started; }
+            try
+            {
+                started.Start();
+                server = started;
+#if PACKAGED_BROKER
+                idleTimer = new System.Threading.Timer(CheckIdle, null, 1000, 500);
+#endif
+            }
             catch { started.Dispose(); throw; }
         }
         protected override void OnStop()
@@ -31,6 +47,10 @@ namespace TimeCardControlCenter
         }
         private void StopServer()
         {
+#if PACKAGED_BROKER
+            var timer = System.Threading.Interlocked.Exchange(ref idleTimer, null);
+            if (timer != null) timer.Dispose();
+#endif
             BrokerServer active = server; server = null;
             if (active != null) active.Dispose();
         }

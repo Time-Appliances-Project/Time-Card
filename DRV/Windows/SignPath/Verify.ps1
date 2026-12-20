@@ -17,7 +17,7 @@ foreach ($name in 'TimeCardStudio.exe.config','THIRD_PARTY_NOTICES.md','MINICOD-
     -SignedSetup "$returned\TimeCardHardwareSetup-1.56.0-x64.exe" -SignedStudio "$returned\TimeCardStudio.exe"
 $release = "$out\verified"
 $null = New-Item -Type Directory -Path $release
-Copy-Item "$out\TimeCardStudio-1.56.1-x64-offline.zip","$returned\TimeCardHardwareSetup-1.56.0-x64.exe" $release
+Copy-Item "$out\TimeCardStudio-1.56.3-x64-offline.zip","$returned\TimeCardHardwareSetup-1.56.0-x64.exe" $release
 Get-ChildItem -LiteralPath $release -File | Sort-Object Name | ForEach-Object {
     (Get-FileHash $_.FullName).Hash.ToLowerInvariant() + '  ' + $_.Name
 } | Set-Content -Encoding ASCII "$out\SHA256SUMS.txt"

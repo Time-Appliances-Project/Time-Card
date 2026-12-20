@@ -16,10 +16,46 @@ namespace TimeCardControlCenter
     }
     public static class TgpioBoardProfile
     {
+        internal const string ProArt = "ProArt Z890-CREATOR WIFI";
+        internal const string Models = "selected ASUS and ASRock models listed in the Windows TGPIO guide";
+        internal static bool IsAsRock(string board)
+        {
+            board = (board ?? "").Trim();
+            return string.Equals(board, "SP2C741D16-2T", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(board, "W790D8UD-1L1N2T/BCM", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static string DisplayName(string board)
+        {
+            return (IsAsRock(board) ? "ASRock " : "ASUS ") + board.Trim();
+        }
+
+        private static bool IsSingle(string board)
+        {
+            return string.Equals(board, "Pro WS W790E-SAGE SE", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(board, "ROG MAXIMUS Z790 EXTREME", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(board, "ROG STRIX Z690-I GAMING WIFI", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(board, "ROG STRIX Z790-G GAMING WIFI", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(board, "ROG MAXIMUS Z690 EXTREME", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(board, "Pro WS W790-ACE", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(board, "ROG STRIX Z790-I GAMING WIFI", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static bool Matches(string board, uint count, ulong first, ulong second)
+        {
+            board = (board ?? "").Trim();
+            ulong expected = FirstAddress(board);
+            if (expected == 0 || first != expected) return false;
+            return IsSingle(board) ? count == 1 : count == 2 && second == expected + 0x100;
+        }
+
         public static ulong FirstAddress(string board)
         {
+            board = (board ?? "").Trim();
             if (string.Equals(board, "Pro WS W890E-SAGE SE", StringComparison.OrdinalIgnoreCase)) return 0xF6801210UL;
-            if (string.Equals(board, "ROG MAXIMUS Z890 EXTREME", StringComparison.OrdinalIgnoreCase)) return 0xFE001210UL;
+            if (IsSingle(board) || IsAsRock(board) ||
+                string.Equals(board, "ROG MAXIMUS Z890 EXTREME", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(board, ProArt, StringComparison.OrdinalIgnoreCase)) return 0xFE001210UL;
             return 0;
         }
     }
