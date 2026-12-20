@@ -24,7 +24,27 @@ namespace TimeCardHardwareSetup
             if (string.Equals(Board, "ROG MAXIMUS Z890 EXTREME", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(Board, "ProArt Z890-CREATOR WIFI", StringComparison.OrdinalIgnoreCase))
                 Profile = "Z890";
+            if (IsAsRock) Profile = "FE00Dual";
+            if (string.Equals(Board, "Pro WS W790E-SAGE SE", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Board, "ROG MAXIMUS Z790 EXTREME", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Board, "ROG STRIX Z690-I GAMING WIFI", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Board, "ROG STRIX Z790-G GAMING WIFI", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Board, "ROG MAXIMUS Z690 EXTREME", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Board, "Pro WS W790-ACE", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Board, "ROG STRIX Z790-I GAMING WIFI", StringComparison.OrdinalIgnoreCase))
+                Profile = "FE00Single";
         }
+
+        private bool IsAsRock
+        {
+            get
+            {
+                return string.Equals(Board, "SP2C741D16-2T", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(Board, "W790D8UD-1L1N2T/BCM", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        internal string DisplayName { get { return (IsAsRock ? "ASRock " : "ASUS ") + Board; } }
 
         internal static HardwarePlan Detect()
         {

@@ -53,7 +53,7 @@ namespace TimeCardHardwareSetup
             Place(new Label { Text = "Set up local hardware", Font = new Font(Font.FontFamily, 16, FontStyle.Bold) }, 22, 14, 530, 36);
             Place(new Label { Text = "PCIe Time Cards   " + plan.Cards, AutoEllipsis = true }, 26, 54, 524, 24);
             installTgpio.Text = plan.Profile == null ? "No supported TGPIO board detected. Keep the current driver."
-                : "Install or repair TGPIO on ASUS " + plan.Board;
+                : "Install or repair TGPIO on " + plan.DisplayName;
             installTgpio.Checked = installTgpio.Enabled = plan.Profile != null;
             Place(installTgpio, 26, 80, 524, 26);
             Place(new Label { Text = "Windows account for Time Card Studio" }, 26, 124, 524, 22);
@@ -132,7 +132,8 @@ namespace TimeCardHardwareSetup
 
         private static string RunSetup(bool uninstall, string sid, int cards, int pins, string profile)
         {
-            if (profile != null && profile != "W890" && profile != "Z890") throw new ArgumentException("Unknown motherboard.");
+            if (profile != null && profile != "W890" && profile != "Z890" &&
+                profile != "FE00Dual" && profile != "FE00Single") throw new ArgumentException("Unknown motherboard.");
             if (cards < 0 || cards > 3 || pins < 0 || pins > 2 || (sid == null) != (cards == 0 && pins == 0))
                 throw new ArgumentException("Invalid access selection.");
             if (sid != null && new SecurityIdentifier(sid).Value != sid) throw new ArgumentException("Invalid account.");

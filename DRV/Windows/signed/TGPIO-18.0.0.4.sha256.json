@@ -2,11 +2,11 @@
   "Product": "TGPIO-TSync",
   "Version": "18.0.0.4",
   "Source": "https://github.com/ahmadexp/TGPIO/releases/tag/windows-18.0.0.4",
-  "InstallerSource": "Install-SignedDriver.ps1 includes the ProArt Z890 board profile. The signed release files are unchanged.",
+  "InstallerSource": "Updated installer for ASUS and ASRock one-block and two-block profiles. The signed release files are unchanged.",
   "Files": [
     {
       "Path": "Install-SignedDriver.ps1",
-      "SHA256": "078A1B0FD55C3981074494213D5A1FFF77801FD7A317B05A65528AEFC2492245"
+      "SHA256": "5DB04505A3684185D308A2F40FCB8FCB7E89C396B6B0E14EB8CD0D9EAC6C4A9B"
     },
     {
       "Path": "releases\\18.0.0.4\\Driver\\tgpio.cat",

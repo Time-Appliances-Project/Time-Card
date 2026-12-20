@@ -300,7 +300,7 @@ namespace TimeCardControlCenter
             try
             {
                 if (client == null) return;
-                uint retainMask = retain.IsChecked == true && (client.Access & BrokerAccess.Configure) != 0 ? 3u : 0u;
+                uint retainMask = retain.IsChecked == true && (client.Access & BrokerAccess.Configure) != 0 ? (client.Information.BlockCount == 1 ? 1u : 3u) : 0u;
                 TgpioClient closing = client; client = null;
                 await Task.Run(() => closing.Close(retainMask));
                 status.Text = retainMask == 0 ? "Disconnected. Pins owned by this session were stopped." : "Disconnected. Owned outputs were explicitly left running.";
@@ -341,6 +341,12 @@ namespace TimeCardControlCenter
         {
             for (uint i = 0; i < 2; i++)
             {
+                if (i >= client.Information.BlockCount)
+                {
+                    pins[i].State.Text = "Unavailable on this motherboard";
+                    pins[i].Statistics.Text = "";
+                    continue;
+                }
                 TgpioBlockStatus b = snapshot.Blocks[i];
                 string edge = ((b.Control >> 2) & 3) == 0 ? "rising" : ((b.Control >> 2) & 3) == 1 ? "falling" : "both";
                 pins[i].State.Text = b.Direction == TgpioDirection.Off ?
@@ -357,7 +363,8 @@ namespace TimeCardControlCenter
                     ageMilliseconds > (double)(settings.ExpectedInputPeriodNanoseconds * 3 / 1000000m);
                 pins[i].Statistics.Text = Stats("Intervals", s) + "\nOverwritten: " + analysis.Overwritten(i) + (stalled ? " | Input signal stalled" : "");
             }
-            tdcStats.Text = Stats("TDC (ns)", analysis.TdcStatistics) + string.Format(CultureInfo.InvariantCulture,
+            tdcStats.Text = client.Information.BlockCount < 2 ? "TDC requires two timing blocks." :
+                Stats("TDC (ns)", analysis.TdcStatistics) + string.Format(CultureInfo.InvariantCulture,
                 "\nResolution {0:0.###} ns/tick | overwritten {1} | {2} | skipped polls {3}", client.Information.ResolutionNanoseconds,
                 analysis.TdcOverwrittenEvents, analysis.TdcPending ? "Pair pending" : "Waiting for pair", skippedPolls);
             if (clock.Mode == TgpioClockMode.WindowsUtc) clock.Select(TgpioClockMode.WindowsUtc, snapshot.CrossTimestamp, client.Information.TscNumerator, client.Information.TscDenominator);

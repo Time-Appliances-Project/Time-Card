@@ -39,7 +39,36 @@ internal static class Program
             Check(TgpioBoardProfile.FirstAddress(board) == (board == w890 ? 0xF6801210UL : 0xFE001210UL),
                 "broker and installer agree on the first block");
         }
-        foreach (string board in new[] { null, "", "Z890", "ProArt Z890", proArt + " II", "ProArt Z790-CREATOR WIFI" })
+        foreach (string board in new[] {
+            "SP2C741D16-2T",
+            "W790D8UD-1L1N2T/BCM",
+            "Pro WS W790E-SAGE SE",
+            "ROG MAXIMUS Z790 EXTREME",
+            "ROG STRIX Z690-I GAMING WIFI",
+            "ROG STRIX Z790-G GAMING WIFI",
+            "ROG MAXIMUS Z690 EXTREME",
+            "Pro WS W790-ACE",
+            "ROG STRIX Z790-I GAMING WIFI" })
+        {
+            bool dual = board == "SP2C741D16-2T" || board == "W790D8UD-1L1N2T/BCM";
+            string product = " " + board.ToLowerInvariant() + " ";
+            var plan = new TimeCardHardwareSetup.HardwarePlan(product, "", "");
+            Check(plan.Profile == (dual ? "FE00Dual" : "FE00Single"), "installer profile for " + board);
+            Check(TgpioBoardProfile.Matches(product, dual ? 2u : 1u, 0xFE001210, dual ? 0xFE001310UL : 0UL), "driver map " + board);
+            Check(!TgpioBoardProfile.Matches(product, dual ? 1u : 2u, 0xFE001210, 0xFE001310), "wrong count " + board);
+            Check(!TgpioBoardProfile.Matches(product, dual ? 2u : 1u, 0xF6801210, 0xF6801310), "wrong address " + board);
+            if (dual) Check(!TgpioBoardProfile.Matches(product, 2, 0xFE001210, 0xF6801310), "wrong second address");
+            var probe = new TgpioAvailability { Board = product, Supported = true };
+            var setup = TgpioSetup.Check(() => probe, () => "");
+            Check(setup.CanSetUp && setup.Profile == plan.DisplayName &&
+                setup.Profile == (dual ? "ASRock " : "ASUS ") + product.Trim(), "setup name " + board);
+            probe.Ready = true;
+            Check(TgpioSetup.Check(() => probe, () => "").Ready, "ready " + board);
+            probe.Supported = false;
+            Check(!TgpioSetup.Check(() => probe, () => "").CanSetUp, "legacy broker " + board);
+        }
+        foreach (string board in new[] { null, "", "Z890", "ProArt Z890", proArt + " II", "ProArt Z790-CREATOR WIFI",
+            "W790D8UD-1L1N", "SP2C741D16X-2T", "Z690-I", "ROG STRIX Z790-I GAMING WIFI II" })
         {
             Check(new TimeCardHardwareSetup.HardwarePlan(board, "", "").Profile == null &&
                 TgpioBoardProfile.FirstAddress(board) == 0, "reject other boards in installer and broker");
@@ -225,6 +254,17 @@ internal static class Program
     }
     private static void Ownership()
     {
+        var single = new FakeHardware();
+        single.Information.BlockCount = 1;
+        using (var one = new TgpioSession(new TgpioCoordinator(), single, BrokerAccess.Read | BrokerAccess.Configure))
+        {
+            Throws<InvalidDataException>(() => one.Execute(TgpioProtocol.Inputs, TgpioProtocol.Words(0, 0)), "single block rejects TDC");
+            Throws<InvalidDataException>(() => one.Execute(TgpioProtocol.Input, TgpioProtocol.Words(1, 1, 0, 0)), "no second block");
+            Check(single.Calls.Count == 0, "reject before changing pin zero");
+            one.Execute(TgpioProtocol.Input, TgpioProtocol.Words(0, 1, 0, 0));
+            one.Execute(TgpioProtocol.StopAll, null);
+            Check(single.Calls.Count == 2, "only first block armed and stopped");
+        }
         var coordinator = new TgpioCoordinator(); var hardware = new FakeHardware();
         var first = new TgpioSession(coordinator, hardware, BrokerAccess.Read | BrokerAccess.Configure);
         var second = new TgpioSession(coordinator, hardware, BrokerAccess.Read | BrokerAccess.Configure);

@@ -8,7 +8,7 @@ param(
     # Card access 3 additionally enables sensitive maintenance.
     [ValidateRange(0,3)][int]$CardAccess = 0,
     [ValidateRange(0,2)][int]$PinAccess = 0,
-    [ValidateSet('W890','Z890')][string]$TgpioProfile,
+    [ValidateSet('W890','Z890','FE00Dual','FE00Single')][string]$TgpioProfile,
     [switch]$Qualification,
     [switch]$Uninstall
 )
@@ -77,22 +77,26 @@ if (-not $Qualification) {
 }
 $skipTgpio = $false
 if ($TgpioProfile) {
-    & (Join-Path $payload 'Tgpio\Install-SignedDriver.ps1') -Profile $TgpioProfile -ValidateOnly | Write-Output
+    $plan = & (Join-Path $payload 'Tgpio\Install-SignedDriver.ps1') -Profile $TgpioProfile -ValidateOnly
+    if ($plan.Profile -ne $TgpioProfile -or $plan.BlockCount -notin 1,2) { throw 'Invalid TGPIO preflight.' }
+    Write-Output $plan
     $current = Get-CimInstance Win32_SystemDriver -Filter "Name='tgpio'"
     $nodes = @(Get-PnpDevice -PresentOnly | Where-Object { $_.HardwareID -contains 'ROOT\TGPIO' })
     if ($current -and $current.State -eq 'Running' -and $nodes.Count -eq 1 -and $nodes[0].Status -eq 'OK') {
         $path = $current.PathName -replace '^\\\?\?\\',''
         $expected = Join-Path $payload 'Tgpio\releases\18.0.0.4\Driver\tgpio.sys'
-        $address = if ($TgpioProfile -eq 'W890') { 0xF6801210 } else { 0xFE001210 }
+        $address = [int]$plan.Block0
+        $second = [int]$plan.Block1
+        $useSecond = $plan.BlockCount - 1
         $key = Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Services\tgpio\Parameters'
         if ((Get-FileHash -LiteralPath $path).Hash -eq (Get-FileHash $expected).Hash -and
-            $key.GetValue('Addr0Low') -eq $address -and $key.GetValue('Addr1Low') -eq ($address + 0x100) -and
+            $key.GetValue('Addr0Low') -eq $address -and $key.GetValue('Addr1Low') -eq $second -and
             $key.GetValue('Addr0High') -eq 0 -and $key.GetValue('Addr1High') -eq 0 -and
-            $key.GetValue('MmioSize') -eq 0x38 -and $key.GetValue('UseSecond') -eq 1) {
+            $key.GetValue('MmioSize') -eq 0x38 -and $key.GetValue('UseSecond') -eq $useSecond) {
             $ctl = Join-Path $payload 'Tgpio\releases\18.0.0.4\Tools\tgpioctl.exe'
             & $ctl info
             if ($LASTEXITCODE) { throw 'Close active timing applications and retry the driver check.' }
-            foreach ($i in 0,1) {
+            foreach ($i in 0..$useSecond) {
                 $state = & $ctl status $i
                 if ($LASTEXITCODE -or !(Test-IdleTgpioBlock $i $state)) { throw 'Stop active TGPIO pins before setup.' }
             }

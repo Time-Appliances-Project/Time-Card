@@ -38,8 +38,9 @@ namespace TimeCardControlCenter
             try
             {
                 TgpioAvailability result = probe();
-                if (!result.Supported && string.Equals(result.Board, TgpioBoardProfile.ProArt, StringComparison.OrdinalIgnoreCase))
-                    return new TgpioSetup(false, null, "This hardware broker does not recognize the ProArt Z890-CREATOR WIFI. Update the broker and use Hardware Setup with ProArt support.");
+                if (!result.Supported && TgpioBoardProfile.FirstAddress(result.Board) != 0)
+                    return new TgpioSetup(false, null, "This hardware broker does not recognize " +
+                        TgpioBoardProfile.DisplayName(result.Board) + ". Update the broker and Hardware Setup.");
                 if (!result.Supported || TgpioBoardProfile.FirstAddress(result.Board) == 0)
                     return new TgpioSetup(false, null, result.Reason);
                 if (result.Ready) return new TgpioSetup(true, null, result.Reason);
@@ -65,7 +66,7 @@ namespace TimeCardControlCenter
             {
                 return new TgpioSetup(false, null, ex.Message);
             }
-            return new TgpioSetup(false, "ASUS " + board, reason);
+            return new TgpioSetup(false, TgpioBoardProfile.DisplayName(board), reason);
         }
     }
 }

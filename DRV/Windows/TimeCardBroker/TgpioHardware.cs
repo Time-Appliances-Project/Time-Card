@@ -40,7 +40,7 @@ namespace TimeCardControlCenter
                 if (Information.BlockCount < 1 || Information.BlockCount > 2 || Information.ArtFrequencyHz == 0 ||
                     Information.TscNumerator == 0 || Information.TscDenominator == 0)
                     throw new InvalidDataException("The TGPIO driver returned invalid hardware information.");
-                if (Information.Addresses[0] != expectedAddress || Information.BlockCount == 2 && Information.Addresses[1] != expectedAddress + 0x100)
+                if (!TgpioBoardProfile.Matches(board, Information.BlockCount, Information.Addresses[0], Information.Addresses[1]))
                     throw new Win32Exception(50, "The installed TGPIO board profile does not match this motherboard. Repair the driver using Hardware Setup.");
                 try
                 {
