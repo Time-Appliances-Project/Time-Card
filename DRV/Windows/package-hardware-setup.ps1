@@ -72,5 +72,5 @@ if (-not $QualificationBuild) {
 $suffix = if ($QualificationBuild) { '-qualification' } else { '' }
 $destination = Join-Path $out "TimeCardHardwareSetup-1.56.0-x64$suffix.exe"
 Copy-Item -LiteralPath $exe -Destination $destination -Force
-[ordered]@{Package=$destination;SHA256=(Get-FileHash $destination).Hash;Qualification=[bool]$QualificationBuild;DriverVersion='1.52.0.0';BrokerVersion='1.55.0.0';DriverSignature='Microsoft Windows Hardware Compatibility Publisher';DriverUnchanged=$true} | ConvertTo-Json | Set-Content ($destination+'.json') -Encoding UTF8
+[ordered]@{Package=$destination;SHA256=(Get-FileHash $destination).Hash;Qualification=[bool]$QualificationBuild;DriverVersion='1.52.0.0';BrokerVersion=(Get-Item -LiteralPath $broker).VersionInfo.FileVersion;DriverSignature='Microsoft Windows Hardware Compatibility Publisher';DriverUnchanged=$true} | ConvertTo-Json | Set-Content ($destination+'.json') -Encoding UTF8
 Write-Output "Hardware setup package: $destination"

@@ -80,7 +80,7 @@ namespace TimeCardControlCenter
                 {
                     result.Ready = true;
                     result.Reason = result.Board + ": TGPIO-TSync " + hardware.Information.DriverVersion + ". " +
-                        (hardware.Information.HypervisorPresent ? "Capture is available; precision output requires a qualified bare-metal boot." : "Hardware timing is available.");
+                        (hardware.Information.HypervisorPresent ? "Hypervisor active. Verify output timing with an external reference." : "Hardware timing is available.");
                 }
             }
             catch (Exception ex) { result.Reason = "TGPIO is unavailable. " + ex.Message; }
@@ -126,6 +126,7 @@ namespace TimeCardControlCenter
             if (returned != outputSize) throw new InvalidDataException("Unexpected TGPIO driver response length.");
             return output;
         }
+        public ulong ArtNow() { return TgpioProtocol.U64(Io(1, null, 32), 24); }
         public TgpioSnapshot Snapshot()
         {
             byte[] cross = Io(1, null, 32);
@@ -159,20 +160,15 @@ namespace TimeCardControlCenter
             else if (operation == TgpioProtocol.Invert) Io(6, input, 0);
             else if (operation == TgpioProtocol.Output)
             {
-                RequireTiming();
+                RequireFeature(TgpioFeatures.PeriodicOutput);
                 ulong high = TgpioProtocol.U64(input, 8), low = TgpioProtocol.U64(input, 16);
                 if (low != 0 && high != low) RequireFeature(TgpioFeatures.AsymmetricDuty);
                 Io(4, input, 0);
             }
-            else if (operation == TgpioProtocol.Pulse) { RequireTiming(); RequireFeature(TgpioFeatures.OneShot); Io(9, input, 0); }
-            else if (operation == TgpioProtocol.Phase) { RequireTiming(); RequireFeature(TgpioFeatures.PhaseAdjustment); Io(10, input, 0); }
+            else if (operation == TgpioProtocol.Pulse) { RequireFeature(TgpioFeatures.OneShot); Io(9, input, 0); }
+            else if (operation == TgpioProtocol.Phase) { RequireFeature(TgpioFeatures.PhaseAdjustment); Io(10, input, 0); }
             else if (operation == TgpioProtocol.Watchdog) { RequireFeature(TgpioFeatures.OutputWatchdog); Io(11, input, 0); }
             else throw new InvalidDataException("Unsupported native TGPIO operation.");
-        }
-        private void RequireTiming()
-        {
-            if (Information.HypervisorPresent)
-                throw new Win32Exception(50, "Hardware output timing requires a qualified Windows boot without the hypervisor. Input capture remains available.");
         }
         private void RequireFeature(TgpioFeatures feature)
         {

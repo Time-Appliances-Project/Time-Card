@@ -20,8 +20,9 @@ Supported motherboards
   ASUS ROG MAXIMUS Z890 EXTREME
 
 Motherboard timing works without a PCIe Time Card. A message about a
-missing PCIe card applies only to the card workspaces. The Windows
-hypervisor can limit precision output. Monitoring remains available.
+missing PCIe card applies only to the card workspaces. With a hypervisor
+active, output requires the updated broker (1.56 or later) and TGPIO
+configuration access. Verify absolute start times externally.
 Studio leaves Windows boot and security settings alone.
 
 Permissions and repairs

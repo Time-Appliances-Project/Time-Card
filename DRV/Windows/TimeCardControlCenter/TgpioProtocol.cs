@@ -51,8 +51,6 @@ namespace TimeCardControlCenter
             if (operation == Output && U64(input, 16) != 0 && U64(input, 8) != U64(input, 16)) required |= TgpioFeatures.AsymmetricDuty;
             if ((information.Features & required) != required)
                 throw new System.ComponentModel.Win32Exception(50, "The installed TGPIO driver does not support this operation.");
-            if (information.HypervisorPresent && (operation == Output || operation == Pulse || operation == Phase))
-                throw new System.ComponentModel.Win32Exception(50, "Precision output timing requires a qualified Windows boot without the hypervisor.");
         }
         internal static uint U32(byte[] data, int offset) { return BitConverter.ToUInt32(data, offset); }
         internal static ulong U64(byte[] data, int offset) { return BitConverter.ToUInt64(data, offset); }

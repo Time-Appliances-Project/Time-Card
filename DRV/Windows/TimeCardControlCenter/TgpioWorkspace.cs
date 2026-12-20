@@ -258,7 +258,7 @@ namespace TimeCardControlCenter
                 information.Text = string.Format(CultureInfo.InvariantCulture,
                     "Driver {0} | ART {1:N0} Hz | {2:0.###} ns/tick | {3} block(s) | {4} | {5}", client.Information.DriverVersion,
                     client.Information.ArtFrequencyHz, client.Information.ResolutionNanoseconds, client.Information.BlockCount,
-                    writable ? "Configuration allowed" : "Read-only access", client.Information.HypervisorPresent ? "Hypervisor active: output timing unavailable" : "Bare-metal timing");
+                    writable ? "Configuration allowed" : "Read-only access", client.Information.HypervisorPresent ? "Hypervisor active. Verify timing externally before relying on absolute start times." : "Bare-metal timing");
                 UpdateControls();
                 disconnect.IsEnabled = true; polling = true; timer.Interval = TimeSpan.FromMilliseconds(settings.PollMilliseconds); timer.Start();
                 status.Text = "Connected. Capture monitoring is running; hardware configuration is unchanged."; Log(status.Text); UpdateSnapshot(latest);
@@ -278,16 +278,16 @@ namespace TimeCardControlCenter
             {
                 PinEditor pin = pins[i]; if (pin == null || pin.Apply == null) continue;
                 bool present = connected && i < client.Information.BlockCount;
-                pin.Apply.IsEnabled = present && writable && !(client.Information.HypervisorPresent && pin.Direction.SelectedIndex == 2);
+                pin.Apply.IsEnabled = present && writable && (pin.Direction.SelectedIndex != (int)TgpioDirection.Output || Has(TgpioFeatures.PeriodicOutput));
                 if (pin.Stop != null) pin.Stop.IsEnabled = present && writable;
                 if (pin.Invert != null) pin.Invert.IsEnabled = present && writable && Has(TgpioFeatures.InvertOutput);
                 if (pin.Shift != null)
                 {
                     pin.Shift.Visibility = Has(TgpioFeatures.PhaseAdjustment) ? Visibility.Visible : Visibility.Collapsed;
-                    pin.Shift.IsEnabled = present && writable && !client.Information.HypervisorPresent;
+                    pin.Shift.IsEnabled = present && writable && Has(TgpioFeatures.PhaseAdjustment);
                 }
                 if (pin.OneShot != null) pin.OneShot.Visibility = Has(TgpioFeatures.OneShot) ? Visibility.Visible : Visibility.Collapsed;
-                if (pin.Pulse != null) pin.Pulse.IsEnabled = present && writable && !client.Information.HypervisorPresent;
+                if (pin.Pulse != null) pin.Pulse.IsEnabled = present && writable && Has(TgpioFeatures.OneShot);
                 pin.Duty.IsReadOnly = !Has(TgpioFeatures.AsymmetricDuty);
                 pin.Duty.ToolTip = Has(TgpioFeatures.AsymmetricDuty) ? "Hardware-timed duty cycle" : "The signed driver supports 50% duty only";
             }
@@ -343,7 +343,9 @@ namespace TimeCardControlCenter
             {
                 TgpioBlockStatus b = snapshot.Blocks[i];
                 string edge = ((b.Control >> 2) & 3) == 0 ? "rising" : ((b.Control >> 2) & 3) == 1 ? "falling" : "both";
-                pins[i].State.Text = b.Direction == TgpioDirection.Off ? "Off: pin disarmed" : b.Direction == TgpioDirection.Input ?
+                pins[i].State.Text = b.Direction == TgpioDirection.Off ?
+                    (b.TrackedHigh ? "Off: latch high. Reapplying output may start high immediately." : "Off: pin disarmed") :
+                    b.Direction == TgpioDirection.Input ?
                     string.Format(CultureInfo.InvariantCulture, "Input: {0} edges | event counter {1}", edge, b.EventCount) :
                     string.Format(CultureInfo.InvariantCulture, "Hardware output | ART period {0:0.###} ns | tracked level {1}",
                         (decimal)b.Interval * 2 * 1000000000m / client.Information.ArtFrequencyHz, b.TrackedHigh ? "high" : "low");

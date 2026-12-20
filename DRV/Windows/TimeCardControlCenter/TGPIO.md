@@ -55,8 +55,41 @@ Studio never arms pins during setup. The broker verifies the board and
 driver addresses before allowing register access. Unsupported boards and
 unverified broker connections cannot launch setup.
 
-Hypervisor presence disables precision output controls while retaining capture
-and TDC observation.
+With the updated Studio and broker 1.56 or later, a Windows hypervisor
+no longer prevents hardware output. The signed 1.55 broker still rejects
+timed output on these PCs. Check the broker version when updating Hardware
+Setup. The installer version alone does not identify the embedded broker.
+
+A hypervisor can affect the mapping between processor timestamps, ART and
+Windows time. Verify absolute start times against an external reference.
+To check relative phase, align both outputs to the same raw ART grid and
+compare their rising edges on a logic analyzer.
+
+### Stopping and restarting periodic outputs
+
+The signed driver remembers the toggle state when a pin stops. If it
+stops high, enabling it again can expose that high level immediately,
+before the first scheduled edge. **Stop pin**, **Stop my pins**, a normal
+disconnect and reapplying a periodic output now check for a low interval
+before changing a running output. The broker uses the scheduled first
+rise, the symmetric period and fresh ART readings to target a low phase.
+It works with periodic outputs scheduled by the current connection.
+
+This is a best-effort check. The signed driver has no atomic stop-on-low
+operation. The broker waits up to about 525 ms per pin, including up to
+250 ms for slower clock reads on short waveforms. Periods over one
+second, an unknown phase, read errors or a timeout can cause a stop at
+any phase. Unexpected disconnects and failed arms skip the wait.
+Studio warns if the driver tracks a high latch on a
+disarmed pin. Do not use **Correct polarity** to reset it. That operation
+changes the driver's polarity estimate.
+
+When the first edge matters, check the start and stop on the actual wire.
+For a logic analyzer, retain a raw capture and inspect short threshold
+recrossings before enabling any glitch filter. On the W890 bench, an
+80 ns minimum pulse width is suitable for counting the 500 µs and 500 ms
+half cycles used in the 1 kHz and 1 PPS tests. It can hide real short
+pulses. Use unfiltered data to assess signal integrity.
 
 ## Capture and analysis
 
@@ -88,8 +121,7 @@ inputs are still released. Driver power transitions stop output generation.
 The installer includes the original signed TGPIO package and its license. TGPIO
 installation is optional and restricted to the verified ASUS W890 and Z890 board
 profiles. Existing Time Card and TGPIO drivers are not modified by this app update.
-Precision output scheduling requires a qualified boot without the Windows
-hypervisor. The app does not change Windows security settings or reboot settings.
+The app leaves Windows security and boot settings unchanged.
 
 ## Validation
 

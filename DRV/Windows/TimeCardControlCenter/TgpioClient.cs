@@ -39,7 +39,13 @@ namespace TimeCardControlCenter
             if ((Access & required) != required) throw new Win32Exception(5, "This Windows account has read-only TGPIO access. Ask an administrator to grant TGPIO configuration in Hardware Setup.");
             if (connection == null) throw new ObjectDisposedException("TgpioClient");
             TgpioProtocol.CheckFeatures(operation, input, Information);
-            return connection.Request(operation, input);
+            try { return connection.Request(operation, input); }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 50 && Information.HypervisorPresent &&
+                (operation == TgpioProtocol.Output || operation == TgpioProtocol.Pulse || operation == TgpioProtocol.Phase))
+            {
+                // Earlier brokers reject timed outputs even when the driver advertises support.
+                throw new Win32Exception(50, "The hardware service rejected timed output. Check for a Hardware Setup update. Broker 1.55 blocks output when a hypervisor is active.");
+            }
         }
         internal TgpioSnapshot Read() { return TgpioProtocol.DecodeSnapshot(Request(TgpioProtocol.Snapshot, null)); }
         internal void SetInput(uint block, bool enabled, TgpioEdge edge)

@@ -68,6 +68,6 @@ if($LASTEXITCODE -ne 0){throw 'Production hardware setup compilation failed'}
 $setup=Join-Path $PSScriptRoot 'TimeCardHardwareSetup-1.56.0-x64.exe'
 Copy-Item $unsigned $setup -Force
 Sign-Code $setup
-[ordered]@{Created=(Get-Date -Format o);QualifiedBrokerSHA256=$expected.UnsignedBrokerSHA256;SignedBrokerSHA256=(Get-FileHash $broker).Hash;UnsignedSetupSHA256=(Get-FileHash $unsigned).Hash;UnsignedSetupPayloadSHA256=(Get-NormalizedPeHash $unsigned);SetupSHA256=(Get-FileHash $setup).Hash;DriverVersion='1.52.0.0';BrokerVersion='1.55.0.0';ProductionBootstrap=$true;InstallerStillNeedsSigning=(!$CertificateThumbprint)}|ConvertTo-Json|Set-Content (Join-Path $PSScriptRoot 'signing-result.json') -Encoding UTF8
+[ordered]@{Created=(Get-Date -Format o);QualifiedBrokerSHA256=$expected.UnsignedBrokerSHA256;SignedBrokerSHA256=(Get-FileHash $broker).Hash;UnsignedSetupSHA256=(Get-FileHash $unsigned).Hash;UnsignedSetupPayloadSHA256=(Get-NormalizedPeHash $unsigned);SetupSHA256=(Get-FileHash $setup).Hash;DriverVersion='1.52.0.0';BrokerVersion=(Get-Item -LiteralPath $broker).VersionInfo.FileVersion;ProductionBootstrap=$true;InstallerStillNeedsSigning=(!$CertificateThumbprint)}|ConvertTo-Json|Set-Content (Join-Path $PSScriptRoot 'signing-result.json') -Encoding UTF8
 if($CertificateThumbprint){& (Join-Path $PSScriptRoot 'Verify-ReturnedPackage.ps1')}
 else{Write-Output 'Production installer built with the signed broker. Sign TimeCardHardwareSetup-1.56.0-x64.exe, then run Verify-ReturnedPackage.ps1.'}

@@ -40,7 +40,11 @@ each supported board before publishing.
 The Store app uses a separate build. Keep its executable name unchanged
 because the broker checks the installed package path.
 
-Standalone installer-only handoff for 1.56.0
+For TGPIO output with a hypervisor active, use the full signing workflow
+with the new broker. Reusing broker 1.55 retains its output restriction,
+including when the enclosing Hardware Setup has a newer version.
+
+Standalone installer-only handoff with the previous broker
 
 Use the verified ASIX-signed broker 1.55.0.0 with its original qualified
 unsigned file. Check its signature, timestamp, hash and executable match.
