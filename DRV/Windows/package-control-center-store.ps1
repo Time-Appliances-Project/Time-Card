@@ -27,7 +27,7 @@ if($PackagedBroker){
     $build=& $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1
     if(!$build){throw 'Visual Studio MSBuild is required for the packaged broker'}
     foreach($name in 'TimeCardControlCenter','TimeCardBroker'){
-        & $build "$PSScriptRoot\$name\$name.csproj" /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /p:BundleHardwareSetup=false /p:DefineConstants=PACKAGED_BROKER /p:OutputPath=bin\PackagedBroker /p:IntermediateOutputPath=obj\PackagedBroker /nologo /v:minimal
+        & $build "$PSScriptRoot\$name\$name.csproj" /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /p:BundleHardwareSetup=false /p:DefineConstants=PACKAGED_BROKER /p:OutputPath=bin\PackagedBroker\ /p:IntermediateOutputPath=obj\PackagedBroker\ /nologo /v:minimal
         if($LASTEXITCODE){throw "Packaged service build failed for $name"}
     }
     $release=Join-Path $PSScriptRoot 'TimeCardControlCenter\bin\PackagedBroker'
