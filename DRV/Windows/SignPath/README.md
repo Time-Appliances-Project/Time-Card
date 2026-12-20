@@ -1,6 +1,6 @@
 # Signing the Windows offline release
 
-This workflow is staged for **Studio 1.56.1 x64, Hardware Setup 1.56.0 and broker 1.56.0**. Pushes to `windows/studio-signpath` and `windows/studio-1.56.1` run a dry run only. A manual run also defaults to a dry run. It requires no SignPath account, creates no signing request, uploads no executable and publishes nothing. Dry-run Studio embeds an unusable certificate fingerprint. Do not distribute it.
+This workflow is staged for **Studio 1.56.3 x64, Hardware Setup 1.56.0 and broker 1.56.0**. Pushes to `windows/studio-signpath` and `windows/studio-1.56.1` run a dry run only. A manual run also defaults to a dry run. It requires no SignPath account, creates no signing request, uploads no executable and publishes nothing. Dry-run Studio embeds an unusable certificate fingerprint. Do not distribute it.
 
 ## Before approval
 

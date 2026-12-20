@@ -33,6 +33,7 @@ jobs:
         working-directory: DRV/Windows
         run: |
           .\tools\test-tgpio.ps1
+          .\tools\test-tgpio-setup-state.ps1
           .\tools\test-studio-archive.ps1
           .\tools\test-remote-timecard.ps1
           .\tools\test-hardware-broker.ps1
@@ -56,6 +57,10 @@ jobs:
         shell: powershell
         working-directory: DRV/Windows
         run: .\package-control-center-store.ps1 -SkipBuild -IdentityName AhmadByagowi.TimeCardControlCenter -Publisher 'CN=7C3D5816-939C-4628-A3C7-1CD2D2957E6E' -PublisherDisplayName 'Ahmad Byagowi'
+      - name: Validate opt-in on-demand broker package separately
+        shell: powershell
+        working-directory: DRV/Windows
+        run: .\package-control-center-store.ps1 -SkipBuild -IdentityName AhmadByagowi.TimeCardControlCenter -Publisher 'CN=7C3D5816-939C-4628-A3C7-1CD2D2957E6E' -PublisherDisplayName 'Ahmad Byagowi' -PackagedBroker -QualificationPackage
       - name: Build separate hardware setup
         shell: powershell
         working-directory: DRV/Windows

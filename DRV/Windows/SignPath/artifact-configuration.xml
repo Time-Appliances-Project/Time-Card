@@ -2,7 +2,7 @@
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
     <pe-file path="TimeCardStudio.exe" product-name="Time Card Studio"
-             product-version="1.56.1.0" file-version="1.56.1.0">
+             product-version="1.56.3.0" file-version="1.56.3.0">
       <authenticode-sign />
     </pe-file>
     <pe-file path="TimeCardHardwareSetup-1.56.0-x64.exe" product-name="Time Card Hardware Setup"

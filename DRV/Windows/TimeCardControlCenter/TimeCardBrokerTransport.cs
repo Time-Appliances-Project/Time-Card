@@ -81,8 +81,13 @@ namespace TimeCardControlCenter
 
     internal static class BrokerProtocol
     {
+#if PACKAGED_BROKER
+        internal const string ServiceName = "TimeCardStudioHardwareBroker";
+        internal const string PipeName = "TimeCard.Studio.Hardware.v1";
+#else
         internal const string ServiceName = "TimeCardHardwareBroker";
         internal const string PipeName = "TimeCard.Hardware.v1";
+#endif
         internal const string PackageFamily = "AhmadByagowi.TimeCardControlCenter_s2byz2h66brw4";
         internal const int Magic = 0x31424354, Version = 1, MaximumPayload = 65536;
         internal const int Discover = 1001, Open = 1002, SetWindowsTime = 1003, Oscillatord = 1004;
@@ -344,7 +349,56 @@ namespace TimeCardControlCenter
 
     internal static class BrokerNative
     {
+#if PACKAGED_BROKER
+        // SCM listens for this fixed ETW event. No caller data or commands are sent.
+        [DllImport("advapi32.dll", ExactSpelling = true)]
+        private static extern uint EventRegister(ref Guid id, IntPtr enable, IntPtr context, out long handle);
+        [DllImport("advapi32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        private static extern uint EventWriteString(long handle, byte level, long keyword, string data);
+        [DllImport("advapi32.dll", ExactSpelling = true)]
+        private static extern uint EventUnregister(long handle);
+        private static void WakeBroker()
+        {
+            Guid id = new Guid("39b8d454-f6bb-4055-a81d-7cec369bd99c");
+            long handle;
+            uint error = EventRegister(ref id, IntPtr.Zero, IntPtr.Zero, out handle);
+            if (error != 0) throw new Win32Exception((int)error);
+            try
+            {
+                error = EventWriteString(handle, 4, 1, "Start");
+                if (error != 0) throw new Win32Exception((int)error);
+            }
+            finally { EventUnregister(handle); }
+        }
+#endif
         internal static NamedPipeClientStream ConnectVerified(string pipeName, string serviceName)
+        {
+#if PACKAGED_BROKER
+            if (serviceName == BrokerProtocol.ServiceName && pipeName == BrokerProtocol.PipeName)
+            {
+                // Retry startup only. Never resend a hardware operation.
+                var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                long nextWake = 0;
+                while (elapsed.ElapsedMilliseconds < 6000)
+                {
+                    try { return OpenVerified(pipeName, serviceName); }
+                    catch (Win32Exception ex) when (ex.NativeErrorCode == 2 || ex.NativeErrorCode == 233 ||
+                                                    ex.NativeErrorCode == 109 || ex.NativeErrorCode == 232 ||
+                                                    ex.NativeErrorCode == 1062)
+                    {
+                        if (elapsed.ElapsedMilliseconds >= nextWake)
+                        {
+                            WakeBroker();
+                            nextWake = elapsed.ElapsedMilliseconds + 1000;
+                        }
+                        Thread.Sleep(75);
+                    }
+                }
+            }
+#endif
+            return OpenVerified(pipeName, serviceName);
+        }
+        private static NamedPipeClientStream OpenVerified(string pipeName, string serviceName)
         {
             if (pipeName.IndexOfAny(new[] { '\\', '/', ':' }) >= 0)
                 throw new ArgumentException("Invalid local pipe name.");
@@ -377,6 +431,10 @@ namespace TimeCardControlCenter
                         if (!QueryServiceStatusEx(service, 0, out status,
                             (uint)Marshal.SizeOf(typeof(ServiceProcessStatus)), out needed))
                             throw new Win32Exception(Marshal.GetLastWin32Error());
+#if PACKAGED_BROKER
+                        if (status.ProcessId == process && (status.State == 2 || status.State == 3))
+                            throw new Win32Exception(1062);
+#endif
                         if (status.State != 4 || status.ProcessId != process)
                             throw new UnauthorizedAccessException("The named-pipe server is not the registered hardware service.");
                     }

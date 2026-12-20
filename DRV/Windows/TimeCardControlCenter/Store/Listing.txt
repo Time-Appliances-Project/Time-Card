@@ -42,7 +42,9 @@ Hardware information is processed on your client and the hardware host you selec
 Developed by Ahmad Byagowi. Hardware setup and support: clk@wiwistamp.com.
 
 Release notes
-Version 1.56.1 supports TGPIO output with the Windows hypervisor active when Hardware Setup includes broker 1.56 or later. The broker times normal stops to reduce early pulses on restart. Verify absolute timing externally.
+Version 1.56.3 adds ProArt Z890-CREATOR WIFI, seven single-block ASUS boards and two dual-block ASRock boards. Studio checks the number of timing blocks and disables dual-input measurements on single-block systems.
+
+Studio supports TGPIO output with the Windows hypervisor active when Hardware Setup includes broker 1.56 or later. The broker times normal stops to reduce early pulses on restart. Verify absolute timing externally.
 
 Studio starts the live satellite sky map when you open GNSS on a supported local Time Card. Watch signal strength and see which satellites are used in the fix. Pause or resume the map at any time. The TGPIO panel now checks setup readiness and connects automatically after Hardware Setup completes.
 

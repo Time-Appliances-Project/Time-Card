@@ -25,6 +25,23 @@ namespace TimeCardControlCenter
         private NamedPipeServerStream listener;
         private Task accept;
 
+#if PACKAGED_BROKER
+        private int idleSince = Environment.TickCount;
+        private bool draining;
+
+        // Commit to stopping under the same lock that admits and releases sessions.
+        internal bool TryDrainIdle()
+        {
+            lock (gate)
+            {
+                if (draining || cancellation.IsCancellationRequested || clients.Count != 0 ||
+                    unchecked((uint)(Environment.TickCount - idleSince)) < 6000 ||
+                    listener == null || listener.IsConnected) return false;
+                draining = true;
+                return true;
+            }
+        }
+#endif
         internal void Start()
         {
             listener = BrokerNative.CreateServer(BrokerProtocol.PipeName, true);
@@ -42,7 +59,13 @@ namespace TimeCardControlCenter
                     // Keep an instance present while sessions disconnect, preventing name takeover.
                     try { listener = BrokerNative.CreateServer(BrokerProtocol.PipeName, false); }
                     catch { connected.Dispose(); slots.Release(); throw; }
-                    lock (gate) clients.Add(connected);
+                    lock (gate)
+                    {
+#if PACKAGED_BROKER
+                        if (draining) { connected.Dispose(); slots.Release(); return; }
+#endif
+                        clients.Add(connected);
+                    }
                     Task worker = HandleAsync(connected);
                     lock (gate)
                     {
@@ -197,6 +220,9 @@ namespace TimeCardControlCenter
                 lock (gate)
                 {
                     clients.Remove(pipe);
+#if PACKAGED_BROKER
+                    if (clients.Count == 0) idleSince = Environment.TickCount;
+#endif
                     if (sessionSid != null)
                     {
                         int remaining = sessions[sessionSid] - 1;

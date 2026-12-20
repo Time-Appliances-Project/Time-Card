@@ -242,7 +242,7 @@ jobs:
       - name: Retain verified files for testing without publishing a release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: verified-studio-1.56.1-x64
+          name: verified-studio-1.56.3-x64
           path: DRV/Windows/out/verified/
           if-no-files-found: error
           retention-days: 7

@@ -29,7 +29,7 @@ function Assert-SigningPair([string]$Directory, [switch]$Unsigned) {
         'TimeCardStudio.exe' = 'Time Card Studio'
         'TimeCardHardwareSetup-1.56.0-x64.exe' = 'Time Card Hardware Setup'
     }
-    $versions = @{ 'TimeCardStudio.exe'='1.56.1.0'; 'TimeCardHardwareSetup-1.56.0-x64.exe'='1.56.0.0' }
+    $versions = @{ 'TimeCardStudio.exe'='1.56.3.0'; 'TimeCardHardwareSetup-1.56.0-x64.exe'='1.56.0.0' }
     $files = @(Get-ChildItem -LiteralPath $Directory -Force)
     if ($files.Count -ne 2) { throw 'The signing archive must contain exactly two files' }
     foreach ($file in $files) {

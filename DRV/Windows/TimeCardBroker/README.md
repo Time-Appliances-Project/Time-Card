@@ -109,3 +109,19 @@ controls on WiWi and ART, multi-card switching and warm restart regression,
 then the Windows App Certification Kit. Verify signing and hashes of both
 artifacts. Submit the MSIX and dependency disclosure for Store review only after
 qualification. A source build does not update the published Store package.
+
+## Optional on-demand Store service
+
+The standard Studio 1.56.3 MSIX uses the separately installed broker. To
+build the service variant, add `-PackagedBroker` to the existing
+`package-control-center-store.ps1` command. It compiles Studio and the
+broker together in separate `PackagedBroker` output directories. With
+`-SkipBuild`, the native library and remote bridge must already be built.
+The service variant has a separate filename and requires Microsoft approval
+for `packagedServices` and `localSystemServices` before distribution.
+
+The service starts on a fixed local event and drains after six idle seconds.
+The client verifies the service process before sending a request. Startup
+retries do not repeat a hardware operation. Neither package includes a
+kernel driver. Keep the standard and service packages separate when testing
+or preparing a submission. CI builds the service variant for validation only.
