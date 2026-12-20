@@ -38,6 +38,8 @@ namespace TimeCardControlCenter
             try
             {
                 TgpioAvailability result = probe();
+                if (!result.Supported && string.Equals(result.Board, TgpioBoardProfile.ProArt, StringComparison.OrdinalIgnoreCase))
+                    return new TgpioSetup(false, null, "This hardware broker does not recognize the ProArt Z890-CREATOR WIFI. Update the broker and use Hardware Setup with ProArt support.");
                 if (!result.Supported || TgpioBoardProfile.FirstAddress(result.Board) == 0)
                     return new TgpioSetup(false, null, result.Reason);
                 if (result.Ready) return new TgpioSetup(true, null, result.Reason);
@@ -54,8 +56,8 @@ namespace TimeCardControlCenter
             {
                 board = localBoard();
                 if (TgpioBoardProfile.FirstAddress(board) == 0)
-                    return new TgpioSetup(false, null, "No verified TGPIO motherboard profile was detected. " +
-                        "Check that this PC uses an ASUS Pro WS W890E-SAGE SE or ROG MAXIMUS Z890 EXTREME.");
+                    return new TgpioSetup(false, null, "No matching TGPIO profile. Supported motherboards include " +
+                        TgpioBoardProfile.Models + ".");
                 reason = ex.NativeErrorCode == 87 ? "The installed hardware broker needs an update." :
                     "The local hardware broker is missing or stopped.";
             }

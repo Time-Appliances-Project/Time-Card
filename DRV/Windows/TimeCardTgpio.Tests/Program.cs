@@ -31,6 +31,19 @@ internal static class Program
     {
         const string w890 = "Pro WS W890E-SAGE SE";
         const string z890 = "ROG MAXIMUS Z890 EXTREME";
+        const string proArt = "ProArt Z890-CREATOR WIFI";
+        foreach (string board in new[] { proArt, "  proart z890-creator wifi ", z890, w890 })
+        {
+            string profile = new TimeCardHardwareSetup.HardwarePlan(board, "", "").Profile;
+            Check(profile == (board == w890 ? "W890" : "Z890"), "installer exact profile");
+            Check(TgpioBoardProfile.FirstAddress(board) == (board == w890 ? 0xF6801210UL : 0xFE001210UL),
+                "broker and installer agree on the first block");
+        }
+        foreach (string board in new[] { null, "", "Z890", "ProArt Z890", proArt + " II", "ProArt Z790-CREATOR WIFI" })
+        {
+            Check(new TimeCardHardwareSetup.HardwarePlan(board, "", "").Profile == null &&
+                TgpioBoardProfile.FirstAddress(board) == 0, "reject other boards in installer and broker");
+        }
         Func<string> noFallback = () => { throw new Exception("Unexpected firmware lookup"); };
         var available = new TgpioAvailability { Board = z890, Supported = true, Ready = true };
         var state = TgpioSetup.Check(() => available, noFallback);
@@ -42,9 +55,20 @@ internal static class Program
               state.Reason == available.Reason, "known board with unavailable driver");
         available.Supported = false;
         Check(!TgpioSetup.Check(() => available, noFallback).CanSetUp, "broker rejection is final");
+        available.Board = proArt;
+        state = TgpioSetup.Check(() => available, noFallback);
+        Check(!state.Ready && !state.CanSetUp && state.Reason.Contains("Update the broker"), "legacy ProArt broker rejection");
+        available.Supported = true;
+        state = TgpioSetup.Check(() => available, noFallback);
+        Check(!state.Ready && state.CanSetUp && state.Profile == "ASUS " + proArt, "ProArt driver setup");
+        available.Ready = true;
+        state = TgpioSetup.Check(() => available, noFallback);
+        Check(state.Ready && !state.CanSetUp, "ProArt ready");
         foreach (int code in new[] { 2, 1060, 1062, 87 })
         {
             Func<TgpioAvailability> missing = () => { throw new Win32Exception(code); };
+            state = TgpioSetup.Check(missing, () => proArt);
+            Check(!state.Ready && state.CanSetUp && state.Profile == "ASUS " + proArt, "ProArt firmware detection");
             state = TgpioSetup.Check(missing, () => w890);
             Check(!state.Ready && state.CanSetUp && state.Profile == "ASUS " + w890, "setup for missing or old broker");
             foreach (string board in new[] { "", "Z890", w890 + " II", "Other" })

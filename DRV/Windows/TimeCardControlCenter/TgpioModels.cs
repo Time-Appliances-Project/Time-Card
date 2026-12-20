@@ -16,10 +16,15 @@ namespace TimeCardControlCenter
     }
     public static class TgpioBoardProfile
     {
+        internal const string ProArt = "ProArt Z890-CREATOR WIFI";
+        internal const string Models = "ASUS Pro WS W890E-SAGE SE, ROG MAXIMUS Z890 EXTREME and " + ProArt;
+
         public static ulong FirstAddress(string board)
         {
+            board = (board ?? "").Trim();
             if (string.Equals(board, "Pro WS W890E-SAGE SE", StringComparison.OrdinalIgnoreCase)) return 0xF6801210UL;
-            if (string.Equals(board, "ROG MAXIMUS Z890 EXTREME", StringComparison.OrdinalIgnoreCase)) return 0xFE001210UL;
+            if (string.Equals(board, "ROG MAXIMUS Z890 EXTREME", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(board, ProArt, StringComparison.OrdinalIgnoreCase)) return 0xFE001210UL;
             return 0;
         }
     }

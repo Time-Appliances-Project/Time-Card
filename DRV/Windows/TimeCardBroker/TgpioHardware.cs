@@ -75,7 +75,12 @@ namespace TimeCardControlCenter
             try
             {
                 result.Board = ReadBoard(); result.Supported = TgpioBoardProfile.FirstAddress(result.Board) != 0;
-                if (!result.Supported) { result.Reason = "TGPIO is not qualified for " + result.Board + ". The verified profiles are ASUS W890E-SAGE SE and ROG MAXIMUS Z890 EXTREME."; return result; }
+                if (!result.Supported)
+                {
+                    result.Reason = "No TGPIO profile for " + result.Board + ". Supported boards include " +
+                        TgpioBoardProfile.Models + ".";
+                    return result;
+                }
                 using (var hardware = new TgpioHardware())
                 {
                     result.Ready = true;

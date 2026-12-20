@@ -21,7 +21,8 @@ namespace TimeCardHardwareSetup
             Cards = cards;
             if (string.Equals(Board, "Pro WS W890E-SAGE SE", StringComparison.OrdinalIgnoreCase))
                 Profile = "W890";
-            if (string.Equals(Board, "ROG MAXIMUS Z890 EXTREME", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(Board, "ROG MAXIMUS Z890 EXTREME", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Board, "ProArt Z890-CREATOR WIFI", StringComparison.OrdinalIgnoreCase))
                 Profile = "Z890";
         }
 

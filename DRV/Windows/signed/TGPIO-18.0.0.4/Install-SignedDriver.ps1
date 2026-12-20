@@ -19,11 +19,18 @@ $sig=Get-AuthenticodeSignature (Join-Path $package 'Driver/tgpio.cat')
 if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '^CN=Microsoft Windows Hardware Compatibility Publisher,'){
     throw 'A valid Microsoft Windows Hardware Compatibility Publisher catalog is required'
 }
-$board=(Get-CimInstance Win32_BaseBoard).Product
-$boards=@{W890='Pro WS W890E-SAGE SE';Z890='ROG MAXIMUS Z890 EXTREME'}
-if($board -ne $boards[$Profile]){throw "The $Profile profile was verified on $($boards[$Profile]); this board reports $board. Verify its addresses before installing."}
+$baseboards=@(Get-CimInstance Win32_BaseBoard)
+if($baseboards.Count -ne 1){throw 'Expected one motherboard. Cannot select a TGPIO profile.'}
+$board=([string]$baseboards[0].Product).Trim()
+# A shared chipset name alone is insufficient to select MMIO addresses.
+$boards=@{
+    W890=@('Pro WS W890E-SAGE SE')
+    Z890=@('ROG MAXIMUS Z890 EXTREME','ProArt Z890-CREATOR WIFI')
+}
+if($board -notin $boards[$Profile]){throw "Motherboard '$board' does not match the $Profile profile. Expected $($boards[$Profile] -join ' or ')."}
+$addresses=if($Profile -eq 'W890'){@(0xF6801210,0xF6801310)}else{@(0xFE001210,0xFE001310)}
 if($ValidateOnly){
-    [pscustomobject]@{Version=$release.driverVersion;Profile=$Profile;Board=$board;Catalog=$sig.Status;Signer=$sig.SignerCertificate.Subject;Package=$package}
+    [pscustomobject]@{Version=$release.driverVersion;Profile=$Profile;Board=$board;Block0=('0x{0:X8}' -f $addresses[0]);Block1=('0x{0:X8}' -f $addresses[1]);Catalog=$sig.Status;Signer=$sig.SignerCertificate.Subject;Package=$package}
     return
 }
 $admin=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -58,7 +65,6 @@ try {
     $image=$service.PathName -replace '^\\\?\?\\',''
     if((Get-FileHash $image).Hash -ne $expectedSys){throw 'Windows selected a different binary. The device remains disabled; inspect the existing TGPIO package.'}
     if((Get-PnpDeviceProperty -InstanceId $id -KeyName DEVPKEY_Device_ProblemCode).Data -ne 22){throw 'The device did not remain disabled during installation'}
-    $addresses=if($Profile -eq 'W890'){@(0xF6801210,0xF6801310)}else{@(0xFE001210,0xFE001310)}
     $key='HKLM:/SYSTEM/CurrentControlSet/Services/tgpio/Parameters'
     foreach($pair in @(@('Addr0Low',$addresses[0]),@('Addr0High',0),@('Addr1Low',$addresses[1]),@('Addr1High',0),@('MmioSize',0x38),@('UseSecond',1))){
         $null=New-ItemProperty -Path $key -Name $pair[0] -Value $pair[1] -PropertyType DWord -Force

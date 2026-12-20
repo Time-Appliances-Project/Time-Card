@@ -75,7 +75,9 @@ packaging. This does not alter or resign the Microsoft-signed driver.
 
 Live hardware setup requires Windows 11 x64. Run TimeCardHardwareSetup.exe
 as an administrator. Version 1.56 detects PCIe cards and preselects TGPIO
-on the ASUS Pro WS W890E-SAGE SE and ROG MAXIMUS Z890 EXTREME. Uncheck it
+on the ASUS Pro WS W890E-SAGE SE, ROG MAXIMUS Z890 EXTREME and
+ProArt Z890-CREATOR WIFI. The ProArt uses the Z890 address pair.
+Hardware Setup 1.55 and its broker predate ProArt support. Uncheck TGPIO
 to leave TGPIO alone. Other boards keep their existing driver. Review access
 and choose **Install**. Running setup again repairs the installation.
 The service runs as LocalSystem because the certified driver restricts access
