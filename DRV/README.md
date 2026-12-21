@@ -11,3 +11,5 @@ directories:
   [Windows parity status](MacOS/docs/WINDOWS-PARITY.md).
 - [Windows](Windows/README.md) - Windows KMDF driver, control tool, installer,
   Device Manager hierarchy, and icon assets.
+- [iPhone and iPad](iOS/README.md) - native Time Card Studio companion for
+  live read-only monitoring, servo simulation and capture analysis.

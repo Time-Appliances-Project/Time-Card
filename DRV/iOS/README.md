@@ -1,0 +1,53 @@
+# Time Card Studio for iPhone and iPad
+
+The SwiftUI companion displays clocks and receiver data from a read-only gateway. It also works offline. It does not change host time, start PTP, write registers, flash hardware or send arbitrary commands.
+
+## Run in Xcode
+
+1. Open [TimeCardStudio.xcodeproj](TimeCardStudio.xcodeproj) in Xcode. Choose the TimeCardStudio scheme and an iPhone or iPad running iOS or iPadOS 17 or newer.
+2. For a physical device, use your own signing team and a unique bundle identifier. The simulator needs no provisioning. Run the app.
+3. The **Demo** badge identifies synthetic data. Change the selected clock, drag a chart to inspect samples, and save a trace to Logbook. The iPad sidebar lists clocks and tools.
+4. In Servo lab, compare PI, linear regression and Kalman estimators under the same deterministic drift and noise. Save a simulation to compare it later. The experiment has a 500 ppb correction limit.
+5. In Logbook, import a CSV with header `time_s,te_ns` or a classic Ethernet pcap. Hold a record to delete it. Open it to inspect and share the original measurement series.
+
+## Connect a real host
+
+Run the gateway on a trusted Mac or Linux host with Python 3.10+, OpenSSH and OpenSSL 3 on PATH. Use SSH aliases that already work in batch mode with verified host keys. SSH private keys remain on that computer. The gateway caches the most recent snapshot for one second.
+
+For a local simulator test, run these commands from this directory.
+
+```sh
+python3 Gateway/studio_gateway.py --linux timing-host --windows card-host --check
+python3 Gateway/studio_gateway.py --linux timing-host --windows card-host
+```
+
+Use either source or both. The Linux account needs read access to the PHC devices. Prefer a host account in its clock-reader group. The optional `--sudo` flag runs the fixed measurement probe via noninteractive sudo on an already authorized lab machine. Do not grant a general sudo rule for Python. Windows requires the [Time Card remote bridge](../Remote/README.md) in read-only mode. Its SSH alias must resolve the bridge executable. Use `--bridge` for an alternate path without spaces.
+
+For a physical device, add `--bind` followed by the gateway computer’s specific private IPv4 address. Keep both devices on a trusted local network. The default is loopback only. Use `--port` to change port 9462. The service needs no Internet-facing port forwarding.
+
+1. In the gateway terminal, copy the contents of the private pairing file. On macOS use `pbcopy < ~/.timecard-mobile/pairing.txt`.
+2. On the phone or tablet, select **Connect**, then **Pair gateway**. Paste the entire code and tap **Verify and connect**. Allow local network access. Keep the gateway running while you monitor.
+3. A green Live badge indicates current gateway data. It is independent of hardware lock. Offline values are historical. Pausing, closing or backgrounding the app suspends polling. Switching gateways clears in-memory history.
+4. Use **Forget pairing** to delete the saved Keychain item. Stop the gateway with Control-C. Restart with `--rotate` to invalidate a shared code or renew the 180-day certificate. Pair again after rotating.
+
+Treat the code as a credential. Anyone with that code and network access to the gateway can read the configured measurements. It includes a certificate fingerprint and a random access token. The client verifies the paired certificate, denies redirects and stores the code only in this device’s Keychain. Do not publish, log or email it.
+
+## Interpreting measurements
+
+- A clock reading is the PHC minus the midpoint of its own host’s system-time bracket. Different hosts may use different epochs. Apply a whole-second correction only when the timescale is known. A clock reading before 2000 is marked **Epoch unset** and excluded from statistics.
+- A narrow bracket does not guarantee clock accuracy. Mobile packet delivery and display updates are independent of the measurement instant. Drift is a least-squares slope in ns/s, numerically equal to ppb. The phase alarm uses absolute corrected phase. Alerts are in-app only.
+- **Sky** uses reported receiver totals when available. For satellite positions, provide `--nmea /path/to/current.log` on the gateway with a live, checksummed GSV feed. The sky plot describes that feed. Signal strength does not establish that a satellite was used for a fix.
+- Logbook accepts 2 to 10,000 increasing phase samples in a CSV up to 2 MB. For at least five samples spaced within 2% of their mean interval, it displays maximum time interval error and overlapping Allan deviation at powers of two. These are exploratory statistics.
+- Classic Ethernet captures up to 8 MB support PTP v2 over Ethernet or UDP/IPv4, including VLAN tags. The analyzer chooses the busiest Sync stream by domain and source port identity. It counts matching Follow_Up messages by sequence and shows domain-wide delay message totals. The chart uses the last 10,000 Sync gaps relative to the stream median. Packet spacing cannot establish end-to-end PPS accuracy.
+
+## Checks
+
+```sh
+mkdir -p .build
+python3 -B Tests/test_gateway.py
+xcrun swiftc -parse-as-library Studio/Link.swift Studio/Telemetry.swift Studio/Measurements.swift Tests/Checks.swift -o .build/checks
+.build/checks
+xcodebuild -project TimeCardStudio.xcodeproj -scheme TimeCardStudio -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/sim CODE_SIGNING_ALLOWED=NO build
+```
+
+The optional argument to `.build/checks` points to the December 20 two-host validation folder containing `loop.pcap` and `phase.csv` with 1,552 Sync messages and 78 pulse pairs. No credentials or lab captures are included in this repository.
