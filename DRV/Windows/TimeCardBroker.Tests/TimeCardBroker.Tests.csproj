@@ -44,6 +44,10 @@
   <ItemGroup>
     <Compile Include="..\TimeCardControlCenter\BrokerAccess.cs"><Link>Shared\BrokerAccess.cs</Link></Compile>
     <Compile Include="Program.cs" />
+    <Compile Include="ClockTests.cs" />
+    <Compile Include="..\TimeCardControlCenter\ClockDiscipline.cs" />
+    <Compile Include="..\TimeCardControlCenter\WindowsClockSlew.cs" />
+    <Compile Include="..\TimeCardControlCenter\TgpioClient.cs" />
     <Compile Include="..\TimeCardBroker\TgpioHardwareContract.cs" />
     <Compile Include="..\TimeCardControlCenter\TgpioModels.cs"><Link>Shared\TgpioModels.cs</Link></Compile>
     <Compile Include="..\TimeCardControlCenter\TgpioProtocol.cs"><Link>Shared\TgpioProtocol.cs</Link></Compile>

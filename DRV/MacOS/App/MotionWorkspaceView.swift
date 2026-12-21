@@ -11,17 +11,21 @@ struct MotionWorkspaceView: View {
             HStack {
                 Label("Motion laboratory", systemImage: "gyroscope").font(.title2.bold())
                 Spacer()
-                Button("Start Motion", systemImage: "play.fill") { lab.startMotion() }
-                    .buttonStyle(.borderedProminent).disabled(!lab.supportsMotion || lab.motionRunning || lab.motionBusy)
-                Button("Stop", systemImage: "stop.fill") { lab.stopMotion() }
-                    .disabled(!lab.motionRunning || lab.motionBusy)
+                Toggle("Automatic IMU readings", isOn: Binding(
+                    get: { lab.automaticMotionEnabled },
+                    set: { lab.setAutomaticMotionEnabled($0) }
+                ))
+                .toggleStyle(.switch)
+                .help("Start on connection. This preference is saved across app restarts.")
                 Menu("Export") {
                     Button("Motion CSV") { exportMessage = DeviceLabExport.csv(MotionStatistics.csv(lab.motionSamples), name: "TimeCard-motion.csv") }
                     Button("Motion JSON") { exportMessage = DeviceLabExport.json(lab.motionSamples, name: "TimeCard-motion.json") }
                 }.disabled(lab.motionSamples.isEmpty)
             }
-            Text(lab.supportsMotion ? lab.motionMessage : "Fused motion requires active driver 26 (ABI v11) and a supported Meta or Celestica sensor route.")
+            Text(lab.supportsMotion ? lab.motionMessage : "Fused motion requires active driver 26 (ABI v11) and a supported Meta, Celestica or WiWi sensor route.")
                 .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            Text("Enabled by default on connection, even on other pages. Readings pause during GNSS reception and other card operations, then resume automatically. Turn off to stop sampling and disable automatic startup.")
+                .font(.caption).foregroundStyle(.secondary)
             TimelineView(.periodic(from: .now, by: 0.25)) { context in
                 let orientation = lab.motionSamples.last { $0.quaternion != nil }
                 let fresh = lab.motionRunning && orientation?.isFresh(at: context.date) == true
@@ -76,6 +80,8 @@ struct MotionVibrationPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Vibration trend", systemImage: "waveform.path").font(.headline)
+                let state = MotionStatistics.readoutState(lab.motionSamples, running: lab.motionRunning, now: now)
+                Text(state.rawValue).font(.caption.bold()).foregroundStyle(state == .live ? .green : .orange)
                 Spacer()
                 Text("60 s RMS: " + (MotionStatistics.rms(lab.motionSamples, now: now).map { String(format: "%.4f m/s²", $0) } ?? "Unavailable"))
                     .monospacedDigit()
@@ -92,12 +98,19 @@ struct MotionVibrationPanel: View {
             .overlay { if points.isEmpty { Text("No valid linear-acceleration samples").foregroundStyle(.secondary) } }
             Text("\(points.count) measured samples in the last 60 seconds. Gaps over two seconds are not joined. Missing readings are never filled with zero.")
                 .font(.caption).foregroundStyle(.secondary)
+            if let last = points.last {
+                Text("Latest sample: \(last.date.formatted(date: .omitted, time: .standard)). " +
+                     (MotionStatistics.observedRate(lab.motionSamples, now: now).map { String(format: "Observed average: %.2f Hz, including gaps. ", $0) } ?? "At least two chronological samples are needed to measure cadence. ") +
+                     "RMS includes retained samples in this window; it is not a live reading when acquisition is paused.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 }
 
-private struct MotionBoardScene: View {
+struct MotionBoardScene: View {
     let quaternion: MotionQuaternion?
+    var isSnapshot = false
     @State private var azimuth = -0.55
     @State private var elevation = 0.8
     @GestureState private var drag = CGSize.zero
@@ -130,13 +143,13 @@ private struct MotionBoardScene: View {
                 context.stroke(path, with: .color(color), lineWidth: 2)
                 context.draw(Text(label).font(.caption.bold()).foregroundColor(color), at: CGPoint(x: end.x + 9, y: end.y - 9))
             }
-            context.draw(Text(quaternion == nil ? "ORIENTATION UNAVAILABLE" : "TIME CARD • IMU").font(.caption.bold()).foregroundColor(.secondary), at: CGPoint(x: size.width / 2, y: size.height - 16))
+            context.draw(Text(quaternion == nil ? "ORIENTATION UNAVAILABLE" : isSnapshot ? "TIME CARD • IMU SNAPSHOT" : "TIME CARD • IMU").font(.caption.bold()).foregroundColor(.secondary), at: CGPoint(x: size.width / 2, y: size.height - 16))
         }
         .background(.black.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
         .gesture(DragGesture().updating($drag) { value, state, _ in state = value.translation }
             .onEnded { azimuth += Double($0.translation.width) * 0.008; elevation += Double($0.translation.height) * 0.008 })
         .onTapGesture(count: 2) { azimuth = -0.55; elevation = 0.8 }
-        .accessibilityLabel(quaternion == nil ? "No fresh orientation available" : "Live three dimensional IMU orientation")
+        .accessibilityLabel(quaternion == nil ? "No fresh orientation available" : isSnapshot ? "Snapshot of three dimensional IMU orientation" : "Live three dimensional IMU orientation")
     }
 }

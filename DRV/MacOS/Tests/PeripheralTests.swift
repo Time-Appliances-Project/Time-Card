@@ -12,8 +12,18 @@ import Foundation
         check(SA53C3.checksum("device?".utf8) == 0x27)
         let command = String(decoding: try SA53C3.request("get,Phase", sequence: 0xab), as: UTF8.self)
         check(command.hasPrefix("{get#AB,Phase|"))
+        rejects { _ = try SA53C3.request("get,Phase", sequence: 0) }
+        var sequence: UInt8 = 0
+        for index in 0..<1024 {
+            sequence = SA53C3.nextSequence(after: sequence)
+            check(sequence == UInt8(index % 255 + 1))
+            let encoded = String(decoding: try SA53C3.request("get,Phase", sequence: sequence), as: UTF8.self)
+            check(!encoded.contains("#00"))
+            var wrapDecoder = SA53C3.Decoder()
+            check(try wrapDecoder.append(response(String(format: "#%02X=42", sequence)), sequence: sequence) == "42")
+        }
         for bad in ["", "set,X,1}{store", "get,#01", "get,Alarms\n", String(repeating: "a", count: 221)] {
-            rejects { _ = try SA53C3.request(bad, sequence: 0) }
+            rejects { _ = try SA53C3.request(bad, sequence: 1) }
         }
         var decoder = SA53C3.Decoder()
         let valid = response("#AB=\"hello] \\\"clock\\\"\"")

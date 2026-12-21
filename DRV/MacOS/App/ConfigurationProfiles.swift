@@ -130,7 +130,9 @@ struct TimeCardConfigurationProfile: Codable, Equatable, Sendable {
               Set(settings.map(\.id)).count == settings.count else {
             throw TimeCardProfileError.invalid("Profiles require unique settings, up to 9 in schema 1 or 11 in schema 2; duplicate channels are rejected.")
         }
-        guard (1...5).contains(target.boardProfile), (1...3).contains(target.layout),
+        guard (1...6).contains(target.boardProfile),
+              (target.boardProfile == 6) == (target.vendorID == 0x2163),
+              target.boardProfile != 6 || (target.deviceID == 0x1008 && target.revision == 2 && target.layout == 2), (1...3).contains(target.layout),
               target.clockVersion != 0, target.clockVersion != UInt32.max else {
             throw TimeCardProfileError.invalid("Profile hardware identity is incomplete.")
         }

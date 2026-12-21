@@ -61,6 +61,15 @@ private final class MockProfiles: TimeCardProfileBackend {
             .init(kind: .frequency, channel: 1, values: [1])
         ], supportedClockSources: [0, 1, 2, 3, 4, 5, 6, 0xfe, 0xff], fixedDirections: [:], immutableSettings: [], notes: [])
         let profile = original.profile(name: "Baseline", date: date)
+        func wiwiProfile(_ vendor: UInt16) -> TimeCardConfigurationProfile {
+            .init(name: "WiWi", capturedAt: date, target: .init(vendorID: vendor,
+                deviceID: 0x1008, revision: 2, boardProfile: 6, layout: 2,
+                clockVersion: 0x01080000), settings: profile.settings)
+        }
+        let wiwi = wiwiProfile(0x2163)
+        let roundTrip = try TimeCardConfigurationProfile.decode(wiwi.encoded())
+        precondition(roundTrip == wiwi)
+        rejected { try wiwiProfile(0x18d4).validate() }
         let data = try profile.encoded()
         precondition(try! TimeCardConfigurationProfile.decode(data) == profile)
         rejected { _ = try TimeCardConfigurationProfile.decode(Data(repeating: 32, count: 65537)) }

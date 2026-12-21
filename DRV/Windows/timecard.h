@@ -517,6 +517,7 @@ NTSTATUS TimeCardControlHierarchy(
     const TIMECARD_HIERARCHY_CONTROL *request,
     TIMECARD_HIERARCHY_CONTROL *response);
 
+NTSTATUS TimeCardGetPtm(WDFDEVICE device, PDEVICE_CONTEXT context, TIMECARD_PTM *output);
 NTSTATUS TimeCardGetTime(PDEVICE_CONTEXT context, TIMECARD_TIME *time);
 NTSTATUS TimeCardGetCrossTimestamp(PDEVICE_CONTEXT context,
                                    TIMECARD_CROSSTIMESTAMP *timestamp);

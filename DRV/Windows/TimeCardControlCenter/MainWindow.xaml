@@ -288,6 +288,9 @@
                             <RadioButton x:Name="OverviewNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Overview"
                                          Content="&#xE80F;" ToolTip="Overview" IsChecked="True"
                                          Checked="Navigate_Checked" />
+                            <RadioButton x:Name="WorkspaceNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Workspace"
+                                         Content="&#xE9D9;" ToolTip="Timing workspace" Visibility="Collapsed"
+                                         Checked="Navigate_Checked" />
                             <RadioButton x:Name="ClockNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Clock"
                                          Content="&#xE916;" ToolTip="Precision Clock" Checked="Navigate_Checked" />
                             <RadioButton x:Name="GnssNav" GroupName="Navigation" Style="{StaticResource NavRadio}" Tag="Gnss"
@@ -340,6 +343,7 @@
                 </Border>
 
                 <Grid Grid.Column="1" Background="{DynamicResource WindowBrush}">
+                    <Grid x:Name="WorkspaceHost" Visibility="Collapsed" />
                     <Grid x:Name="TgpioHost" Visibility="Collapsed" IsVisibleChanged="TgpioHost_VisibilityChanged">
                         <local:TgpioWorkspace x:Name="TgpioPage" Visibility="Collapsed" />
                         <ScrollViewer x:Name="TgpioSetupView" VerticalScrollBarVisibility="Auto">
@@ -624,7 +628,7 @@
                                 <StackPanel>
                                     <TextBlock Text="PRECISION HARDWARE CLOCK" Style="{StaticResource Eyebrow}" />
                                     <TextBlock Text="Clock control &amp; cross-timestamping" Style="{StaticResource PageTitle}" Margin="0,5,0,4" />
-                                    <TextBlock Text="Compare the card PHC to system UTC and perform an explicit one-shot synchronization."
+                                    <TextBlock Text="Compare clocks, synchronize once or continuously follow the selected card."
                                                Foreground="{DynamicResource MutedBrush}" />
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Sync from System Clock" Click="SetClock_Click" VerticalAlignment="Center" />
@@ -770,6 +774,54 @@
                                     <Button x:Name="ClockSourceApplyButton" Grid.Column="2" Content="Apply source" Click="ApplyClockSource_Click"
                                             VerticalAlignment="Bottom" IsEnabled="False" />
                                 </Grid>
+                            </Border>
+                            <Border Grid.Row="4" Style="{StaticResource Panel}" Margin="0,18,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Continuous clock discipline" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Margin="0,6,0,12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                                        Text="Follow the selected card with a PI servo. Virtual clock runs inside Studio. Windows UTC requires administrator rights, a locked card and Windows Time stopped. Only Windows UTC changes this PC’s clock." />
+                                    <WrapPanel x:Name="DisciplineOptions">
+                                        <StackPanel Margin="0,0,12,8">
+                                            <TextBlock Text="TARGET" Style="{StaticResource Label}" />
+                                            <ComboBox x:Name="DisciplineMode" Width="176" SelectedIndex="0">
+                                                <ComboBoxItem>Monitor only</ComboBoxItem>
+                                                <ComboBoxItem>Virtual clock</ComboBoxItem>
+                                                <ComboBoxItem x:Name="WindowsSlewOption">Windows UTC</ComboBoxItem>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,12,8">
+                                            <TextBlock Text="TIMESTAMP" Style="{StaticResource Label}" />
+                                            <ComboBox x:Name="DisciplinePath" Width="162" SelectedIndex="0">
+                                                <ComboBoxItem>Prefer PTM</ComboBoxItem>
+                                                <ComboBoxItem>Require PTM</ComboBoxItem>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,12,8">
+                                            <TextBlock Text="RATE" Style="{StaticResource Label}" />
+                                            <ComboBox x:Name="DisciplineRate" Width="88" SelectedIndex="0">
+                                                <ComboBoxItem>1 Hz</ComboBoxItem><ComboBoxItem>2 Hz</ComboBoxItem><ComboBoxItem>4 Hz</ComboBoxItem>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="CARD MINUS UTC (s)" Style="{StaticResource Label}" />
+                                            <TextBox x:Name="DisciplineOffset" Text="0" ToolTip="Subtract this offset from the raw PHC before comparison." />
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <DockPanel Margin="0,10,0,14">
+                                        <Button DockPanel.Dock="Right" x:Name="DisciplineStart" Content="Start" Click="Discipline_Click" MinWidth="90" Margin="12,0,0,0" />
+                                        <TextBlock x:Name="DisciplineStatus" TextWrapping="Wrap" VerticalAlignment="Center" Text="Idle · Select a target and verify the card time scale." />
+                                    </DockPanel>
+                                    <UniformGrid Columns="2">
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock Text="CARD MINUS TARGET (µs)" Style="{StaticResource Label}" />
+                                            <local:RollingTelemetryChart x:Name="DisciplinePhase" Height="102" Capacity="240" MinimumRange="0.1" LineBrush="{DynamicResource CyanBrush}" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="FREQUENCY CORRECTION (ppm)" Style="{StaticResource Label}" />
+                                            <local:RollingTelemetryChart x:Name="DisciplineFrequency" Height="102" Capacity="240" MinimumRange="0.1" LineBrush="{DynamicResource CyanBrush}" />
+                                        </StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
                             </Border>
                         </Grid>
                     </ScrollViewer>

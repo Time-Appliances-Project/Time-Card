@@ -60,7 +60,8 @@ enum TimeCardBoardProfile {
     kTimeCardBoardCelestica = 2,
     kTimeCardBoardOroliaART = 3,
     kTimeCardBoardADVA = 4,
-    kTimeCardBoardADVAX1 = 5
+    kTimeCardBoardADVAX1 = 5,
+    kTimeCardBoardWiWi = 6
 };
 
 enum TimeCardCapability {

@@ -114,15 +114,6 @@ struct TimeCardSelfTestReport: Equatable, Sendable {
     }
 }
 
-private struct TimeCardLEDPlan: Sendable {
-    let led: TimeCardLEDKind
-    let red: UInt32
-    let green: UInt32
-    let blue: UInt32
-    let globalCurrent: UInt32
-    let optional: Bool
-}
-
 private struct TimeCardLEDPolicyResult: Sendable {
     let states: [TimeCardLEDState]
     let routes: [TimeCardSMARoute]
@@ -174,6 +165,8 @@ private enum TimeCardRefreshOutcome: Sendable {
 @MainActor
 final class TimeCardMonitor: ObservableObject {
     @Published private(set) var state: TimeCardMonitorState = .discovering
+    @Published private(set) var remoteSuspended = false
+    @Published private(set) var externalIOBusy = false
     @Published private(set) var services: [TimeCardServiceDescriptor] = []
     @Published private(set) var selectedServiceID: UInt64?
     @Published private(set) var snapshot: TimeCardDeviceSnapshot?
@@ -209,6 +202,9 @@ final class TimeCardMonitor: ObservableObject {
     @Published private(set) var i2cStatus: TimeCardI2CStatusSnapshot?
     @Published private(set) var i2cMux: TimeCardI2CMuxSnapshot?
     @Published private(set) var ledStates: [TimeCardLEDState] = []
+    @Published private(set) var automaticLEDEnabled = AutomaticLEDPolicyState.enabled(in: .standard)
+    @Published private(set) var automaticLEDBusy = false
+    @Published private(set) var automaticLEDMessage = "Waiting for a connected Time Card."
     @Published private(set) var i2cMessage = ""
     @Published private(set) var i2cScanResults: [TimeCardI2CProbeResult] = []
     @Published private(set) var i2cTransfer: TimeCardI2CTransferSnapshot?
@@ -237,6 +233,8 @@ final class TimeCardMonitor: ObservableObject {
     private var nextAutomaticAttempt = Date.distantPast
     private var selectionGeneration: UInt64 = 0
     private var refreshInProgress = false
+    private var motionIOInProgress = false
+    private var automaticLEDState = AutomaticLEDPolicyState()
     private var manualRefreshPending = false
     private var uartCaptureTask: Task<Void, Never>?
     private let historyCapacity = 120
@@ -245,14 +243,17 @@ final class TimeCardMonitor: ObservableObject {
     private var lastLoggedSyncState = ""
     private var lastLoggedFailure = ""
 
-    init() {
+    init(startLocal: Bool = true) {
         appendSessionLog(
             severity: .info,
             category: "App",
-            message: "Time Card Control Center started."
+            message: "Time Card Studio started."
         )
-        refresh()
-        refreshSerialPorts()
+        remoteSuspended = !startLocal
+        if startLocal {
+            refresh()
+            refreshSerialPorts()
+        } else { state = .noService }
         refreshTimer = Timer.scheduledTimer(
             withTimeInterval: 1.0, repeats: true
         ) { [weak self] _ in
@@ -262,13 +263,45 @@ final class TimeCardMonitor: ObservableObject {
         }
     }
 
+    // Switching transport must not drop an in-flight local write or serial lease.
+    // Remote identifiers never enter this monitor or its IOKit clients.
+    func suspendLocalForRemote() -> Bool {
+        guard !commandInProgress, !profileOperationInProgress, !peripheralOperationInProgress,
+              !automaticLEDBusy, !i2cOperationInProgress, !selfTestInProgress,
+              !serialCaptureInProgress, !nativeSerialSessionInProgress, !timeReferenceSessionInProgress,
+              !uartOperationInProgress, !uartCaptureInProgress, !timingRefreshInProgress,
+              !refreshInProgress, !motionIOInProgress else { return false }
+        remoteSuspended = true; externalIOBusy = false
+        selectionGeneration &+= 1
+        manualRefreshPending = false
+        stopTelemetryRecording(reason: "Switched to remote hardware")
+        snapshot = nil; selectedServiceID = nil; services = []; state = .noService; lastUpdated = nil
+        samplingWindowHistory = []; telemetryHistory = []; sensorHistory = []
+        clearTimingState(); automaticLEDState.reset()
+        smaRoutes = []; sensorTelemetry = nil; i2cStatus = nil; i2cMux = nil; ledStates = []
+        i2cScanResults = []; i2cTransfer = nil; selfTestReport = nil
+        profileState = nil; profilePlan = nil; profileReport = nil
+        uartObservation = nil; uartReadResult = nil; uartWriteResult = nil; uartCapture = nil
+        serialCapture = nil; serialPorts = []
+        appendSessionLog(severity: .info, category: "Connection", message: "Local hardware monitoring suspended for remote mode.")
+        return true
+    }
+
+    func resumeLocal() {
+        guard remoteSuspended else { return }
+        remoteSuspended = false; externalIOBusy = false; state = .discovering
+        refresh(); refreshSerialPorts()
+    }
+
     func selectService(_ serviceID: UInt64) {
-        guard !profileOperationInProgress, !peripheralOperationInProgress, services.contains(where: { $0.id == serviceID }),
+        guard !remoteSuspended else { return }
+        guard !motionIOInProgress, !profileOperationInProgress, !peripheralOperationInProgress, services.contains(where: { $0.id == serviceID }),
               selectedServiceID != serviceID else {
             return
         }
         selectedServiceID = serviceID
         selectionGeneration &+= 1
+        automaticLEDState.reset()
         clearTimingState()
         stopTelemetryRecording(reason: "Active Time Card changed")
         telemetryHistory.removeAll(keepingCapacity: true)
@@ -303,7 +336,7 @@ final class TimeCardMonitor: ObservableObject {
     }
 
     func refreshSerialPorts() {
-        guard !serialRefreshInProgress else { return }
+        guard !remoteSuspended, !serialRefreshInProgress else { return }
         serialRefreshInProgress = true
         serialMessage = "Refreshing macOS serial ports..."
         appendSessionLog(
@@ -332,7 +365,7 @@ final class TimeCardMonitor: ObservableObject {
     }
 
     func captureSerialPreview(portPath: String, baudRate: UInt32) {
-        guard !serialCaptureInProgress, !nativeSerialSessionInProgress, !timeReferenceSessionInProgress else { return }
+        guard !remoteSuspended, !motionIOInProgress, !serialCaptureInProgress, !nativeSerialSessionInProgress, !timeReferenceSessionInProgress else { return }
         serialCaptureInProgress = true
         serialCapture = nil
         serialMessage = "Capturing serial preview from \(portPath)..."
@@ -381,7 +414,7 @@ final class TimeCardMonitor: ObservableObject {
     }
 
     func beginNativeSerialSession() -> Bool {
-        guard !nativeSerialSessionInProgress, !serialCaptureInProgress, !timeReferenceSessionInProgress else { return false }
+        guard !remoteSuspended, !motionIOInProgress, !nativeSerialSessionInProgress, !serialCaptureInProgress, !timeReferenceSessionInProgress else { return false }
         nativeSerialSessionInProgress = true
         return true
     }
@@ -389,7 +422,7 @@ final class TimeCardMonitor: ObservableObject {
     func endNativeSerialSession() { nativeSerialSessionInProgress = false }
 
     func configureUART(port: TimeCardUARTPort, baudRate: UInt32) {
-        guard !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
+        guard !motionIOInProgress, !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
         guard let descriptor = selectedDescriptor else {
             uartMessage = "No Time Card is selected."
             return
@@ -444,7 +477,7 @@ final class TimeCardMonitor: ObservableObject {
     }
 
     func observeUART(port: TimeCardUARTPort) {
-        guard !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
+        guard !motionIOInProgress, !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
         guard let descriptor = selectedDescriptor else {
             uartMessage = "No Time Card is selected."
             return
@@ -505,7 +538,7 @@ final class TimeCardMonitor: ObservableObject {
         maximumBytes: UInt32 = 256,
         timeoutMilliseconds: UInt32 = 500
     ) {
-        guard !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
+        guard !motionIOInProgress, !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
         guard let descriptor = selectedDescriptor else {
             uartMessage = "No Time Card is selected."
             return
@@ -569,7 +602,7 @@ final class TimeCardMonitor: ObservableObject {
         label: String = "UART bytes",
         timeoutMilliseconds: UInt32 = 500
     ) {
-        guard !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
+        guard !motionIOInProgress, !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
         guard let descriptor = selectedDescriptor else {
             uartMessage = "No Time Card is selected."
             return
@@ -635,7 +668,7 @@ final class TimeCardMonitor: ObservableObject {
         readAttempts: Int = 6,
         readTimeoutMilliseconds: UInt32 = 250
     ) {
-        guard !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
+        guard !motionIOInProgress, !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
         guard let descriptor = selectedDescriptor else {
             uartMessage = "No Time Card is selected."
             return
@@ -720,7 +753,7 @@ final class TimeCardMonitor: ObservableObject {
         baudRate: UInt32,
         durationSeconds: Double
     ) {
-        guard !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
+        guard !motionIOInProgress, !timeReferenceSessionInProgress, !uartOperationInProgress && !uartCaptureInProgress else { return }
         guard let descriptor = selectedDescriptor else {
             uartMessage = "No Time Card is selected."
             return
@@ -864,6 +897,9 @@ final class TimeCardMonitor: ObservableObject {
     }
 
     private func appendTelemetry(_ current: TimeCardDeviceSnapshot, sensors: TimeCardSensorSnapshot?) {
+        let direct = liveGNSSCounts.flatMap { value in
+            TimeSyncMonotonic.now() - value.received <= 3 ? value : nil
+        }
         var temperatures: [String: Double] = [:]
         for reading in sensors?.validReadings ?? [] {
             if let temperature = reading.temperatureCelsius {
@@ -874,9 +910,10 @@ final class TimeCardMonitor: ObservableObject {
             timestamp: Date(), serviceID: String(current.service.id),
             samplingWindowNanoseconds: Double(current.sampleWindowNanoseconds),
             clockInSync: current.clockInSync,
-            seenSatellites: current.satelliteDataValid == true ? current.seenSatellites.map(Int.init) : nil,
-            lockedSatellites: current.satelliteDataValid == true ? current.lockedSatellites.map(Int.init) : nil,
-            temperaturesCelsius: temperatures
+            seenSatellites: direct?.seen ?? (current.satelliteDataValid == true ? current.seenSatellites.map(Int.init) : nil),
+            lockedSatellites: direct?.used ?? (current.satelliteDataValid == true ? current.lockedSatellites.map(Int.init) : nil),
+            temperaturesCelsius: temperatures,
+            gnssSource: direct?.source ?? (current.satelliteDataValid == true ? "FPGA ToD" : nil)
         )
         telemetryHistory.append(sample)
         if telemetryHistory.count > 3600 { telemetryHistory.removeFirst(telemetryHistory.count - 3600) }
@@ -891,6 +928,11 @@ final class TimeCardMonitor: ObservableObject {
     func refresh() {
         nextAutomaticAttempt = .distantPast
         performRefresh()
+    }
+
+    private var liveGNSSCounts: (seen: Int, used: Int, source: String, received: Double)?
+    func updateReceiverCounts(_ signals: [ReceiverSatelliteSignal]?, port: TimeCardUARTPort, received: Double) {
+        liveGNSSCounts = signals.map { ($0.count, $0.filter { $0.usedInFix == true }.count, "UBX " + port.label, received) }
     }
 
     func setCardFromSystem() {
@@ -1054,17 +1096,51 @@ final class TimeCardMonitor: ObservableObject {
     }
 
     func beginPeripheralOperation() -> Bool {
+        guard !externalIOBusy, selectedServiceID.map({ !TimeCardIOLease.externallyBusy(service: $0) }) == true else { return false }
         guard state == .connected, !timeReferenceSessionInProgress, !commandInProgress, !profileOperationInProgress,
+              !nativeSerialSessionInProgress, !refreshInProgress, !timingRefreshInProgress, !motionIOInProgress,
               !peripheralOperationInProgress, !selfTestInProgress, !i2cOperationInProgress,
               !uartOperationInProgress, !uartCaptureInProgress, !serialCaptureInProgress else { return false }
         peripheralOperationInProgress = true
         commandInProgress = true
         return true
     }
+    // Short I2C reservations avoid disabling the entire UI on every IMU poll.
+    func beginMotionOperation(serviceID: UInt64) -> Bool {
+        guard !externalIOBusy, !TimeCardIOLease.externallyBusy(service: serviceID) else { return false }
+        guard state == .connected, selectedServiceID == serviceID, !refreshInProgress,
+              !motionIOInProgress, !i2cOperationInProgress, !commandInProgress,
+              !profileOperationInProgress, !peripheralOperationInProgress, !selfTestInProgress,
+              !timeReferenceSessionInProgress, !uartCaptureInProgress, !uartOperationInProgress,
+              !nativeSerialSessionInProgress, !serialCaptureInProgress, !timingRefreshInProgress else { return false }
+        motionIOInProgress = true
+        i2cOperationInProgress = true
+        return true
+    }
+    func endMotionOperation() {
+        guard motionIOInProgress else { return }
+        motionIOInProgress = false
+        i2cOperationInProgress = false
+        if manualRefreshPending {
+            manualRefreshPending = false
+            refresh()
+        }
+    }
+    func recordMotionEvent(_ message: String, failed: Bool = false) {
+        appendSessionLog(severity: failed ? .warning : .info, category: "Motion", message: message)
+    }
+    func waitForReceiverIO() async throws {
+        // Receiver intent prevents another IMU transaction; drain any older read.
+        while motionIOInProgress || refreshInProgress {
+            try Task.checkCancellation()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try Task.checkCancellation()
+    }
     func beginTimeReferenceSession() -> Bool {
         guard !timeReferenceSessionInProgress, !nativeSerialSessionInProgress, state == .connected, !commandInProgress,
               !profileOperationInProgress, !peripheralOperationInProgress, !selfTestInProgress,
-              !i2cOperationInProgress, !uartOperationInProgress, !uartCaptureInProgress,
+              (!i2cOperationInProgress || motionIOInProgress), !uartOperationInProgress, !uartCaptureInProgress,
               !serialCaptureInProgress else { return false }
         timeReferenceSessionInProgress = true
         appendSessionLog(severity: .info, category: "Time", message: "Live GNSS time qualification started. System-clock writes are disabled.")
@@ -1459,7 +1535,7 @@ final class TimeCardMonitor: ObservableObject {
         blue: UInt32,
         globalCurrent: UInt32
     ) {
-        guard !i2cOperationInProgress, !timeReferenceSessionInProgress else { return }
+        guard !automaticLEDEnabled, !i2cOperationInProgress, !timeReferenceSessionInProgress else { return }
         guard let descriptor = selectedDescriptor else {
             i2cOperationMessage = "No Time Card is selected."
             return
@@ -1545,7 +1621,7 @@ final class TimeCardMonitor: ObservableObject {
     }
 
     func runReadOnlySelfTest() {
-        guard !timeReferenceSessionInProgress, !selfTestInProgress, !profileOperationInProgress, !peripheralOperationInProgress else { return }
+        guard !motionIOInProgress, !timeReferenceSessionInProgress, !selfTestInProgress, !profileOperationInProgress, !peripheralOperationInProgress else { return }
         guard let descriptor = selectedDescriptor else {
             selfTestMessage = "No Time Card is selected."
             selfTestReport = TimeCardSelfTestReport(
@@ -1703,7 +1779,7 @@ final class TimeCardMonitor: ObservableObject {
                             } catch { timingChecks.append(.init("PPS engine \(core)", severity: .fail, detail: error.localizedDescription)) }
                         }
                     } else {
-                        timingChecks.append(.init("PPS engines", severity: .gated, detail: "Requires ABI v12 and a supported Meta/Celestica register map."))
+                        timingChecks.append(.init("PPS engines", severity: .gated, detail: "Requires ABI v12 and a supported Meta, Celestica or WiWi register map."))
                     }
                     let report = TimeCardSelfTestReport(runAt: baseReport.runAt, items: baseReport.items + timingChecks)
                     return .success(
@@ -1742,7 +1818,7 @@ final class TimeCardMonitor: ObservableObject {
         includeGNSS: Bool,
         includeSMA: Bool
     ) {
-        guard !i2cOperationInProgress, !timeReferenceSessionInProgress else { return }
+        guard !automaticLEDEnabled, !i2cOperationInProgress, !timeReferenceSessionInProgress else { return }
         guard let descriptor = selectedDescriptor else {
             i2cOperationMessage = "No Time Card is selected."
             return
@@ -1776,7 +1852,7 @@ final class TimeCardMonitor: ObservableObject {
                     var routes: [TimeCardSMARoute] = []
 
                     if includeGNSS {
-                        for plan in TimeCardMonitor.gnssLEDPlans(
+                        for plan in TimeCardLEDPolicy.gnssPlans(
                             for: currentSnapshot
                         ) {
                             if let state = try TimeCardMonitor.applyLEDPlan(
@@ -1793,7 +1869,7 @@ final class TimeCardMonitor: ObservableObject {
                             for: descriptor
                         )
                         for route in routes where route.isPresent {
-                            guard let plan = TimeCardMonitor.smaLEDPlan(
+                            guard let plan = TimeCardLEDPolicy.smaPlan(
                                 for: route
                             ) else {
                                 continue
@@ -1948,106 +2024,6 @@ final class TimeCardMonitor: ObservableObject {
         ledStates = states
     }
 
-    nonisolated private static func gnssLEDPlans(
-        for snapshot: TimeCardDeviceSnapshot
-    ) -> [TimeCardLEDPlan] {
-        var gnss1 = TimeCardLEDPlan(
-            led: .gnss1,
-            red: 145,
-            green: 64,
-            blue: 0,
-            globalCurrent: 96,
-            optional: false
-        )
-
-        if snapshot.gnssTelemetryAvailable,
-           let fixValid = snapshot.gnssFixValidityBitSet,
-           let fixOK = snapshot.gnssFixOK,
-           let satValid = snapshot.satelliteDataValid,
-           let seenSatellites = snapshot.seenSatellites {
-            if fixValid && fixOK {
-                gnss1 = TimeCardLEDPlan(
-                    led: .gnss1,
-                    red: 0,
-                    green: 180,
-                    blue: 30,
-                    globalCurrent: 96,
-                    optional: false
-                )
-            } else if satValid && seenSatellites != 0 {
-                gnss1 = TimeCardLEDPlan(
-                    led: .gnss1,
-                    red: 170,
-                    green: 78,
-                    blue: 0,
-                    globalCurrent: 96,
-                    optional: false
-                )
-            } else {
-                gnss1 = TimeCardLEDPlan(
-                    led: .gnss1,
-                    red: 180,
-                    green: 0,
-                    blue: 0,
-                    globalCurrent: 96,
-                    optional: false
-                )
-            }
-        } else if snapshot.clockInSync == true {
-            gnss1 = TimeCardLEDPlan(
-                led: .gnss1,
-                red: 0,
-                green: 180,
-                blue: 30,
-                globalCurrent: 96,
-                optional: false
-            )
-        }
-
-        return [
-            gnss1,
-            TimeCardLEDPlan(
-                led: .gnss2,
-                red: 145,
-                green: 64,
-                blue: 0,
-                globalCurrent: 96,
-                optional: true
-            ),
-        ]
-    }
-
-    nonisolated private static func smaLEDPlan(
-        for route: TimeCardSMARoute
-    ) -> TimeCardLEDPlan? {
-        guard let led = TimeCardLEDKind(rawValue: route.connector + 1) else {
-            return nil
-        }
-        var red: UInt32 = 130
-        var green: UInt32 = 55
-        var blue: UInt32 = 0
-        if route.isDisabled || route.direction == .disabled {
-            red = 50
-            green = 35
-            blue = 0
-        } else if route.direction == .input {
-            red = 0
-            green = 65
-            blue = 180
-        } else if route.direction == .output {
-            red = 0
-            green = 165
-            blue = 30
-        }
-        return TimeCardLEDPlan(
-            led: led,
-            red: red,
-            green: green,
-            blue: blue,
-            globalCurrent: 96,
-            optional: false
-        )
-    }
 
     nonisolated private static func applyLEDPlan(
         _ plan: TimeCardLEDPlan,
@@ -2096,7 +2072,7 @@ final class TimeCardMonitor: ObservableObject {
             TimeCardSelfTestItem(
                 "Board profile",
                 severity: snapshot.boardProfile >= 1 &&
-                    snapshot.boardProfile <= 5 ? .pass : .warning,
+                    snapshot.boardProfile <= 6 ? .pass : .warning,
                 detail: "\(snapshot.boardName), PCI \(snapshot.pciIdentity), \(snapshot.layoutName) register map."
             ),
             TimeCardSelfTestItem(
@@ -2440,6 +2416,113 @@ final class TimeCardMonitor: ObservableObject {
         }
     }
 
+    func setAutomaticLEDEnabled(_ enabled: Bool) {
+        guard !automaticLEDBusy else { return }
+        automaticLEDEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: AutomaticLEDPolicyState.preferenceKey)
+        automaticLEDState.reset()
+        automaticLEDMessage = enabled
+            ? "Waiting to initialize the connected card's LEDs."
+            : "Manual mode. Existing LED colors are retained."
+        appendSessionLog(severity: .info, category: "LED", message: enabled
+            ? "Automatic startup and status LEDs enabled."
+            : "Automatic LEDs disabled; manual controls are available.")
+        refresh()
+    }
+
+    private func refreshAutomaticLEDs() {
+        guard !externalIOBusy else {
+            automaticLEDMessage = "Another Time Card process owns I/O. Automatic LEDs resume after its session ends."
+            return
+        }
+        guard automaticLEDEnabled else {
+            automaticLEDMessage = "Manual mode. Existing LED colors are retained."
+            return
+        }
+        guard state == .connected, let descriptor = selectedDescriptor, let snapshot else {
+            automaticLEDMessage = "Waiting for a connected Time Card."
+            return
+        }
+        guard snapshot.capabilityNames.contains("LEDs") else {
+            automaticLEDMessage = "Automatic LEDs are unavailable for this driver or board profile."
+            return
+        }
+        let busy = refreshInProgress || commandInProgress || profileOperationInProgress ||
+            peripheralOperationInProgress || selfTestInProgress || i2cOperationInProgress ||
+            timeReferenceSessionInProgress || nativeSerialSessionInProgress ||
+            uartCaptureInProgress || uartOperationInProgress || serialCaptureInProgress ||
+            timingRefreshInProgress
+        if timeReferenceSessionInProgress || nativeSerialSessionInProgress || uartCaptureInProgress {
+            automaticLEDMessage = "Deferred during serial reception. Existing colors are retained; updates resume after the session stops."
+        } else if busy && !automaticLEDBusy {
+            automaticLEDMessage = "Waiting for the current card operation to finish."
+        }
+        guard automaticLEDState.mayAttempt(enabled: true, ready: true, busy: busy,
+                                           at: ProcessInfo.processInfo.systemUptime),
+              beginPeripheralOperation() else { return }
+        // Reserve the shared I/O path before spawning work. Receiver startup and
+        // manual writes cannot interleave with a slow LED-controller transaction.
+        i2cOperationInProgress = true
+        automaticLEDBusy = true
+        let initialize = !automaticLEDState.initialized
+        automaticLEDState.begin(at: ProcessInfo.processInfo.systemUptime)
+        automaticLEDMessage = initialize ? "Initializing startup LEDs..." : "Checking LED status..."
+        let generation = selectionGeneration
+
+        Task { [weak self] in
+            let result = await Task.detached(priority: .utility) {
+                () -> Result<(TimeCardLEDPolicyResult, Int), Error> in
+                do {
+                    let current = try TimeCardClient.readSnapshot(for: descriptor)
+                    guard current.capabilityNames.contains("LEDs") else {
+                        throw TimeCardClientError.methodFailed(selector: 7, result: kIOReturnUnsupported)
+                    }
+                    let routes = current.capabilityNames.contains("SMA")
+                        ? try TimeCardClient.querySMARoutes(for: descriptor) : []
+                    var states = try TimeCardClient.queryLEDStates(for: descriptor)
+                    let plans = TimeCardLEDPolicy.gnssPlans(for: current) +
+                        routes.filter(\.isPresent).compactMap { TimeCardLEDPolicy.smaPlan(for: $0) }
+                    let changes = TimeCardLEDPolicy.changes(plans, from: states, initialize: initialize)
+                    var written = 0
+                    for plan in changes {
+                        if let verified = try TimeCardMonitor.applyLEDPlan(plan, descriptor: descriptor) {
+                            guard plan.matches(verified) else {
+                                throw NSError(domain: "TimeCardLEDPolicy", code: 1, userInfo: [
+                                    NSLocalizedDescriptionKey: "\(plan.led.label) LED readback did not match the requested color."
+                                ])
+                            }
+                            states.removeAll { $0.led == verified.led }
+                            states.append(verified)
+                            written += 1
+                        }
+                    }
+                    return .success((TimeCardLEDPolicyResult(states: states, routes: routes), written))
+                } catch { return .failure(error) }
+            }.value
+            guard let self else { return }
+            self.automaticLEDBusy = false
+            self.i2cOperationInProgress = false
+            self.peripheralOperationInProgress = false
+            self.commandInProgress = false
+            guard generation == self.selectionGeneration else { return }
+            switch result {
+            case .success(let (policy, written)):
+                self.mergeLEDStates(policy.states)
+                self.smaRoutes = policy.routes
+                self.automaticLEDState.succeeded(at: ProcessInfo.processInfo.systemUptime)
+                self.automaticLEDMessage = "Automatic LEDs active. \(policy.states.filter(\.isPresent).count) fitted LEDs verified."
+                if written > 0 {
+                    self.appendSessionLog(severity: .success, category: "LED",
+                        message: "Automatic \(initialize ? "startup" : "status") policy set and verified \(written) LED(s).")
+                }
+            case .failure(let error):
+                self.automaticLEDMessage = "Automatic LED update failed; retrying in 30 seconds. \(error.localizedDescription)"
+                self.automaticLEDState.begin(at: ProcessInfo.processInfo.systemUptime)
+                self.appendSessionLog(severity: .warning, category: "LED", message: self.automaticLEDMessage)
+            }
+        }
+    }
+
     private func automaticRefresh() {
         guard Date() >= nextAutomaticAttempt else { return }
         startRefresh(queueIfBusy: false)
@@ -2450,7 +2533,11 @@ final class TimeCardMonitor: ObservableObject {
     }
 
     private func startRefresh(queueIfBusy: Bool) {
-        guard !profileOperationInProgress else { return }
+        guard !remoteSuspended, !profileOperationInProgress, !automaticLEDBusy else { return }
+        if motionIOInProgress {
+            manualRefreshPending = true
+            return
+        }
         if refreshInProgress {
             if queueIfBusy {
                 manualRefreshPending = true
@@ -2461,6 +2548,8 @@ final class TimeCardMonitor: ObservableObject {
         refreshInProgress = true
         let requestedServiceID = selectedServiceID
         let generation = selectionGeneration
+        externalIOBusy = requestedServiceID.map { TimeCardIOLease.externallyBusy(service: $0) } ?? false
+        let includePeripherals = !externalIOBusy && !timeReferenceSessionInProgress && !uartCaptureInProgress && !peripheralOperationInProgress
 
         Task { [weak self] in
             let outcome = await Task.detached(
@@ -2489,7 +2578,7 @@ final class TimeCardMonitor: ObservableObject {
                         var i2cMux: TimeCardI2CMuxSnapshot?
                         var ledStates: [TimeCardLEDState] = []
                         var i2cErrors: [String] = []
-                        if snapshot.capabilityNames.contains("Sensors") {
+                        if includePeripherals && snapshot.capabilityNames.contains("Sensors") {
                             do {
                                 sensors = try TimeCardClient.querySensors(
                                     for: descriptor
@@ -2498,7 +2587,7 @@ final class TimeCardMonitor: ObservableObject {
                                 sensorError = error.localizedDescription
                             }
                         }
-                        if snapshot.capabilityNames.contains("I2C") {
+                        if includePeripherals && snapshot.capabilityNames.contains("I2C") {
                             do {
                                 i2cStatus = try TimeCardClient.queryI2CStatus(
                                     for: descriptor
@@ -2510,7 +2599,7 @@ final class TimeCardMonitor: ObservableObject {
                                 i2cErrors.append(error.localizedDescription)
                             }
                         }
-                        if snapshot.capabilityNames.contains("LEDs") {
+                        if includePeripherals && snapshot.capabilityNames.contains("LEDs") {
                             do {
                                 ledStates = try TimeCardClient.queryLEDStates(
                                     for: descriptor
@@ -2559,6 +2648,7 @@ final class TimeCardMonitor: ObservableObject {
         refreshInProgress = false
         if generation == selectionGeneration {
             apply(outcome)
+            refreshAutomaticLEDs()
         }
 
         if manualRefreshPending {
@@ -2654,6 +2744,7 @@ final class TimeCardMonitor: ObservableObject {
             nextAutomaticAttempt = .distantPast
 
         case .failure(let discovered, let selected, let error):
+            automaticLEDState.reset()
             services = discovered
             updateSelectedService(selected)
             snapshot = nil
@@ -2684,6 +2775,7 @@ final class TimeCardMonitor: ObservableObject {
             logRefreshFailureIfNeeded(error.localizedDescription)
 
         case .unexpected(let message):
+            automaticLEDState.reset()
             snapshot = nil
             sensorTelemetry = nil
             i2cStatus = nil
@@ -2708,6 +2800,7 @@ final class TimeCardMonitor: ObservableObject {
         let newServiceID = descriptor?.id
         if selectedServiceID != newServiceID {
             selectionGeneration &+= 1
+            automaticLEDState.reset()
             clearTimingState()
             stopTelemetryRecording(reason: "Time Card disconnected or selection changed")
             telemetryHistory.removeAll(keepingCapacity: true)
@@ -2784,7 +2877,7 @@ final class TimeCardMonitor: ObservableObject {
     }
 
     private var selectedDescriptor: TimeCardServiceDescriptor? {
-        guard let selectedServiceID else { return nil }
+        guard !remoteSuspended, let selectedServiceID else { return nil }
         return services.first { $0.id == selectedServiceID }
     }
 

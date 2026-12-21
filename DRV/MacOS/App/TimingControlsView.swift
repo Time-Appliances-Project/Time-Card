@@ -143,7 +143,7 @@ struct TimingControlsView: View {
         guard let snapshot = monitor.snapshot else { return "Connect a supported card to read frequency measurements." }
         if snapshot.abiVersion < 10 { return "Frequency controls require DriverKit ABI 10. Activate the bundled update, then restart the Mac if the previous driver is still serving the card." }
         if snapshot.supportsFrequency { return "Reading counters from the validated LitePCIe register layout…" }
-        return "This card's image does not have a verified counter-presence contract. Original classic FPGA images can omit these cores entirely. Classic, ART, and ADVA counter addresses are not probed. The four-counter backend is enabled only for the supported Meta/Celestica revision-02 LitePCIe layout."
+        return "This card's image does not have a verified counter-presence contract. Original classic FPGA images can omit these cores entirely. Classic, ART, and ADVA counter addresses are not probed. The four-counter backend is enabled only for the supported Meta, Celestica or WiWi revision-02 LitePCIe layout."
     }
     private func exportSnapshot() {
         guard let snapshot = monitor.snapshot else { return }
@@ -189,7 +189,7 @@ struct PPSEnginesPanel: View {
     var body: some View {
         ControlCenterPanel(title: "PPS timing engines", subtitle: "FPGA one-pulse-per-second output and input supervision") {
             if monitor.snapshot?.supportsPPS != true {
-                Label("Requires active driver 28 / ABI v12 on a supported Meta or Celestica card.", systemImage: "lock.shield")
+                Label("Requires ABI v12 on a supported Meta, Celestica or WiWi card.", systemImage: "lock.shield")
                     .foregroundStyle(.secondary)
             }
             ForEach(monitor.ppsStates) { engine in

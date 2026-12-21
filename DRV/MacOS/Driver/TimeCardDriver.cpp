@@ -28,6 +28,7 @@ struct TimeCardDriver_IVars {
     TimeCardRegisterMap registers;
     uint32_t i2cLEDAddress;
     bool i2cMuxPresent;
+    bool wiwiIdentityVerified;
     bool deviceOpen;
     uint32_t imuType, imuAddress, imuMux, imuSampleSequence;
     uint8_t imuControlSequence;
@@ -175,6 +176,9 @@ static uint8_t
 TimeCardUARTReadRegister(const TimeCardDriver_IVars *ivars, uint32_t port,
                          uint32_t uartRegister)
 {
+    if (ivars->registers.boardProfile == kTimeCardBoardWiWi)
+        return (uint8_t)ReadRegister32Raw(ivars->pciDevice, ivars->memoryIndex,
+            TimeCardUARTRegisterOffset(&ivars->registers, port, uartRegister));
     return ReadRegister8Raw(
         ivars->pciDevice, ivars->memoryIndex,
         TimeCardUARTRegisterOffset(&ivars->registers, port, uartRegister));
@@ -184,6 +188,11 @@ static void
 TimeCardUARTWriteRegister(const TimeCardDriver_IVars *ivars, uint32_t port,
                           uint32_t uartRegister, uint8_t value)
 {
+    if (ivars->registers.boardProfile == kTimeCardBoardWiWi) {
+        WriteRegister32(ivars->pciDevice, ivars->memoryIndex,
+            TimeCardUARTRegisterOffset(&ivars->registers, port, uartRegister), value);
+        return;
+    }
     WriteRegister8(
         ivars->pciDevice, ivars->memoryIndex,
         TimeCardUARTRegisterOffset(&ivars->registers, port, uartRegister),
@@ -219,6 +228,7 @@ IMPL(TimeCardDriver, Start)
     if (result != kIOReturnSuccess)
         goto fail;
     ivars->deviceOpen = true;
+    ivars->wiwiIdentityVerified = false;
 
     ivars->vendorID = UINT16_MAX;
     ivars->deviceID = UINT16_MAX;
@@ -263,9 +273,30 @@ IMPL(TimeCardDriver, Start)
         ivars->advertisedMSIXVectors = 0;
     }
 
-    ivars->registers = TimeCardRegisterMapForDevice(
-        ivars->vendorID, ivars->deviceID, ivars->revisionID,
-        ivars->advertisedMSIXVectors);
+    if (TimeCardPCIPrimaryMatch(ivars->vendorID, ivars->deviceID) ==
+        kTimeCardPCIMatchWiWi) {
+        if (msixCapability < 0x40u || msixCapability > 0xf4u ||
+            (msixCapability & 3u) != 0 || ivars->advertisedMSIXVectors != 64u) {
+            result = kIOReturnUnsupported;
+            goto fail;
+        }
+        TimeCardWiWiConfig config = {
+            UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT8_MAX
+        };
+        ivars->pciDevice->ConfigurationRead32(0x08, &config.classRevision);
+        ivars->pciDevice->ConfigurationRead8(0x0e, &config.headerType);
+        ivars->pciDevice->ConfigurationRead32(0x2c, &config.subsystem);
+        ivars->pciDevice->ConfigurationRead32(0x10, &config.bar0);
+        ivars->pciDevice->ConfigurationRead32(msixCapability + 4, &config.table);
+        ivars->pciDevice->ConfigurationRead32(msixCapability + 8, &config.pendingBits);
+        ivars->registers = TimeCardWiWiRegisterMap(
+            ivars->vendorID, ivars->deviceID, ivars->revisionID,
+            ivars->advertisedMSIXVectors, ivars->barSize, &config);
+    } else {
+        ivars->registers = TimeCardRegisterMapForDevice(
+            ivars->vendorID, ivars->deviceID, ivars->revisionID,
+            ivars->advertisedMSIXVectors);
+    }
     if (ivars->registers.layout == kTimeCardLayoutUnknown) {
         result = kIOReturnUnsupported;
         goto fail;
@@ -1408,6 +1439,8 @@ static uint8_t
 TimeCardI2CRead8(IOPCIDevice *device, uint8_t memoryIndex,
                  const TimeCardRegisterMap *map, uint32_t offset)
 {
+    if (map->boardProfile == kTimeCardBoardWiWi)
+        return (uint8_t)ReadRegister32Raw(device, memoryIndex, TimeCardI2COffset(map, offset));
     return ReadRegister8Raw(device, memoryIndex,
                             TimeCardI2COffset(map, offset));
 }
@@ -1425,6 +1458,10 @@ TimeCardI2CWrite8(IOPCIDevice *device, uint8_t memoryIndex,
                   const TimeCardRegisterMap *map, uint32_t offset,
                   uint8_t value)
 {
+    if (map->boardProfile == kTimeCardBoardWiWi) {
+        WriteRegister32(device, memoryIndex, TimeCardI2COffset(map, offset), value);
+        return;
+    }
     WriteRegister8(device, memoryIndex, TimeCardI2COffset(map, offset), value);
 }
 
@@ -1433,6 +1470,10 @@ TimeCardI2CWrite16(IOPCIDevice *device, uint8_t memoryIndex,
                    const TimeCardRegisterMap *map, uint32_t offset,
                    uint16_t value)
 {
+    if (map->boardProfile == kTimeCardBoardWiWi) {
+        WriteRegister32(device, memoryIndex, TimeCardI2COffset(map, offset), value);
+        return;
+    }
     WriteRegister16(device, memoryIndex, TimeCardI2COffset(map, offset),
                     value);
 }
@@ -2442,7 +2483,8 @@ kern_return_t TimeCardDriver::QueryIMU(const TimeCardIMURequest *request, TimeCa
     if (!TimeCardDriverHasSensors(&ivars->registers) ||
         !(ivars->registers.capabilities & kTimeCardCapabilityIMU) ||
         (ivars->registers.boardProfile != kTimeCardBoardFacebook &&
-         ivars->registers.boardProfile != kTimeCardBoardCelestica)) return kIOReturnUnsupported;
+         ivars->registers.boardProfile != kTimeCardBoardCelestica &&
+         ivars->registers.boardProfile != kTimeCardBoardWiWi)) return kIOReturnUnsupported;
     *response = {}; response->size = sizeof(*response);
     IOLockLock(ivars->registerLock);
     if (!ivars->imuAddress && request->mode != 1) { IOLockUnlock(ivars->registerLock); return kIOReturnSuccess; }
@@ -2491,6 +2533,7 @@ TimeCardSensorCapabilitiesForBoard(uint32_t boardProfile)
     switch (boardProfile) {
     case kTimeCardBoardFacebook:
     case kTimeCardBoardCelestica:
+    case kTimeCardBoardWiWi:
     case kTimeCardBoardADVA:
     case kTimeCardBoardADVAX1:
         return kTimeCardSensorCapabilityLM75B |
@@ -2831,6 +2874,8 @@ TimeCardLEDPhysicalIndex(const TimeCardRegisterMap *map, uint32_t logicalLED)
     static const uint32_t celesticaMap[TIMECARD_LED_COUNT] = {
         4u, 5u, 0u, 1u, 2u, 3u
     };
+    if (map->boardProfile == kTimeCardBoardWiWi)
+        return TimeCardWiWiLEDIndex(logicalLED);
     if (map->boardProfile == kTimeCardBoardCelestica)
         return celesticaMap[logicalLED];
     if (map->boardProfile == kTimeCardBoardFacebook &&
@@ -2844,13 +2889,13 @@ TimeCardLEDChannelSwapsRedGreen(const TimeCardRegisterMap *map)
 {
     return (map->boardProfile == kTimeCardBoardFacebook &&
             map->layout == kTimeCardLayoutClassic) ||
-        map->boardProfile == kTimeCardBoardCelestica;
+        TimeCardIsR4006(map->boardProfile);
 }
 
 static bool
 TimeCardLEDFitted(const TimeCardRegisterMap *map, uint32_t logicalLED)
 {
-    return map->boardProfile != kTimeCardBoardCelestica ||
+    return !TimeCardIsR4006(map->boardProfile) ||
         logicalLED != TIMECARD_LED_GNSS2;
 }
 
@@ -2951,6 +2996,8 @@ TimeCardLEDResolveAddressLocked(TimeCardDriver_IVars *ivars,
         return kIOReturnSuccess;
     }
     for (uint32_t candidate : candidates) {
+        if (ivars->registers.boardProfile == kTimeCardBoardWiWi && candidate != 0x34u)
+            continue;
         uint8_t deviceControl = 0xffu;
         uint8_t globalCurrent = 0xffu;
         kern_return_t result = TimeCardI2CReadLocked(
@@ -3662,6 +3709,28 @@ IMPL(TimeCardUserClient, Stop)
     return Stop(provider, SUPERDISPATCH);
 }
 
+bool
+TimeCardDriver::AllowsMethod(uint64_t selector)
+{
+    if (ivars->registers.boardProfile != kTimeCardBoardWiWi ||
+        !TimeCardWiWiNeedsIdentity(selector))
+        return true;
+    // Check the R4006 product marker once per open before any peripheral
+    // operations. A transient bus error leaves the check pending for retry.
+    IOLockLock(ivars->registerLock);
+    if (ivars->deviceOpen && !ivars->wiwiIdentityVerified) {
+        uint8_t id[5] = {};
+        uint32_t status = 0, interrupts = 0;
+        ivars->wiwiIdentityVerified = TimeCardI2CReadLocked(
+            ivars->pciDevice, ivars->memoryIndex, &ivars->registers,
+            0x50, 1, 0x43, id, sizeof(id), &status, &interrupts) == kIOReturnSuccess &&
+            TimeCardIsR4006Identity(id);
+    }
+    const bool verified = ivars->deviceOpen && ivars->wiwiIdentityVerified;
+    IOLockUnlock(ivars->registerLock);
+    return verified;
+}
+
 kern_return_t
 TimeCardUserClient::ExternalMethod(
     uint64_t selector,
@@ -3670,7 +3739,8 @@ TimeCardUserClient::ExternalMethod(
     OSObject *,
     void *)
 {
-    if (selector >= kTimeCardMethodCount || ivars->driver == nullptr)
+    if (selector >= kTimeCardMethodCount || ivars->driver == nullptr ||
+        !ivars->driver->AllowsMethod(selector))
         return kIOReturnUnsupported;
 
     return IOUserClient::ExternalMethod(selector, arguments,

@@ -1,7 +1,9 @@
-Time Card Studio 1.56.3 reviewer notes
+Time Card Studio 1.57.0 reviewer notes
 Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
 Product: 9NQJ789T89VQ
+
+Open Clock to compare the selected PHC to Windows or run a PI virtual clock. The Store app does not steer Windows UTC. Timing workspace runs the included tools offline through a local WebView2 view and a bundled Python helper. Use Designer, Servo lab or Measurements without hardware. A Linux timing host is optional and uses the user's SSH credentials. Private hardware SDKs and the experimental PCIe requester are excluded.
 
 These notes apply to the standard package with a separately installed broker. This update adds ten motherboard profiles. Single-block boards show one available pin and disable dual-input TDC. The signed kernel driver is unchanged.
 

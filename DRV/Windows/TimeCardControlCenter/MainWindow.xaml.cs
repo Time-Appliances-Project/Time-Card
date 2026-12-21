@@ -286,6 +286,12 @@ namespace TimeCardControlCenter
         public MainWindow()
         {
             InitializeComponent();
+            if (BrokerProtocol.IsPackaged || !BrokerProtocol.IsAdministrator)
+            {
+                WindowsSlewOption.IsEnabled = false;
+                WindowsSlewOption.Content = "UTC (admin only)";
+                WindowsSlewOption.ToolTip = "Use an elevated desktop build for Windows frequency control.";
+            }
             // Keep remote and software-only sessions independent of the
             // 3D software rasterizer for decorative and orientation previews.
             if (!use3DPreview)
@@ -321,6 +327,9 @@ namespace TimeCardControlCenter
             refreshTimer.Tick += RefreshTimer_Tick;
             RefreshGenericComPorts(false);
             InitializeProductFeatures();
+#if STUDIO_TIMING
+            WorkspaceNav.Visibility = Visibility.Visible;
+#endif
             SetGenericSerialControlsEnabled(false);
             RefreshSessionLogView(false);
         }
@@ -374,7 +383,8 @@ namespace TimeCardControlCenter
                 ShowPage("Flash");
                 return;
             }
-            RadioButton navigation = page.Equals("Clock", StringComparison.OrdinalIgnoreCase) ? ClockNav :
+            RadioButton navigation = page.Equals("Workspace", StringComparison.OrdinalIgnoreCase) && WorkspaceNav.Visibility == Visibility.Visible ? WorkspaceNav :
+                page.Equals("Clock", StringComparison.OrdinalIgnoreCase) ? ClockNav :
                 page.Equals("Gnss", StringComparison.OrdinalIgnoreCase) ? GnssNav :
                 page.Equals("Atomic", StringComparison.OrdinalIgnoreCase) ? AtomicNav :
                 page.Equals("Oscillatord", StringComparison.OrdinalIgnoreCase) ? OscillatordNav :
@@ -427,7 +437,13 @@ namespace TimeCardControlCenter
                     CultureInfo.InvariantCulture, out parsedCaptureDelay))
                     captureDelay = Math.Max(100, Math.Min(10000, parsedCaptureDelay));
                 await Task.Delay(captureDelay);
+#if STUDIO_TIMING
+                DrawingVisual overlay = timingWorkspace != null && WorkspaceHost.IsVisible
+                    ? await timingWorkspace.CaptureSurface(RootBorder) : null;
+                CaptureWindow(Path.GetFullPath(capturePath), overlay);
+#else
                 CaptureWindow(Path.GetFullPath(capturePath));
+#endif
                 Close();
             }
         }
@@ -446,7 +462,7 @@ namespace TimeCardControlCenter
             return null;
         }
 
-        private void CaptureWindow(string path)
+        private void CaptureWindow(string path, DrawingVisual overlay = null)
         {
             UpdateLayout();
             int width = Math.Max(1, (int)Math.Ceiling(RootBorder.ActualWidth));
@@ -454,6 +470,7 @@ namespace TimeCardControlCenter
             RenderTargetBitmap bitmap = new RenderTargetBitmap(width, height,
                 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(RootBorder);
+            if (overlay != null) bitmap.Render(overlay);
             PngBitmapEncoder encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using (FileStream output = File.Create(path))
@@ -468,6 +485,9 @@ namespace TimeCardControlCenter
                 SetupProgress.Text = "Please wait for Hardware Setup to finish before closing Studio.";
                 return;
             }
+#if STUDIO_TIMING
+            if (!flashUpdating && timingWorkspace != null && !timingWorkspace.CanLeave()) { e.Cancel = true; return; }
+#endif
             if (!flashUpdating)
                 return;
             e.Cancel = true;
@@ -479,6 +499,10 @@ namespace TimeCardControlCenter
 
         private void Window_Closed(object sender, EventArgs e)
         {
+            StopDiscipline();
+#if STUDIO_TIMING
+            if (timingWorkspace != null) timingWorkspace.Dispose();
+#endif
             StopSetupWatch();
             TgpioPage.Dispose();
             CloseDeviceSelection();
@@ -601,6 +625,9 @@ namespace TimeCardControlCenter
             OffsetText.Text = offset;
             SamplingWindowText.Text = sampleWindow;
             UpdateClockHistory(snapshot, offset, sampleWindow);
+#if STUDIO_TIMING
+            if (timingWorkspace != null && !productSettings.DemoMode) timingWorkspace.Sample(snapshot);
+#endif
             ClockChipText.Text = !clockStatusAvailable ? "STATUS UNAVAILABLE" :
                 snapshot.IsClockSynchronized ? "SYNCHRONIZED" : "LIVE · UNLOCKED";
             ClockChipText.Foreground = snapshot.IsClockSynchronized ? healthyBrush : warningBrush;
@@ -770,6 +797,7 @@ namespace TimeCardControlCenter
 
         private async void SetClock_Click(object sender, RoutedEventArgs e)
         {
+            if (DisciplineBusy()) return;
             if (!EnsureConnected())
                 return;
             try
@@ -788,6 +816,7 @@ namespace TimeCardControlCenter
         private async void SetSystemFromClock_Click(object sender,
                                                      RoutedEventArgs e)
         {
+            if (DisciplineBusy()) return;
             if (!EnsureConnected())
                 return;
             try
@@ -843,6 +872,7 @@ namespace TimeCardControlCenter
 
         private async void ApplyClockSource_Click(object sender, RoutedEventArgs e)
         {
+            if (DisciplineBusy()) return;
             if (!EnsureConnected())
                 return;
             if (lastSnapshot == null || lastSnapshot.AbiVersion < 4)
@@ -7672,12 +7702,23 @@ namespace TimeCardControlCenter
                 await RefreshSubsystemsAsync();
         }
 
+#if STUDIO_TIMING
+        private TimingWorkspace timingWorkspace;
+#endif
         private void ShowPage(string name)
         {
             if (OverviewPage == null)
                 return;
             if (name == "Uart")
                 RefreshGenericComPorts(false);
+#if STUDIO_TIMING
+            if (name == "Workspace" && timingWorkspace == null)
+            {
+                timingWorkspace = new TimingWorkspace();
+                WorkspaceHost.Children.Add(timingWorkspace);
+            }
+            WorkspaceHost.Visibility = name == "Workspace" ? Visibility.Visible : Visibility.Collapsed;
+#endif
             OverviewPage.Visibility = name == "Overview" ? Visibility.Visible : Visibility.Collapsed;
             ClockPage.Visibility = name == "Clock" ? Visibility.Visible : Visibility.Collapsed;
             SetSkyVisible(name == "Gnss");
@@ -7687,7 +7728,7 @@ namespace TimeCardControlCenter
             UartPage.Visibility = name == "Uart" ? Visibility.Visible : Visibility.Collapsed;
             SmaPage.Visibility = name == "Sma" ? Visibility.Visible : Visibility.Collapsed;
             // PCIe inventory is independent of the motherboard timing blocks.
-            CardHeader.Visibility = ConnectionChip.Visibility = name == "TGPIO" ? Visibility.Collapsed : Visibility.Visible;
+            CardHeader.Visibility = ConnectionChip.Visibility = name == "TGPIO" || name == "Workspace" ? Visibility.Collapsed : Visibility.Visible;
             TgpioHost.Visibility = name == "TGPIO" ? Visibility.Visible : Visibility.Collapsed;
             TimingPage.Visibility = name == "Timing" ? Visibility.Visible : Visibility.Collapsed;
             FpgaPage.Visibility = name == "Fpga" ? Visibility.Visible : Visibility.Collapsed;
@@ -7698,7 +7739,7 @@ namespace TimeCardControlCenter
             FlashPage.Visibility = name == "Flash" ? Visibility.Visible : Visibility.Collapsed;
             SubsystemsPage.Visibility = name == "Subsystems" ? Visibility.Visible : Visibility.Collapsed;
             DiagnosticsPage.Visibility = name == "Diagnostics" ? Visibility.Visible : Visibility.Collapsed;
-            string title = name == "Gnss" ? "GNSS & Time-of-Day" :
+            string title = name == "Workspace" ? "Timing workspace" : name == "Gnss" ? "GNSS & Time-of-Day" :
                 name == "Atomic" ? "Atomic Clock" :
                 name == "Oscillatord" ? "Oscillator Discipline" :
                 name == "Uart" ? "UART Console" :

@@ -2,6 +2,50 @@
 import Foundation
 import simd
 
+// Scheduling is independent of the view and uses monotonic time. Reports are
+// volatile; the saved preference expresses intent, not sensor configuration.
+struct AutomaticMotionPolicy {
+    static let preferenceKey = "automaticIMUReadingsEnabled"
+    private(set) var configured = false
+    private(set) var reportsRequested = false
+    private(set) var nextAttempt = 0.0
+    private var lastReport = 0.0
+    private var lastStart = 0.0
+
+    static func enabled(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: preferenceKey) as? Bool ?? true
+    }
+    mutating func reset() { self = AutomaticMotionPolicy() }
+    mutating func ownershipInterrupted() {
+        // Another process may change report configuration. Resubscribe if on,
+        // but preserve our own pending stop if the user opts out while paused.
+        let requested = reportsRequested
+        reset(); reportsRequested = requested
+    }
+    mutating func retryNow() { nextAttempt = 0 }
+    func nextMode(enabled: Bool, supported: Bool, busy: Bool, now: Double) -> UInt32? {
+        guard supported, !busy, now.isFinite, now >= 0, now >= nextAttempt else { return nil }
+        if !enabled { return reportsRequested ? 2 : nil }
+        return !configured || (now - lastReport > 2 && now - lastStart > 5) ? 1 : 0
+    }
+    mutating func began(mode: UInt32) {
+        if mode == 1 { reportsRequested = true }
+    }
+    mutating func succeeded(mode: UInt32, hasReports: Bool, now: Double) {
+        if mode == 2 { reset() }
+        else {
+            configured = true
+            if mode == 1 { lastStart = now; lastReport = now }
+            if hasReports { lastReport = now }
+        }
+        nextAttempt = now + 0.25
+    }
+    mutating func failed(now: Double) {
+        configured = false
+        nextAttempt = now + 30
+    }
+}
+
 enum MotionError: LocalizedError {
     case invalid(String)
     var errorDescription: String? { if case .invalid(let message) = self { return message }; return nil }
@@ -73,6 +117,23 @@ struct MotionSample: Identifiable, Codable, Sendable {
     }
 }
 enum MotionStatistics {
+    enum ReadoutState: String {
+        case live = "LIVE"
+        case historical = "RETAINED HISTORY"
+        case unavailable = "NO RECENT DATA"
+    }
+    static func readoutState(_ samples: [MotionSample], running: Bool, now: Date) -> ReadoutState {
+        guard let sample = samples.last(where: { $0.vibration != nil && (0...60).contains(now.timeIntervalSince($0.timestamp)) }) else { return .unavailable }
+        return running && sample.isFresh(at: now) ? .live : .historical
+    }
+    // Host-observed cadence, not a claim about the IMU's internal sample clock.
+    static func observedRate(_ samples: [MotionSample], now: Date) -> Double? {
+        let dates = samples.filter { $0.vibration != nil && (0...60).contains(now.timeIntervalSince($0.timestamp)) }.map(\.timestamp)
+        guard dates.count >= 2,
+              zip(dates, dates.dropFirst()).allSatisfy({ $1 > $0 }),
+              let first = dates.first, let last = dates.last else { return nil }
+        return Double(dates.count - 1) / last.timeIntervalSince(first)
+    }
     static func rms(_ samples: [MotionSample], now: Date) -> Double? {
         let values = samples.filter { (0...60).contains(now.timeIntervalSince($0.timestamp)) }.compactMap(\.vibration)
         guard !values.isEmpty else { return nil }

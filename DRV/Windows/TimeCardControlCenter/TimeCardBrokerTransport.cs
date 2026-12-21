@@ -153,6 +153,7 @@ namespace TimeCardControlCenter
             new BrokerOperation(59, "NmeaUtcSet", 3, Marshal.SizeOf(typeof(TimeCardNmeaUtcControlRaw)), Marshal.SizeOf(typeof(TimeCardNmeaUtcControlRaw)), BrokerAccess.Configure, true),
             new BrokerOperation(60, "ClockAdvancedQuery", 1, 0, Marshal.SizeOf(typeof(TimeCardClockAdvancedControlRaw)), BrokerAccess.Read, false),
             new BrokerOperation(61, "ClockAdvancedSet", 3, Marshal.SizeOf(typeof(TimeCardClockAdvancedControlRaw)), Marshal.SizeOf(typeof(TimeCardClockAdvancedControlRaw)), BrokerAccess.Configure, true),
+            new BrokerOperation(62, "GetPtm", 1, 0, Marshal.SizeOf(typeof(TimeCardPtmRaw)), BrokerAccess.Read, false),
         };
 
         internal static BrokerOperation Find(int id)

@@ -3,6 +3,66 @@
 import CoreFoundation
 import Darwin
 import Foundation
+
+// Cooperative, same-user exclusion shared by the updated desktop and bridge.
+// This is not a driver-enforced lock: older apps and unrelated utilities must
+// be closed before a remote session. Lock files are never unlinked while live.
+final class TimeCardIOLease: @unchecked Sendable {
+    private static let mutex = NSLock()
+    private static var held: [UInt64: (fd: Int32, users: Int)] = [:]
+    private let service: UInt64
+    private var active: Bool
+    private init(service: UInt64, active: Bool = true) { self.service = service; self.active = active }
+    enum Failure: LocalizedError {
+        case unavailable(String)
+        var errorDescription: String? { if case .unavailable(let message) = self { return message }; return nil }
+    }
+    static func acquire(service: UInt64) throws -> TimeCardIOLease {
+        #if APP_STORE
+        return TimeCardIOLease(service: service, active: false)
+        #else
+        mutex.lock(); defer { mutex.unlock() }
+        if var existing = held[service] {
+            existing.users += 1; held[service] = existing
+            return TimeCardIOLease(service: service)
+        }
+        let directory = "/var/tmp/timecard-control-\(geteuid())"
+        if mkdir(directory, 0o700) != 0 && errno != EEXIST { throw Failure.unavailable("Cannot create the private Time Card I/O coordination directory.") }
+        let parent = Darwin.open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard parent >= 0 else { throw Failure.unavailable("Unsafe Time Card I/O coordination directory.") }
+        defer { Darwin.close(parent) }
+        var info = stat()
+        guard fstat(parent, &info) == 0, info.st_uid == geteuid(), info.st_mode & 0o777 == 0o700 else {
+            throw Failure.unavailable("Time Card coordination directory must be owned by this user with mode 0700.")
+        }
+        let fd = openat(parent, "card-\(service).lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw Failure.unavailable("Cannot open the Time Card I/O lock.") }
+        guard fstat(fd, &info) == 0, info.st_uid == geteuid(), info.st_nlink == 1,
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), info.st_mode & 0o777 == 0o600 else {
+            Darwin.close(fd); throw Failure.unavailable("Unsafe Time Card I/O lock file.")
+        }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            Darwin.close(fd)
+            throw Failure.unavailable("Another Time Card process owns this card's peripheral/configuration I/O. Stop its session before trying again.")
+        }
+        held[service] = (fd, 1)
+        return TimeCardIOLease(service: service)
+        #endif
+    }
+    static func externallyBusy(service: UInt64) -> Bool {
+        do { let lease = try acquire(service: service); lease.release(); return false }
+        catch { return true } // Unsafe coordination state also blocks automatic I/O.
+    }
+    func release() {
+        Self.mutex.lock(); defer { Self.mutex.unlock() }
+        guard active else { return }; active = false
+        guard var entry = Self.held[service] else { return }
+        entry.users -= 1
+        if entry.users == 0 { Self.held[service] = nil; flock(entry.fd, LOCK_UN); Darwin.close(entry.fd) }
+        else { Self.held[service] = entry }
+    }
+    deinit { release() }
+}
 import IOKit
 import IOKit.serial
 
@@ -42,6 +102,7 @@ struct TimeCardDeviceSnapshot: Equatable, Sendable {
     let cardNanoseconds: UInt32
     let systemTimeBeforeNanoseconds: UInt64
     let systemTimeAfterNanoseconds: UInt64
+    var hostUptimeNanoseconds: UInt64? = nil
 
     var boardName: String {
         switch boardProfile {
@@ -50,6 +111,7 @@ struct TimeCardDeviceSnapshot: Equatable, Sendable {
         case 3: "Orolia/Safran ART"
         case 4: "ADVA Time Card"
         case 5: "ADVA Time Card X1"
+        case 6: "WiWi Time Card (Rev 02)"
         default: "Unknown Time Card"
         }
     }
@@ -397,6 +459,35 @@ struct TimeCardSMARoute: Identifiable, Equatable, Sendable {
 
     var functionName: String {
         TimeCardSMACatalog.name(for: function, direction: direction)
+    }
+}
+
+// Separate programmatic readback from user edits. A direction-change observer
+// must not overwrite the function just loaded from a fixed hardware route.
+struct TimeCardSMADraft {
+    private(set) var direction: TimeCardSMADirection = .disabled
+    var function: UInt32 = 0
+
+    mutating func load(_ route: TimeCardSMARoute?) {
+        direction = route?.direction ?? .disabled
+        function = route?.function ?? 0
+    }
+    mutating func selectDirection(_ value: TimeCardSMADirection) {
+        guard value != direction else { return }
+        direction = value
+        function = TimeCardSMACatalog.functions(for: value).first?.id ?? 0
+    }
+    var functions: [TimeCardSMAFunction] {
+        let known = TimeCardSMACatalog.functions(for: direction)
+        guard direction != .disabled, !known.contains(where: { $0.id == function }) else { return known }
+        return known + [.init(id: function, label: String(format: "Unknown function (0x%X)", function))]
+    }
+    func canApply(to route: TimeCardSMARoute?) -> Bool {
+        guard let route, route.isPresent,
+              !route.isFixedDirection || direction == route.direction,
+              !route.isFixedFunction || function == route.function,
+              direction == .disabled || TimeCardSMACatalog.functions(for: direction).contains(where: { $0.id == function }) else { return false }
+        return direction != route.direction || function != route.function
     }
 }
 
@@ -1113,11 +1204,11 @@ enum TimeCardClientError: Error, Equatable, LocalizedError, Sendable {
         case .unexpectedOutput(let selector, let expected, let actual):
             "Driver method \(selector) returned \(actual) bytes; expected \(expected)."
         case .invalidClientLayout:
-            "The Control Center ABI structure layout is invalid."
+            "The Studio ABI structure layout is invalid."
         case .invalidTimingRequest(let reason):
             "Timing control: \(reason)"
         case .incompatibleABI(let version):
-            "Driver ABI \(version) is not supported by this Control Center."
+            "Driver ABI \(version) is not supported by this Studio."
         case .invalidTimestamp:
             "The driver returned an invalid cross timestamp."
         case .invalidI2CRequest(let reason):
@@ -1146,7 +1237,7 @@ enum TimeCardClientError: Error, Equatable, LocalizedError, Sendable {
         case .serviceDisappeared:
             "Reconnect the device or wait for the driver to finish restarting."
         case .incompatibleABI:
-            "Install the matching Control Center and driver versions together."
+            "Install the matching Studio and driver versions together."
         default:
             nil
         }
@@ -1162,6 +1253,20 @@ enum TimeCardClientError: Error, Equatable, LocalizedError, Sendable {
 }
 
 enum TimeCardClient {
+    private static let connectionLeaseLock = NSLock()
+    private static var connectionLeases: [io_connect_t: TimeCardIOLease] = [:]
+    static func withExclusiveAccess<T>(for descriptor: TimeCardServiceDescriptor, _ operation: () throws -> T) throws -> T {
+        let lease = try TimeCardIOLease.acquire(service: descriptor.id)
+        defer { lease.release() }
+        return try operation()
+    }
+    private static func closeConnection(_ connection: io_connect_t) {
+        connectionLeaseLock.lock()
+        let lease = connectionLeases.removeValue(forKey: connection)
+        connectionLeaseLock.unlock()
+        IOServiceClose(connection)
+        lease?.release()
+    }
     private static let uartSessionLock = NSRecursiveLock()
     static func withUARTSession<T>(_ operation: () throws -> T) rethrows -> T {
         uartSessionLock.lock()
@@ -1529,7 +1634,7 @@ enum TimeCardClient {
         guard openResult == KERN_SUCCESS else {
             throw TimeCardClientError.openFailed(openResult)
         }
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var info = TimeCardInfoRaw()
         try callOutput(
@@ -1544,6 +1649,8 @@ enum TimeCardClient {
         try callOutput(
             connection: connection, selector: 3, output: &timestamp
         )
+        // Host acquisition cadence only, not a hardware timestamp or UTC evidence.
+        let sampledUptime = DispatchTime.now().uptimeNanoseconds
         guard timestamp.cardTime.nanoseconds < 1_000_000_000,
               timestamp.systemTimeAfterNanoseconds
                 >= timestamp.systemTimeBeforeNanoseconds else {
@@ -1579,13 +1686,16 @@ enum TimeCardClient {
             systemTimeBeforeNanoseconds:
                 timestamp.systemTimeBeforeNanoseconds,
             systemTimeAfterNanoseconds:
-                timestamp.systemTimeAfterNanoseconds
+                timestamp.systemTimeAfterNanoseconds,
+            hostUptimeNanoseconds: sampledUptime
         )
     }
 
     static func setCardFromSystem(
         for descriptor: TimeCardServiceDescriptor
     ) throws {
+        let lease = try TimeCardIOLease.acquire(service: descriptor.id)
+        defer { lease.release() }
         guard localABILayoutIsValid else {
             throw TimeCardClientError.invalidClientLayout
         }
@@ -1605,7 +1715,7 @@ enum TimeCardClient {
         guard openResult == KERN_SUCCESS else {
             throw TimeCardClientError.openFailed(openResult)
         }
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         let now = Date().timeIntervalSince1970
         let seconds = floor(now)
@@ -1621,8 +1731,8 @@ enum TimeCardClient {
     static func querySMARoutes(
         for descriptor: TimeCardServiceDescriptor
     ) throws -> [TimeCardSMARoute] {
-        let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        let connection = try openConnection(for: descriptor, readOnlyCore: true)
+        defer { closeConnection(connection) }
 
         return try (1...4).map { connector in
             var raw = TimeCardSMARaw(
@@ -1641,7 +1751,7 @@ enum TimeCardClient {
         function: UInt32
     ) throws -> TimeCardSMARoute {
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var raw = TimeCardSMARaw(
             size: UInt32(MemoryLayout<TimeCardSMARaw>.size),
@@ -1657,7 +1767,7 @@ enum TimeCardClient {
         for descriptor: TimeCardServiceDescriptor
     ) throws -> TimeCardI2CStatusSnapshot {
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var raw = TimeCardI2CStatusRaw()
         raw.size = UInt32(MemoryLayout<TimeCardI2CStatusRaw>.size)
@@ -1671,7 +1781,7 @@ enum TimeCardClient {
     ) throws -> TimeCardI2CProbeResult {
         try validateI2CAddress(address)
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var raw = TimeCardI2CProbeRaw(
             size: UInt32(MemoryLayout<TimeCardI2CProbeRaw>.size),
@@ -1685,7 +1795,7 @@ enum TimeCardClient {
         for descriptor: TimeCardServiceDescriptor
     ) throws -> [TimeCardI2CProbeResult] {
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         return try (0x08...0x77).map { address in
             var raw = TimeCardI2CProbeRaw(
@@ -1727,7 +1837,7 @@ enum TimeCardClient {
         }
 
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var request = TimeCardI2CReadRequestRaw(
             size: UInt32(MemoryLayout<TimeCardI2CReadRequestRaw>.size),
@@ -1753,7 +1863,7 @@ enum TimeCardClient {
         for descriptor: TimeCardServiceDescriptor
     ) throws -> TimeCardI2CMuxSnapshot {
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var raw = TimeCardI2CMuxRaw()
         raw.size = UInt32(MemoryLayout<TimeCardI2CMuxRaw>.size)
@@ -1772,7 +1882,7 @@ enum TimeCardClient {
         }
 
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var raw = TimeCardI2CMuxRaw(
             size: UInt32(MemoryLayout<TimeCardI2CMuxRaw>.size),
@@ -1802,7 +1912,7 @@ enum TimeCardClient {
         }
 
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var raw = TimeCardLEDRaw(
             size: UInt32(MemoryLayout<TimeCardLEDRaw>.size),
@@ -1820,7 +1930,7 @@ enum TimeCardClient {
         for descriptor: TimeCardServiceDescriptor
     ) throws -> [TimeCardLEDState] {
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         return try TimeCardLEDKind.allCases.map { led in
             var raw = TimeCardLEDRaw(
@@ -1841,10 +1951,10 @@ enum TimeCardClient {
         guard mode <= 2 else { throw MotionError.invalid("Invalid motion operation.") }
         let snapshot = try readSnapshot(for: descriptor)
         guard snapshot.abiVersion >= 11, snapshot.capabilities & (1 << 11) != 0 else {
-            throw MotionError.invalid("Live motion requires active driver build 26 / ABI v11 and a supported Meta/Celestica sensor route.")
+            throw MotionError.invalid("Live motion requires active driver build 26 / ABI v11 and a supported Meta, Celestica or WiWi sensor route.")
         }
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
         var input = [UInt8](repeating: 0, count: 16)
         TimeCardUARTTransferRawLayout.writeUInt32(16, into: &input, at: 0)
         TimeCardUARTTransferRawLayout.writeUInt32(mode, into: &input, at: 4)
@@ -1857,7 +1967,7 @@ enum TimeCardClient {
         for descriptor: TimeCardServiceDescriptor
     ) throws -> TimeCardSensorSnapshot {
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var raw = TimeCardSensorTelemetryRaw()
         raw.size = UInt32(MemoryLayout<TimeCardSensorTelemetryRaw>.size)
@@ -1871,7 +1981,7 @@ enum TimeCardClient {
         timeoutMilliseconds: UInt32
     ) throws -> TimeCardUARTObservation {
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var raw = TimeCardUARTObserveRaw(
             size: UInt32(MemoryLayout<TimeCardUARTObserveRaw>.size),
@@ -1891,13 +2001,69 @@ enum TimeCardClient {
         defer { uartSessionLock.unlock() }
         try validateUARTBaudRate(baudRate)
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var raw = TimeCardUARTConfigRaw(
             port: port.rawValue,
             baud: baudRate
         )
         try callInput(connection: connection, selector: 15, input: &raw)
+    }
+
+    // Keep one user-client open and one process-local UART lease for a stream.
+    // The callback and all stream calls must stay on the calling worker thread.
+    static func withUARTStream<T>(for descriptor: TimeCardServiceDescriptor,
+                                  port: TimeCardUARTPort, baudRate: UInt32,
+                                  _ operation: (UARTStream) throws -> T) throws -> T {
+        try withUARTSession {
+            try validateUARTBaudRate(baudRate)
+            let connection = try openConnection(for: descriptor)
+            defer { closeConnection(connection) }
+            var info = TimeCardInfoRaw()
+            try callOutput(connection: connection, selector: 0, output: &info)
+            guard info.abiVersion >= 9 else { throw TimeCardClientError.invalidUARTRequest("Live receiver sessions require ABI v9 or newer.") }
+            var config = TimeCardUARTConfigRaw(port: port.rawValue, baud: baudRate)
+            try callInput(connection: connection, selector: 15, input: &config)
+            return try operation(UARTStream(connection: connection, port: port))
+        }
+    }
+
+    final class UARTStream {
+        private let connection: io_connect_t
+        private let port: TimeCardUARTPort
+        fileprivate init(connection: io_connect_t, port: TimeCardUARTPort) { self.connection = connection; self.port = port }
+        func read() throws -> TimeCardUARTReadResult {
+            var request = TimeCardUARTReadRequestRaw(port: port.rawValue, maximumBytes: 256, timeoutMilliseconds: 2)
+            var output = [UInt8](repeating: 0, count: TimeCardUARTTransferRawLayout.size)
+            try callInOutBytes(connection: connection, selector: 16, input: &request, output: &output)
+            return TimeCardUARTReadResult(rawBytes: output)
+        }
+        func poll(_ bytes: [UInt8]) throws -> Int {
+            // Only empty UBX polls and the specific read-only survey VALGET query.
+            guard bytes.count >= 8, bytes.count <= 256, bytes[0...1].elementsEqual([0xb5, 0x62]),
+                  (bytes.count == 8 && bytes[4] == 0 && bytes[5] == 0 && [1, 10, 13].contains(bytes[2])) ||
+                    (bytes.count == 24 && bytes[2] == 6 && bytes[3] == 0x8b && bytes[6...9].elementsEqual([0, 0, 0, 0])) else {
+                throw TimeCardClientError.invalidUARTRequest("Only read-only receiver polls are allowed in a live session.")
+            }
+            return try transmit(bytes, timeout: 100)
+        }
+        // Call only from the owning stream worker after an exact-byte review.
+        func sendReviewed(_ bytes: [UInt8]) throws -> Int {
+            guard !bytes.isEmpty, bytes.count <= 256 else { throw TimeCardClientError.invalidUARTRequest("Reviewed TX requires 1 to 256 bytes.") }
+            return try transmit(bytes, timeout: 500)
+        }
+        private func transmit(_ bytes: [UInt8], timeout: UInt32) throws -> Int {
+            var input = [UInt8](repeating: 0, count: TimeCardUARTTransferRawLayout.size)
+            TimeCardUARTTransferRawLayout.writeUInt32(port.rawValue, into: &input, at: TimeCardUARTTransferRawLayout.portOffset)
+            TimeCardUARTTransferRawLayout.writeUInt32(UInt32(bytes.count), into: &input, at: TimeCardUARTTransferRawLayout.lengthOffset)
+            TimeCardUARTTransferRawLayout.writeUInt32(timeout, into: &input, at: TimeCardUARTTransferRawLayout.timeoutOffset)
+            input.replaceSubrange(TimeCardUARTTransferRawLayout.dataOffset..<(TimeCardUARTTransferRawLayout.dataOffset + bytes.count), with: bytes)
+            var output = [UInt8](repeating: 0, count: TimeCardUARTTransferRawLayout.size)
+            try callInOutRawBytes(connection: connection, selector: 17, input: input, output: &output)
+            let count = TimeCardUARTTransferRawLayout.readUInt32(output, at: TimeCardUARTTransferRawLayout.lengthOffset)
+            guard count == bytes.count else { throw TimeCardClientError.invalidUARTRequest("Incomplete UART transmission (\(count)/\(bytes.count) bytes). Do not retry automatically.") }
+            return Int(count)
+        }
     }
 
     static func readUART(
@@ -1914,7 +2080,7 @@ enum TimeCardClient {
             )
         }
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var request = TimeCardUARTReadRequestRaw(
             port: port.rawValue,
@@ -2016,7 +2182,7 @@ enum TimeCardClient {
             )
         }
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
 
         var input = [UInt8](
             repeating: 0,
@@ -2101,8 +2267,8 @@ enum TimeCardClient {
     }
 
     static func queryClockControl(for descriptor: TimeCardServiceDescriptor) throws -> TimeCardClockControlState {
-        let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        let connection = try openConnection(for: descriptor, readOnlyCore: true)
+        defer { closeConnection(connection) }
         try requireTimingCapability(connection: connection, bit: 9)
         var output = TimeCardClockControlState()
         try callOutput(connection: connection, selector: 18, output: &output)
@@ -2116,7 +2282,7 @@ enum TimeCardClient {
             throw TimeCardClientError.invalidTimingRequest("Unsupported clock source.")
         }
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
         try requireTimingCapability(connection: connection, bit: 9)
         var input = TimeCardClockSourceRequestRaw(source: source, expectedSource: expectedSource)
         var output = TimeCardClockControlState()
@@ -2128,8 +2294,8 @@ enum TimeCardClient {
     }
 
     static func queryFrequencies(for descriptor: TimeCardServiceDescriptor) throws -> [TimeCardFrequencyState] {
-        let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        let connection = try openConnection(for: descriptor, readOnlyCore: true)
+        defer { closeConnection(connection) }
         try requireTimingCapability(connection: connection, bit: 10)
         return try (1...4).map { counter in
             var input = TimeCardFrequencyRequestRaw(counter: UInt32(counter))
@@ -2148,7 +2314,7 @@ enum TimeCardClient {
             throw TimeCardClientError.invalidTimingRequest("Counter must be 1...4 and interval 0...255 seconds.")
         }
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
         try requireTimingCapability(connection: connection, bit: 10)
         var input = TimeCardFrequencyRequestRaw(counter: counter, integrationSeconds: seconds,
                                                 expectedControl: expectedControl)
@@ -2164,8 +2330,8 @@ enum TimeCardClient {
     static func queryPPS(for descriptor: TimeCardServiceDescriptor, core: UInt32) throws -> TimeCardPPSState {
         guard MemoryLayout<TimeCardPPSState>.size == 48, MemoryLayout<TimeCardPPSQueryRaw>.size == 16 else { throw TimeCardClientError.invalidClientLayout }
         guard (1...2).contains(core) else { throw TimeCardClientError.invalidTimingRequest("PPS engine must be 1 or 2.") }
-        let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        let connection = try openConnection(for: descriptor, readOnlyCore: true)
+        defer { closeConnection(connection) }
         try requireTimingCapability(connection: connection, bit: 12)
         var input = TimeCardPPSQueryRaw(core: core), output = TimeCardPPSState()
         try callInputOutput(connection: connection, selector: 23, input: &input, output: &output)
@@ -2178,7 +2344,7 @@ enum TimeCardClient {
         guard MemoryLayout<TimeCardPPSState>.size == 48, MemoryLayout<TimeCardPPSRequestRaw>.size == 64 else { throw TimeCardClientError.invalidClientLayout }
         var input = try settings.request(baseline: baseline)
         let connection = try openConnection(for: descriptor)
-        defer { IOServiceClose(connection) }
+        defer { closeConnection(connection) }
         try requireTimingCapability(connection: connection, bit: 12)
         var output = TimeCardPPSState()
         try callInputOutput(connection: connection, selector: 24, input: &input, output: &output)
@@ -2213,8 +2379,9 @@ enum TimeCardClient {
     }
 
     private static func openConnection(
-        for descriptor: TimeCardServiceDescriptor
+        for descriptor: TimeCardServiceDescriptor, readOnlyCore: Bool = false
     ) throws -> io_connect_t {
+        let lease = readOnlyCore ? nil : try TimeCardIOLease.acquire(service: descriptor.id)
         guard let matching = IORegistryEntryIDMatching(descriptor.id) else {
             throw TimeCardClientError.matchingDictionary
         }
@@ -2230,6 +2397,9 @@ enum TimeCardClient {
         )
         guard openResult == KERN_SUCCESS else {
             throw TimeCardClientError.openFailed(openResult)
+        }
+        if let lease {
+            connectionLeaseLock.lock(); connectionLeases[connection] = lease; connectionLeaseLock.unlock()
         }
         return connection
     }

@@ -101,7 +101,11 @@ enum ReceiverTelemetryTests {
         let missing = makeSample(service: "123", temperature: nil)
         let csv = TimeCardTelemetryExport.csv([sample, missing])
         precondition(csv.contains("temperature_celsius:LM75B 0x48"))
-        precondition(csv.hasSuffix("\"123\",\"900.0\",\"\",\"\",\"\",\"\"\r\n"))
+        precondition(csv.hasSuffix("\"123\",\"900.0\",\"\",\"\",\"\",\"\",\"\"\r\n"))
+        precondition(csv.contains("\"gnss_source\""))
+        let direct = TimeCardTelemetrySample(timestamp: sample.timestamp, serviceID: "123", samplingWindowNanoseconds: 900,
+            clockInSync: nil, seenSatellites: 20, lockedSatellites: 13, temperaturesCelsius: [:], gnssSource: "UBX GNSS")
+        precondition(TimeCardTelemetryExport.csv([direct]).contains("\"20\",\"13\",\"UBX GNSS\""))
         let telemetry = try JSONSerialization.jsonObject(with: TimeCardTelemetryExport.json([sample, missing])) as! [String: Any]
         let rows = telemetry["samples"] as! [[String: Any]]
         precondition(rows.count == 2 && rows[1]["lockedSatellites"] == nil)

@@ -3,14 +3,17 @@ import Foundation
 
 final class SA53Client {
     let descriptor: TimeCardServiceDescriptor
+    private let cancellationRequested: () -> Bool
     private static var sequence: UInt8 = 0 // Access only inside withUARTSession.
-    init(descriptor: TimeCardServiceDescriptor) { self.descriptor = descriptor }
+    init(descriptor: TimeCardServiceDescriptor, cancellationRequested: @escaping () -> Bool = { false }) {
+        self.descriptor = descriptor; self.cancellationRequested = cancellationRequested
+    }
 
     private func prepare() throws {
         let snapshot = try TimeCardClient.readSnapshot(for: descriptor)
-        guard [1, 2].contains(snapshot.boardProfile), snapshot.abiVersion >= 9,
+        guard [1, 2, 6].contains(snapshot.boardProfile), snapshot.abiVersion >= 9,
               snapshot.capabilityNames.contains("UART") else {
-            throw AtomicClockError.invalid("SA53 requires a Meta/Celestica MAC UART and ABI v9 or newer. ART mRO-50 and other unvalidated routes are not probed.")
+            throw AtomicClockError.invalid("SA53 requires a Meta, Celestica or WiWi MAC UART and ABI v9 or newer. ART mRO-50 and other unvalidated routes are not probed.")
         }
         try TimeCardClient.configureUART(for: descriptor, port: .mac, baudRate: 57_600)
         // Bounded stale-data drain. Never retry a clock-changing command.
@@ -19,7 +22,8 @@ final class SA53Client {
         }
     }
     private func query(_ command: String) throws -> String {
-        SA53Client.sequence &+= 1
+        guard !cancellationRequested() else { throw AtomicClockError.invalid("SA53 acquisition cancelled.") }
+        SA53Client.sequence = SA53C3.nextSequence(after: SA53Client.sequence)
         let sequence = SA53Client.sequence
         let bytes = try SA53C3.request(command, sequence: sequence)
         let result = try TimeCardClient.writeUART(for: descriptor, port: .mac, bytes: bytes, timeoutMilliseconds: 500)
@@ -27,6 +31,7 @@ final class SA53Client {
         let deadline = ProcessInfo.processInfo.systemUptime + 1.5
         var decoder = SA53C3.Decoder()
         while ProcessInfo.processInfo.systemUptime < deadline {
+            guard !cancellationRequested() else { throw AtomicClockError.invalid("SA53 acquisition cancelled.") }
             let transfer = try TimeCardClient.readUART(for: descriptor, port: .mac, maximumBytes: 256, timeoutMilliseconds: 100)
             guard transfer.lineStatus & 0x1e == 0 else { throw AtomicClockError.invalid("MAC UART reported a framing, parity, or overrun error.") }
             if let response = try decoder.append(transfer.data, sequence: sequence) { return response }
@@ -41,6 +46,7 @@ final class SA53Client {
         }
         let deadline = ProcessInfo.processInfo.systemUptime + 15
         for key in Array(SA53Snapshot.identity.dropFirst()) + SA53Snapshot.telemetry {
+            if cancellationRequested() { break }
             if ProcessInfo.processInfo.systemUptime >= deadline { warnings.append("Refresh budget reached; remaining fields are unavailable."); break }
             do { values[key] = try query(key.hasSuffix("?") ? key : "get," + key) }
             catch { warnings.append(key + ": " + error.localizedDescription) }
@@ -48,9 +54,13 @@ final class SA53Client {
         return .init(capturedAt: Date(), serviceID: descriptor.id, values: values, warnings: warnings)
     }
     func refresh() throws -> SA53Snapshot {
-        try TimeCardClient.withUARTSession { try prepare(); return try readSnapshot() }
+        try TimeCardClient.withExclusiveAccess(for: descriptor) {
+            try TimeCardClient.withUARTSession { try prepare(); return try readSnapshot() }
+        }
     }
     func set(_ parameter: String, value: Int64, baseline: SA53Snapshot) throws -> SA53Snapshot {
+        let lease = try TimeCardIOLease.acquire(service: descriptor.id)
+        defer { lease.release() }
         guard let definition = SA53Parameter.writable.first(where: { $0.id == parameter }) else {
             throw AtomicClockError.invalid("Parameter is not writable.")
         }
@@ -90,7 +100,9 @@ final class SA53Client {
         var id: Self { self }
     }
     func action(_ action: Action, baseline: SA53Snapshot) throws -> SA53Snapshot {
-        try TimeCardClient.withUARTSession {
+        let lease = try TimeCardIOLease.acquire(service: descriptor.id)
+        defer { lease.release() }
+        return try TimeCardClient.withUARTSession {
             try validateBaseline(baseline)
             switch action {
             case .sync: _ = try query("sync")
@@ -104,8 +116,7 @@ final class SA53Client {
         }
     }
     private func validateBaseline(_ baseline: SA53Snapshot) throws {
-        guard baseline.serviceID == descriptor.id, baseline.isSA5x,
-              (0...120).contains(Date().timeIntervalSince(baseline.capturedAt)),
+        guard baseline.serviceID == descriptor.id, baseline.canReviewControls(at: Date()),
               let serial = baseline.values["serial?"], !serial.isEmpty else {
             throw AtomicClockError.invalid("A fresh identified SA53 snapshot is required. Refresh first.")
         }

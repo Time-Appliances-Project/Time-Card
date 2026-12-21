@@ -258,6 +258,7 @@ namespace TimeCardControlCenter
             {
                 if (!CanChangeDevice(true))
                     return;
+                StopDiscipline("Card changed");
                 deviceSwitching = true;
                 connecting = true;
                 UpdateDeviceSelectionControls();
@@ -346,6 +347,7 @@ namespace TimeCardControlCenter
             {
                 if (!IsDeviceSessionCurrent(failedClient, generation))
                     return;
+                StopDiscipline("Connection lost");
                 Interlocked.Increment(ref deviceSessionGeneration);
                 client = null;
                 activeDevice = null;

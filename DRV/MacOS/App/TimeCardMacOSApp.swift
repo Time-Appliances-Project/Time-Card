@@ -76,7 +76,16 @@ private final class ActivationRequestDelegate: NSObject,
 
 @MainActor private final class TimeCardApplicationDelegate: NSObject, NSApplicationDelegate {
     weak var serialSession: SerialSessionController?
+    weak var remote: RemoteCardMonitor?
+    #if !APP_STORE
+    weak var timing: TimingSession?
+    #endif
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        #if !APP_STORE
+        if let timing, !timing.canLeave() { return .terminateCancel }
+        timing?.finish()
+        #endif
+        remote?.disconnect(reason: "Application is quitting.")
         guard let serialSession, serialSession.active else { return .terminateNow }
         serialSession.disconnect(reason: "Application is quitting.")
         guard serialSession.active else { return .terminateNow }
@@ -91,8 +100,12 @@ private final class ActivationRequestDelegate: NSObject,
 @main
 struct TimeCardMacOSApp: App {
     @NSApplicationDelegateAdaptor(TimeCardApplicationDelegate.self) private var applicationDelegate
+    #if !APP_STORE
+    @StateObject private var timingSession = TimingSession()
+    #endif
     @StateObject private var driverManager = DriverManager()
-    @StateObject private var monitor = TimeCardMonitor()
+    @StateObject private var monitor = TimeCardMonitor(startLocal: !RemoteConnectionPreferences.initialRemote)
+    @StateObject private var remote = RemoteCardMonitor()
     @StateObject private var serialSession = SerialSessionController()
     @State private var handledLaunchArguments = false
     @State private var showingSplash = !ProcessInfo.processInfo.arguments.contains("--activate-driver")
@@ -109,7 +122,7 @@ struct TimeCardMacOSApp: App {
     }
 
     var body: some Scene {
-        Window("Time Card Control Center", id: "control-center") {
+        Window("Time Card Studio", id: "control-center") {
             ZStack {
                 if showingSplash {
                     TimeCardLaunchSplash(monitor: monitor, onContinue: dismissSplash)
@@ -120,15 +133,38 @@ struct TimeCardMacOSApp: App {
             }
                 .environmentObject(driverManager)
                 .environmentObject(monitor)
+                .environmentObject(remote)
                 .environmentObject(serialSession)
+                #if !APP_STORE
+                .environmentObject(timingSession)
+                .onReceive(monitor.$snapshot) { sample in
+                    if let sample, !remote.selected { timingSession.sample(sample) }
+                }
+                .onReceive(remote.$history) { points in
+                    guard remote.selected, let point = points.last,
+                          let seconds = point.rawClockDifferenceSeconds, seconds.isFinite else { return }
+                    let stamp = Int64(point.date.timeIntervalSince1970 * 1_000)
+                    let bracket = point.sampleWindowNS.map { String($0) } ?? "null"
+                    timingSession.run("window.studio.sample({name:'Remote Time Card · raw phase',t:\(stamp),offset:\(seconds * 1e9),bracket:\(bracket),roundTripMS:\(point.roundTripMS)})")
+                }
+                .onAppear { applicationDelegate.timing = timingSession }
+                #endif
                 .frame(minWidth: 920, minHeight: 640)
                 .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in
+                    #if !APP_STORE
+                    timingSession.sleep()
+                    #endif
                     serialSession.disconnect(reason: "Mac is sleeping. Reconnect explicitly after wake.")
+                    remote.disconnect(reason: "Mac is sleeping. Reconnect explicitly after wake.")
                 }
                 .task {
                     applicationDelegate.serialSession = serialSession
+                    applicationDelegate.remote = remote
                     guard !handledLaunchArguments else { return }
                     handledLaunchArguments = true
+                    if remote.selected && (remote.reconnectAtLaunch || ProcessInfo.processInfo.arguments.contains("--connect-remote")) {
+                        Task { await remote.connect() }
+                    }
                     if ProcessInfo.processInfo.arguments
                         .contains("--activate-driver") {
                         driverManager.activate()
@@ -144,20 +180,34 @@ struct TimeCardMacOSApp: App {
         .defaultSize(width: 1120, height: 760)
         .commands {
             CommandGroup(replacing: .appInfo) { TimeCardAboutButton() }
+            #if !APP_STORE
+            CommandMenu("Timing") {
+                ForEach(TimingPane.allCases) { pane in
+                    Button(pane.title) {
+                        timingSession.select(pane)
+                        NotificationCenter.default.post(name: Notification.Name("OpenTimingWorkspace"), object:nil)
+                    }
+                }
+            }
+            #endif
+            CommandGroup(replacing: .help) {
+                Link("Time Card Studio Support", destination: URL(string: "https://github.com/Time-Appliances-Project/Time-Card/blob/master/DRV/MacOS/docs/APP-SUPPORT.md")!)
+                Link("Privacy Policy", destination: URL(string: "https://github.com/Time-Appliances-Project/Time-Card/blob/master/DRV/MacOS/docs/APP-PRIVACY-POLICY.md")!)
+            }
         }
 
-        Window("About Time Card Control Center", id: "welcome") {
-            TimeCardWelcomeWindow().environmentObject(monitor)
+        Window("About Time Card Studio", id: "welcome") {
+            TimeCardWelcomeWindow().environmentObject(monitor).environmentObject(remote)
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
         MenuBarExtra {
-            TimeCardStatusMenu().environmentObject(monitor).environmentObject(serialSession)
+            TimeCardStatusMenu().environmentObject(monitor).environmentObject(serialSession).environmentObject(remote)
         } label: {
             Image(nsImage: Self.menuBarIcon)
                 .accessibilityLabel("Time Card")
-                .help("Time Card Control Center")
+                .help("Time Card Studio")
         }
         .menuBarExtraStyle(.menu)
     }
@@ -203,7 +253,9 @@ struct TimeCardMacOSApp: App {
 
 private struct TimeCardLaunchSplash: View {
     @ObservedObject var monitor: TimeCardMonitor
+    @EnvironmentObject private var remote: RemoteCardMonitor
     let onContinue: () -> Void
+    var showsCredits = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -221,15 +273,22 @@ private struct TimeCardLaunchSplash: View {
                 Text("TIME CARD")
                     .font(.system(size: 11, weight: .semibold)).tracking(4)
                     .foregroundStyle(.secondary).padding(.top, 4)
-                Text("Control Center")
+                Text("Studio")
                     .font(.system(size: 36, weight: .semibold, design: .rounded))
                     .padding(.top, 10)
                 Text("Precision timing. Native to your Mac.")
                     .font(.system(size: 14)).foregroundStyle(.secondary).padding(.top, 12)
                 Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")")
                     .font(.caption.monospaced()).foregroundStyle(.tertiary).padding(.top, 8)
+                if showsCredits {
+                    VStack(spacing: 4) {
+                        Text("Brought to you by").font(.caption).foregroundStyle(.secondary)
+                        Text("Ahmad Byagowi").font(.headline).textSelection(.enabled)
+                    }
+                    .padding(.top, 16)
+                }
                 HStack(spacing: 8) {
-                    Circle().fill(monitor.state == .connected ? Color.green : .secondary)
+                    Circle().fill((remote.selected ? remote.cardReady : monitor.state == .connected) ? Color.green : .secondary)
                         .frame(width: 6, height: 6)
                     Text(connectionText).font(.system(size: 12))
                 }
@@ -248,11 +307,12 @@ private struct TimeCardLaunchSplash: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Time Card Control Center startup")
+        .accessibilityLabel(showsCredits ? "About Time Card Studio" : "Time Card Studio startup")
     }
 
     private var connectionText: String {
-        switch monitor.state {
+        if remote.selected { return "Remote: " + (remote.endpoint?.host ?? remote.host) + " · " + remote.status }
+        return switch monitor.state {
         case .connected: "Connected to " + (monitor.snapshot?.boardName ?? "Time Card")
         case .discovering: "Looking for your Time Card…"
         case .noService: "Ready. Connect a Time Card to begin."
@@ -266,15 +326,15 @@ private struct TimeCardWelcomeWindow: View {
     @EnvironmentObject private var monitor: TimeCardMonitor
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        TimeCardLaunchSplash(monitor: monitor, onContinue: { dismiss() })
-            .frame(width: 560, height: 550)
+        TimeCardLaunchSplash(monitor: monitor, onContinue: { dismiss() }, showsCredits: true)
+            .frame(width: 560, height: 600)
     }
 }
 
 private struct TimeCardAboutButton: View {
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Button("About Time Card Control Center") {
+        Button("About Time Card Studio") {
             openWindow(id: "welcome")
             NSApp.activate(ignoringOtherApps: true)
         }
@@ -284,12 +344,27 @@ private struct TimeCardAboutButton: View {
 private struct TimeCardStatusMenu: View {
     @EnvironmentObject private var monitor: TimeCardMonitor
     @EnvironmentObject private var serialSession: SerialSessionController
+    @EnvironmentObject private var remote: RemoteCardMonitor
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Text("Time Card Control Center")
+        Text("Time Card Studio")
         Divider()
-        if monitor.state == .connected, let snapshot = monitor.snapshot {
+        if remote.selected {
+            Text("Remote: " + (remote.endpoint?.host ?? remote.host))
+            TimelineView(.periodic(from: .now, by: 1)) { _ in Text(remote.status) }
+            if let session = remote.hardwareSession {
+                Text(session.kind.title + " · " + (remote.connected ? session.state : "disconnected"))
+                if remote.sessionActive {
+                    Button("Stop Remote Acquisition") { Task { await remote.stopSession() } }.disabled(remote.busy)
+                }
+            }
+            if remote.isFresh(), remote.cardReady {
+                Text("Clock core: " + (remote.snapshot["clock_sync"].bool.map { $0 ? "in sync" : "not synchronized" } ?? "unavailable"))
+                Text("PHC epoch unqualified")
+            }
+            if remote.connected || remote.busy { Button("Disconnect Remote") { remote.disconnect() } }
+        } else if monitor.state == .connected, let snapshot = monitor.snapshot {
             Text(snapshot.boardName)
             if let updated = monitor.lastUpdated, Date().timeIntervalSince(updated) <= 5 {
                 Text(snapshot.clockInSync == true ? "Clock core: in sync" : "Clock core: not synchronized")
@@ -310,17 +385,20 @@ private struct TimeCardStatusMenu: View {
             Button("Disconnect Serial Session") { serialSession.disconnect() }
         }
         Divider()
-        Button("Open Control Center") {
+        Button("Open Studio") {
             openWindow(id: "control-center")
             NSApp.activate(ignoringOtherApps: true)
             for window in NSApp.windows where window.canBecomeMain && window.isMiniaturized {
                 window.deminiaturize(nil)
             }
         }
-        Button("Refresh Status") { monitor.refresh() }
+        Button("Refresh Status") {
+            if remote.selected { Task { await remote.refresh() } }
+            else { monitor.refresh() }
+        }.disabled(remote.selected && (!remote.connected || remote.busy || remote.editing))
         TimeCardAboutButton()
         Divider()
-        Button("Quit Time Card Control Center") { NSApp.terminate(nil) }
+        Button("Quit Time Card Studio") { NSApp.terminate(nil) }
     }
 
     private var connectionStatus: String {

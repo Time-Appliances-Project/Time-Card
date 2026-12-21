@@ -614,6 +614,7 @@ namespace TimeCardControlCenter
         private async void ApplyClockAdjustment_Click(object sender,
                                                        RoutedEventArgs e)
         {
+            if (DisciplineBusy()) return;
             if (!EnsureFpgaConnected() || lastClockAdjustment == null)
                 return;
             try
@@ -765,6 +766,7 @@ namespace TimeCardControlCenter
         private async void ApplyClockAdvanced_Click(object sender,
                                                      RoutedEventArgs e)
         {
+            if (DisciplineBusy()) return;
             if (!EnsureFpgaConnected() || lastClockAdvanced == null)
                 return;
             try

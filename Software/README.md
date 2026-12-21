@@ -2,6 +2,8 @@
 
 This directory contains host-side services that complement the kernel drivers.
 
+- [Time Card Studio timing workspace](TimingStudio) provides a graphical signal editor,
+  PTP roles, PHC control, servo comparisons and capture analysis.
 - [`oscillatord`](oscillatord) disciplines an Orolia/Safran ART mRO-50 against
   its GNSS reference, initializes the card PHC, exports GNSS PPS to NTP shared
   memory, and provides monitoring telemetry.

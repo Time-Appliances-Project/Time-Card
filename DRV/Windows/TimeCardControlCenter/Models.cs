@@ -14,6 +14,13 @@ namespace TimeCardControlCenter
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct TimeCardPtmRaw
+    {
+        public ulong CardNs, RootNs, RequestStart100ns, RequestEnd100ns;
+        public ulong T4Ns, MasterNs, RoundTripNs, ResponderNs;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct TimeCardCrossTimestampRaw
     {
         public TimeCardTimeRaw CardTime;

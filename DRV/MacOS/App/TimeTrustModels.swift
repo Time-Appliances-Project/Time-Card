@@ -223,6 +223,58 @@ struct LiveUBXFramer: Sendable {
     }
 }
 
+struct ReceiverSessionEvent: Identifiable, Codable, Sendable {
+    let id: UUID
+    let receivedAt: Date
+    let message: String
+    let checksumValid: Bool
+    init(_ frame: TimeCardUBXFrame) {
+        id = frame.id; receivedAt = Date(); message = frame.messageText + ": " + frame.summary
+        checksumValid = frame.checksumValid
+    }
+}
+
+// The serial worker owns parsing and time evidence. The UI receives whole
+// snapshots, so a slow render or a dropped display update cannot lose a fault.
+struct ReceiverAcquisitionState: Sendable {
+    private var framer = LiveUBXFramer()
+    private(set) var evidence = ReceiverTimeEvidence()
+    private(set) var live = LiveReceiverState()
+    private(set) var events: [ReceiverSessionEvent] = []
+    private(set) var receivedBytes = 0
+    private(set) var badFrames = 0
+    private(set) var uartErrors = 0
+    private(set) var discardedBytes = 0
+    private(set) var lastFault: Double?
+    mutating func ingest(_ bytes: [UInt8], lineStatus: UInt32, at now: Double) {
+        receivedBytes += bytes.count
+        if lineStatus & 0x9e != 0 {
+            uartErrors += 1; lastFault = now; discardedBytes += bytes.count + framer.pending.count
+            framer = LiveUBXFramer(); evidence = ReceiverTimeEvidence(); live = LiveReceiverState()
+            return
+        }
+        let priorDiscarded = framer.discardedBytes
+        let frames = framer.feed(bytes)
+        discardedBytes += framer.discardedBytes - priorDiscarded
+        for frame in frames {
+            if !frame.checksumValid {
+                badFrames += 1; lastFault = now; evidence = ReceiverTimeEvidence(); live = LiveReceiverState()
+            } else {
+                evidence.ingest(frame, at: now); live.ingest(frame, at: now)
+            }
+            events.append(ReceiverSessionEvent(frame))
+        }
+        if events.count > 200 { events.removeFirst(events.count - 200) }
+    }
+    func assessment(at now: Double) -> ReceiverTimeAssessment {
+        // Require a clean three-second interval after any lost/corrupt data.
+        if let lastFault, now < lastFault || now - lastFault < 3 {
+            return ReceiverTimeEvidence().assessment(at: now)
+        }
+        return evidence.assessment(at: now)
+    }
+}
+
 // Pure, bounded controller for future privileged integration. No clock APIs
 // live here. Unknown provenance or another clock owner always inhibits it.
 struct DisciplineInput: Sendable {

@@ -1,5 +1,14 @@
 # Time Card for Windows
 
+## Continuous clock discipline
+
+Open **Clock** with a local card. Monitor compares card time with Windows. Virtual clock runs a PI loop inside Studio. Check the signed whole-second offset (card minus UTC) before starting. Do not assume a particular TAI offset. Graphs show corrected source minus target and the commanded frequency adjustment. Only the elevated standalone app offers Windows UTC slewing. It requires PHC lock, a stopped Windows Time service, a short measurement bracket and an initial offset within 100 ms. It never steps the clock. Do not use another time controller at the same time. Stop the loop before exiting. After an abnormal exit, verify Windows time service and adjustment state independently.
+
+**Prefer PTM** explicitly reports PHC midpoint fallback. **Require PTM** refuses fallback. The WiWi Rev02 PCIe requester is an unqualified driver experiment. The lab host became unresponsive during testing. The default driver build returns unsupported without touching the requester. Do not enable the qualification build on production equipment. The signed 1.52 driver remains unchanged.
+
+See [Timing workspace](../../Software/TimingStudio/native/README.md) for offline experiments and remote Linux clock management.
+
+
 Author: Ahmad Byagowi. Support: clk@wiwistamp.com.
 
 ## Download and install
