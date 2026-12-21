@@ -383,8 +383,10 @@ struct RemoteControlCenterView: View {
                 if let record = remote.records["motion"] {
                     recordAge(record)
                     let sample = record.value["motion"].decode(MotionSample.self)
-                    MotionBoardScene(quaternion: sample?.quaternion?.normalized != nil ? sample?.quaternion : nil, isSnapshot: true).frame(height: 280)
-                    Text("Sensor frame, without mounting correction. Drag to orbit. Double-click to reset.").font(.caption).foregroundStyle(.secondary)
+                    let frame = MotionFrame(windows: false, profile: remote.snapshot["board_profile"].int, chip: sample?.sensorName)
+                    MotionBoardScene(quaternion: sample?.quaternion, frame: frame, isSnapshot: true)
+                        .id(remote.selectedService).frame(height: 280)
+                    Text(frame.hint).font(.caption).foregroundStyle(.secondary)
                     jsonRows(record.value["motion"])
                 } else { Text("Open this page to start live IMU readings. Snapshot and report controls are available for diagnostics. High-rate vibration spectra are not available from this polling path.").foregroundStyle(.secondary) }
             }
@@ -608,7 +610,7 @@ private struct WindowsIMUPanel: View {
 
     var body: some View {
         let board = remote.snapshot["board"].string ?? "Time Card"
-        ControlCenterPanel(title: "Sensors and IMU", subtitle: board + "  ·  Sensor coordinate frame") {
+        ControlCenterPanel(title: "Sensors and IMU", subtitle: board + "  ·  Readings in sensor coordinates") {
             if !remote.hasIMUProtocol {
                 ContentUnavailableView("IMU bridge required", systemImage: "cable.connector",
                     description: Text("This bridge sends clock data only. Disconnect, open connection settings and select the installed Windows Studio bridge."))
@@ -628,6 +630,7 @@ private struct WindowsIMUPanel: View {
         let last = points.last
         let fresh = last?.fresh(at: now) == true && remote.isFresh(at: now)
         let sample = fresh ? last?.sample : nil
+        let frame = MotionFrame(windows: true, profile: remote.snapshot["board_profile"].int, chip: last?.sample.chip)
         let rotation = sample.map { s in
             MotionQuaternion(x: s.quaternion[0], y: s.quaternion[1], z: s.quaternion[2], w: s.quaternion[3])
         }
@@ -653,7 +656,7 @@ private struct WindowsIMUPanel: View {
             }
             if !remote.imuError.isEmpty { Text(remote.imuError).foregroundStyle(.orange) }
             HStack(spacing: 20) {
-                MotionBoardScene(quaternion: rotation).frame(minWidth: 250, maxWidth: .infinity, minHeight: 235, idealHeight: 250)
+                MotionBoardScene(quaternion: rotation, frame: frame).id(remote.selectedService).frame(minWidth: 250, maxWidth: .infinity, minHeight: 235, idealHeight: 250)
                 VStack(alignment: .leading, spacing: 14) {
                     angle("Heading", sample?.heading, .blue)
                     angle("Roll", sample?.roll, .teal)
@@ -664,7 +667,7 @@ private struct WindowsIMUPanel: View {
                     }
                 }.frame(width: 150, alignment: .leading)
             }
-            Text("Drag to orbit the view. Double-click to reset. Angles follow the sensor axes and do not account for mounting.").font(.caption).foregroundStyle(.secondary)
+            Text(frame.hint).font(.caption).foregroundStyle(.secondary)
             if let sample {
                 Divider()
                 Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 7) {

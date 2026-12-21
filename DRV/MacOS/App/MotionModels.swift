@@ -73,6 +73,40 @@ struct MotionQuaternion: Codable, Equatable, Sendable {
         return .init(x: roll * 180 / .pi, y: pitch * 180 / .pi, z: yaw * 180 / .pi)
     }
 }
+enum MotionFrame: Equatable {
+    case sensor, wiwi
+
+    // Windows and DriverKit use different profile numbers for WiWi.
+    init(windows: Bool, profile: Int?, chip: String?) {
+        self = profile == (windows ? 4 : 6) && chip == "BNO08x" ? .wiwi : .sensor
+    }
+
+    var hint: String {
+        self == .wiwi
+            ? "WiWi board · Drag to orbit. Double-click to face the SMA bracket. Readings use sensor axes."
+            : "Sensor frame · Drag to orbit. Double-click to reset."
+    }
+
+    func attitude(_ sample: MotionQuaternion?) -> simd_quatd? {
+        guard let q = sample?.normalized else { return nil }
+        guard self == .wiwi else { return q }
+        // Mesh length and up map to sensor +Y and -X. SceneKit uses Y up.
+        let boardToSensor = simd_quatd(angle: .pi / 2, axis: [0, 0, 1])
+        let worldToScene = simd_quatd(angle: -.pi / 2, axis: [1, 0, 0])
+        return worldToScene * q * boardToSensor
+    }
+
+    // Only center the horizontal heading. Keep pitch and roll relative to gravity.
+    func camera(for attitude: simd_quatd?) -> SIMD2<Double> {
+        guard self == .wiwi, let attitude else { return [0.74, -0.46] }
+        let length = attitude.act([1, 0, 0])
+        let face = attitude.act([0, 0, 1])
+        let yaw = length.x * length.x + length.z * length.z > 0.01
+            ? atan2(length.z, length.x) : atan2(-face.x, face.z)
+        return [yaw + 72 * .pi / 180, 21 * .pi / 180]
+    }
+}
+
 struct MotionSample: Identifiable, Codable, Sendable {
     let id: UInt32
     let timestamp: Date

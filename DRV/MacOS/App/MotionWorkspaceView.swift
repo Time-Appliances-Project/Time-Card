@@ -4,6 +4,7 @@ import SwiftUI
 import simd
 
 struct MotionWorkspaceView: View {
+    @EnvironmentObject private var monitor: TimeCardMonitor
     @EnvironmentObject private var lab: DeviceLabMonitor
     @State private var exportMessage = ""
     var body: some View {
@@ -38,8 +39,10 @@ struct MotionWorkspaceView: View {
                             Text(fresh ? "LIVE" : "NO FRESH ORIENTATION")
                                 .font(.caption.bold()).foregroundStyle(fresh ? .green : .orange)
                         }
-                        MotionBoardScene(quaternion: rotation).frame(minHeight: 240, idealHeight: 290)
-                        Text("Sensor frame, without mounting correction. Drag to orbit. Double-click to reset.")
+                        let frame = MotionFrame(windows: false, profile: monitor.snapshot.map { Int($0.boardProfile) }, chip: orientation?.sensorName)
+                        MotionBoardScene(quaternion: rotation, frame: frame)
+                            .id(monitor.selectedServiceID).frame(minHeight: 240, idealHeight: 290)
+                        Text(frame.hint)
                             .font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity)
                     VStack(spacing: 10) {
@@ -110,14 +113,26 @@ struct MotionVibrationPanel: View {
 
 struct MotionBoardScene: View {
     let quaternion: MotionQuaternion?
+    let frame: MotionFrame
     var isSnapshot = false
-    @State private var azimuth = 0.74
-    @State private var elevation = -0.46
-    @GestureState private var drag = CGSize.zero
+
     var body: some View {
-        let camera = simd_quatd(angle: elevation + Double(drag.height) * 0.008, axis: [1,0,0]) *
-            simd_quatd(angle: azimuth + Double(drag.width) * 0.008, axis: [0,1,0])
-        let attitude = quaternion?.normalized
+        MotionOrbit(frame: frame, attitude: frame.attitude(quaternion), isSnapshot: isSnapshot)
+            .id(frame)
+    }
+}
+
+private struct MotionOrbit: View {
+    let frame: MotionFrame
+    let attitude: simd_quatd?
+    let isSnapshot: Bool
+    @State private var orbit: SIMD2<Double>?
+    @GestureState private var drag = CGSize.zero
+
+    var body: some View {
+        let angles = orbit ?? frame.camera(for: attitude)
+        let camera = simd_quatd(angle: angles.y + Double(drag.height) * 0.008, axis: [1,0,0]) *
+            simd_quatd(angle: angles.x + Double(drag.width) * 0.008, axis: [0,1,0])
         let rotation = camera * (attitude ?? simd_quatd(angle: 0, axis: [0,0,1]))
         ZStack {
             GeometryReader { geometry in
@@ -150,8 +165,11 @@ struct MotionBoardScene: View {
         .background(.black.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
         .gesture(DragGesture().updating($drag) { value, state, _ in state = value.translation }
-            .onEnded { azimuth += Double($0.translation.width) * 0.008; elevation += Double($0.translation.height) * 0.008 })
-        .onTapGesture(count: 2) { azimuth = 0.74; elevation = -0.46 }
+            .onEnded { orbit = angles + SIMD2(Double($0.translation.width), Double($0.translation.height)) * 0.008 })
+        .onChange(of: attitude != nil, initial: true) { _, valid in
+            if valid && orbit == nil { orbit = frame.camera(for: attitude) }
+        }
+        .onTapGesture(count: 2) { orbit = frame.camera(for: attitude) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(attitude == nil ? "Reference Time Card. No fresh orientation available" : isSnapshot ? "Time Card orientation snapshot" : "Live Time Card orientation")
     }

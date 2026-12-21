@@ -131,10 +131,11 @@ struct RemoteSessionWorkspace: View {
     }
     private func motion(_ session: RemoteSessionStatus, fresh: Bool) -> some View {
         let sample = session.value["data"]["motion"].decode(MotionSample.self)
-        let orientation = fresh && sample?.quaternion?.normalized != nil ? sample?.quaternion : nil
+        let frame = MotionFrame(windows: false, profile: remote.snapshot["board_profile"].int, chip: sample?.sensorName)
+        let orientation = fresh ? sample?.quaternion : nil
         return VStack(alignment: .leading, spacing: 12) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 300))], spacing: 16) {
-                MotionBoardScene(quaternion: orientation, isSnapshot: !fresh).frame(height: 260)
+                MotionBoardScene(quaternion: orientation, frame: frame, isSnapshot: !fresh).id(remote.selectedService).frame(height: 260)
                 Chart(Array(remote.sessionHistory.samples.enumerated()), id: \.offset) { _, item in
                 if let elapsed = item["elapsed_seconds"].double, let motion = item["data"]["motion"].decode(MotionSample.self),
                    let vibration = motion.vibration, vibration.isFinite {
@@ -142,7 +143,7 @@ struct RemoteSessionWorkspace: View {
                 }
                 }.frame(height: 220).chartYAxisLabel("m/s²")
             }
-            Text("Sensor frame, without mounting correction. Drag to orbit. Double-click to reset.").font(.caption).foregroundStyle(.secondary)
+            Text(frame.hint).font(.caption).foregroundStyle(.secondary)
             Text("Low-rate acceleration-magnitude trend, up to 240 samples. Not a high-rate vibration spectrum, calibrated RMS instrument, or precision sample clock.")
                 .font(.caption).foregroundStyle(.secondary)
             DisclosureGroup("IMU report and calibration flags") { json(session.value["data"]["motion"]) }

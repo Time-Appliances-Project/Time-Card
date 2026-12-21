@@ -58,7 +58,7 @@ if(NOT app_marketing_version STREQUAL "0.2.0")
         "unexpected Control Center version: ${app_marketing_version}")
 endif()
 if(NOT DEFINED TIMECARD_EXPECTED_APP_BUILD)
-    set(TIMECARD_EXPECTED_APP_BUILD "97")
+    set(TIMECARD_EXPECTED_APP_BUILD "98")
 endif()
 if(NOT app_build_version STREQUAL "${TIMECARD_EXPECTED_APP_BUILD}")
     message(FATAL_ERROR
