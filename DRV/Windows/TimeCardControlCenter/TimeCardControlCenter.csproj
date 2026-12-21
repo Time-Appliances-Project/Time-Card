@@ -171,6 +171,7 @@
     <Resource Include="..\assets\subsystem-icons\timecard-timing.png"><Link>Assets\timecard-timing.png</Link></Resource>
     <Resource Include="..\assets\subsystem-icons\timecard-tod.png"><Link>Assets\timecard-tod.png</Link></Resource>
     <Compile Include="TimeCardModel.cs" />
+    <Compile Include="WiwiImuPose.cs" />
     <EmbeddedResource Include="..\..\Models\TimeCard.mesh"><LogicalName>TimeCard.Model.TimeCard.mesh</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\Models\TimeCardFront.jpg"><LogicalName>TimeCard.Model.TimeCardFront.jpg</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\Models\TimeCardBack.jpg"><LogicalName>TimeCard.Model.TimeCardBack.jpg</LogicalName></EmbeddedResource>

@@ -2680,8 +2680,9 @@
                                                    Stretch="Fill" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality" />
                                             <Border x:Name="ImuOrbit" Grid.Row="1" Background="Transparent" Cursor="Hand"
                                                     ToolTip="Drag to orbit. Double-click to reset the view. Sensor angles stay unchanged." />
-                                            <TextBlock Grid.Row="2" Text="Sensor frame &#x00B7; Drag to orbit &#x00B7; Double-click to reset"
-                                                       Foreground="{DynamicResource MutedBrush}" FontSize="10" HorizontalAlignment="Center" />
+                                            <TextBlock x:Name="ImuViewHint" Grid.Row="2" Text="Sensor frame &#x00B7; Drag to orbit &#x00B7; Double-click to reset"
+                                                       TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                                                       FontSize="10" HorizontalAlignment="Center" />
                                         </Grid>
                                     </Border>
                                     <Border Grid.Column="2" Style="{StaticResource Panel}" Padding="18">
