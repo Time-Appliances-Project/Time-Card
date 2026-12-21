@@ -1,9 +1,22 @@
-# macOS Control Center screenshots
+# Time Card Studio for macOS
 
-These are unretouched, full-resolution captures of the installed SwiftUI app,
-not mockups. Builds 74, 73, 72, 71, 70 and 67 were captured on September 5, 2026, on an Intel Mac Pro
-with a classic Meta/Facebook Time Card, driver 28 / ABI v12, and CLI 24.
-Each current PNG is 2560 × 1440 pixels. Open an image to inspect the full size.
+## 3D Time Card preview
+
+| Component side | Rear |
+| --- | --- |
+| ![Time Card model with a Microchip atomic clock](studio-imu-front.png) | ![Rear of the Time Card model](studio-imu-back.png) |
+
+These images show the build 97 SceneKit model at two fixed angles. In
+**Sensors and IMU**, drag to orbit and double-click to reset the camera.
+Check the motion status before interpreting the pose. See the
+[Studio guide](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/MacOS/README.md) for live and remote use.
+
+## Control Center hardware captures
+
+The earlier screenshots below show builds 74, 73, 72, 71, 70 and 67 under
+the original name. They were captured on September 5, 2026 on an Intel Mac Pro
+with a classic Meta/Facebook Time Card, driver 28 / ABI v12 and CLI 24.
+Open a capture to inspect it at full resolution.
 
 The captures intentionally retain unavailable fields and safety warnings.
 PPS frequency lock does not establish UTC validity, and an implemented control

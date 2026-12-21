@@ -1,7 +1,6 @@
-To save spec as PDF - select text below (including images) -> right click -> Print -> Save as PDF
 # Time Card
 
-[Code signing policy](CODE_SIGNING.md) for Time Card Studio and Hardware Setup on Windows.
+[Time Card Studio](#time-card-studio) · [Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) · [Windows code signing policy](CODE_SIGNING.md)
 
 #### Spec revision № 1.0
 Time Card is the heart of the [Open Time Server](http://www.opentimeserver.com) Project.
@@ -16,19 +15,27 @@ This spec can be accessed using http://www.timecard.com
 
 ## Table of Contents
 1. [General](#General)
-1. [Where can I get one](#Where-can-I-get-one)
+1. [Getting a Time Card](#getting-a-time-card)
+1. [Time Card derivatives](#time-card-derivatives)
 1. [Form Factor](#Form-Factor)
 1. [GNSS](#GNSS)
    1. [Receiver](#Receiver)
    1. [Security](#Security)
 1. [Clock](#Clock)
-1. [Bridge](#example)
+1. [Bridge](#bridge)
    1. [Hardware Implementation](#Hardware-Implementation)
    1. [Software Implementation](#Software-Implementation)
 1. [Interfaces](#Interfaces)
    1. [LED](#LED)
 1. [Precision](#Precision)
-1. [Repository content](#Repository-content)
+1. [Time Card Studio](#time-card-studio)
+   1. [3D Time Card](#3d-time-card)
+   1. [Timing workspace](#timing-workspace)
+1. [Repository content](#repository-content)
+1. [macOS](#time-card-studio-on-macos)
+1. [Windows](#time-card-studio-on-windows)
+1. [FPGA and UCM coverage](#fpga-and-ucm-coverage-status)
+1. [Credits](#credits)
 1. [License](#License)
 
 ## List of images
@@ -71,7 +78,9 @@ The GNSS receiver can be a product from ublock or any other vendor as long as it
 
 This is the recommended module:  **u-blox RCB-F9T GNSS time module**
 
-<a id="Figure-1">![GNSS Receiver](https://content.u-blox.com/sites/default/files/products/RCB-F9T_PCBVer-C.png)</a>
+<a name="figure-1"></a>
+
+![GNSS Receiver](https://content.u-blox.com/sites/default/files/products/RCB-F9T_PCBVer-C.png)
    
 <p align="center">Figure 1. GNSS Receiver</p>
 
@@ -98,6 +107,8 @@ Atomic clock examples:
 * [mRO-50](https://www.orolia.com/products/atomic-clocks-oscillators/mro-50)
 * [SA.45s](https://www.microsemi.com/product-directory/embedded-clocks-frequency-references/5207-space-csac)
 
+<a name="figure-2"></a>
+
 <p align="center">
 <img width="666" alt="microchip-mac-sa5x" src="https://user-images.githubusercontent.com/1751211/132626512-3fded23e-dcad-4325-ba4a-0825a9191dce.png">
 <img width="666" alt="orolia-mro-50" src="https://user-images.githubusercontent.com/1751211/132625857-12b92625-4d08-4ae7-be18-f8ff6b79b49d.png">
@@ -118,9 +129,13 @@ Here is one of the examples of hardware implementations.
 * FPGA is responsible for most of the functionality
 * Exposed /dev/phc and /dev/pps are read by open source software such as ptp4l and chronyd
 
+<a name="figure-3"></a>
+
 <img width="1536" height="864" alt="idea" src="https://github.com/user-attachments/assets/47cd1b4a-8841-4b3f-8b43-d4568c7b8021" />
 
 <p align="center">Figure 3. Time Card Block Diagram</p>
+
+<a name="figure-4"></a>
 
 <img width="1536" height="1183" alt="block1" src="https://github.com/user-attachments/assets/17fe3fc1-3143-4383-9593-61649fe109ed" />
 
@@ -165,15 +180,57 @@ Using a Calnex Sentinel device are comparing various things. Here we are compari
 ![Initial design](images/MACvs10Mhz.png)
 
 
+# Time Card Studio
+
+Use Time Card Studio to inspect a precision hardware clock (PHC), check GNSS
+reception and follow the card’s orientation. Choose a connection based on
+where the hardware is installed.
+
+| What you want to do | Where to start |
+| --- | --- |
+| Use a local card on Windows 11 x64 | Install [Time Card Studio](https://apps.microsoft.com/detail/9NQJ789T89VQ) and follow the [hardware setup guide](DRV/Windows/README.md#download-and-install). Demo mode works without a card. |
+| Measure motherboard timing on Windows | Open **TGPIO Control Panel**. Check [board and installer support](DRV/Windows/TimeCardControlCenter/TGPIO.md) first. No PCIe Time Card is required. |
+| Use a Mac | See the [macOS guide](DRV/MacOS/README.md) for local DriverKit access and the [Studio development build](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/MacOS/README.md) for remote access and timing tools. |
+| Connect to a card on another computer | Choose [Remote Time Card](DRV/Remote/README.md) and use the host’s SSH helper. Start with read-only access. |
+| Monitor from an iPhone or iPad | Build the [SwiftUI companion](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/iOS/README.md) for iOS or iPadOS 17 or later. Try Demo or pair a read-only gateway to view live clocks and GNSS data. |
+
+The [development branch](https://github.com/Time-Appliances-Project/Time-Card/tree/studio/timing-workbench) contains the mobile
+app, the two-sided desktop model and the integrated timing workspace. Check the
+release notes for the features included in each published package.
+
+## 3D Time Card
+
+Open **Sensors and IMU** on macOS or **Sensors & IMU** on Windows. In the
+desktop preview, drag to inspect either side of the board and double-click to
+reset the camera. The model follows the IMU’s reported orientation. A reference
+pose or demo rotation provides no evidence of live motion.
+
+| Front | Back |
+| --- | --- |
+| ![Time Card model showing the atomic clock, bracket and SMA ports](DRV/MacOS/docs/screenshots/studio-imu-front.png) | ![Rear of the reference Time Card with the PCIe connector along the lower edge](DRV/MacOS/docs/screenshots/studio-imu-back.png) |
+
+These are renders of the reference model. Component placement and sensor
+mounting vary by card.
+
+## Timing workspace
+
+In a desktop build with the [timing engine](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/Software/TimingStudio/native/README.md),
+start offline in **Designer**. Wire a synthetic clock to a filter and a plot,
+then compare PI, linear regression and Kalman controllers in **Servo lab**.
+For live PHC comparisons, connect **Timing host** to a Linux machine over SSH
+and inspect **Clocks & ports** before enabling control. Export traces in
+**Logbook** before switching hosts.
+
+The [measurement guide](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/Software/TimingStudio/MEASUREMENTS.md)
+covers phase error, wander, packet captures and reports. Sync packet spacing
+alone cannot establish end-to-end PPS accuracy.
+
 # Repository content
 
 * Bill of Materials (parts from Digikey)
 * Schematic and PCB of the time card
-* Linux Time Card driver and Rust/Relm4 Control Center in [`DRV/Linux`](DRV/Linux)
-* Native macOS SwiftUI Control Center, DriverKit extension, and command-line tool in
-  [`DRV/MacOS`](DRV/MacOS)
-* Windows KMDF driver, command-line tools, and Control Center in
-  [`DRV/Windows`](DRV/Windows)
+* [Drivers and applications](DRV/README.md) for Linux, macOS and Windows
+* [Host software](Software/README.md) for timing experiments and oscillator control
 * The integrated Orolia/Safran [`oscillatord`](Software/oscillatord) source and
   a complete [native Windows service](DRV/Windows/TimeCardOscillatord/README.md).
   Both use the pinned miniCOD 3.6.0 algorithm to discipline an ART mRO-50 from
@@ -197,33 +254,25 @@ Using a Calnex Sentinel device are comparing various things. Here we are compari
   binary payload as Base64.
 * CAD files for the custom PCIe bracket 
 
-# Native macOS Control Center
+# Time Card Studio on macOS
 
-The [macOS package](DRV/MacOS/README.md) includes a SwiftUI Control Center,
-PCIDriverKit extension, and signed diagnostic CLI. The latest validated
-deployment is **app 67, driver 28 / ABI v12, and CLI 24**, with universal Intel
-and Apple Silicon builds and hardware checks on a classic Meta Time Card in
-an Intel Mac Pro.
+The [macOS project](DRV/MacOS/README.md) includes a SwiftUI app, a PCIDriverKit
+extension and a diagnostic CLI. Use **Time Synchronization** to compare GNSS
+observations, receiver epochs and leap-second information. Check the
+[trusted-time results](DRV/MacOS/docs/TRUSTED-TIME.md) before interpreting raw
+PHC readings as UTC. System-clock steering remains disabled on macOS.
 
-The app provides live PHC and cross-timestamp telemetry, guarded clock-source
-and PPS controls, SA53 telemetry and reviewed controls, BNO08x 3D orientation
-and low-rate vibration, UART decoding, profiles, and diagnostic exports.
-Build 67 adds continuous GNSS observation, UTC/GPS/leap-second consistency
-checks, exact receiver UTC/TAI epochs, and a Time Synchronization workspace.
+The [build 97 development guide](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/MacOS/README.md)
+covers local cards, **Remote Time Card** and **Timing workspace** in one app.
+The [earlier hardware gallery](DRV/MacOS/docs/screenshots/README.md) records
+Intel Mac Pro tests under the former Control Center name.
 
-![Native macOS Time Card Control Center, build 67](DRV/MacOS/docs/screenshots/control-center-overview-build67.png)
+# Time Card Studio on Windows
 
-See the [full-resolution screenshot gallery](DRV/MacOS/docs/screenshots/README.md),
-[trusted-time validation](DRV/MacOS/docs/TRUSTED-TIME.md), and
-[Windows parity matrix](DRV/MacOS/docs/WINDOWS-PARITY.md).
-On the current test card, PHC UTC remains unqualified and the SA53 reports no
-PPS input. System-clock steering is disabled; full Windows parity and a
-production release are still in progress.
-
-# Windows Control Center
-
-The Windows package currently ships driver **1.43 / ABI 15** and a native
-Control Center that brings the complete Time Card into one application:
+[Get Time Card Studio from Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ)
+or use the [offline release](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.1).
+The signed Time Card driver is **1.52.0.0 / ABI 15**. Available controls depend
+on the selected card, its firmware and the account’s permissions.
 
 * Precision-clock telemetry, detail-focused rolling offset graphs, clock-source
   selection, and guarded synchronization in both directions.
@@ -254,25 +303,22 @@ Control Center that brings the complete Time Card into one application:
   ART retains its published basic timestamp surface but is excluded from
   synthesis-optional access because it has no equivalent static image identity.
 * Multi-card Windows enumeration with stable identity, active-card selection,
-  rescan/hot-plug handling, and per-card settings in the Control Center and
+  rescan/hot-plug handling, and per-card settings in Studio and
   native oscillator service.
 * Schematic-aware I2C routing, card identity, automatic/manual RGB status LEDs,
   electrical diagnostics, live environmental sensors, power rails, and a live
-  quaternion-driven 3D IMU orientation view. Its six faces carry the supplied
-  color Time Card artwork; non-IMU cards use an automatic three-axis showcase
-  rotation so every face is visible. Sensor acquisition remains automatic at
-  one hertz, with a rolling 60-second read-time graph showing current and
-  minimum/maximum latency instead of a flashing manual-refresh control.
+  3D orientation view on cards with an IMU. A rolling graph shows the last
+  60 sensor read times. See the [two-sided model](#3d-time-card) in the preview.
 * A default-on Device Manager subsystem hierarchy, recovery controls, and
   guarded, verified FPGA SPI-flash updates.
-* Explicit Meta/Facebook, Celestica, and Orolia/Safran ART board profiles
+* Explicit WiWi Revision 02, Meta/Facebook, Celestica and Orolia/Safran ART profiles
   matching the PCI identities and resource maps in the Linux driver. Celestica
   R4006 support follows its four TCA9546A sensor branches for three LM75Bs, an
   SHT3x, an ICP-10100, and a BNO08x; ART capability detection prevents absent
   Meta-only blocks from appearing as hardware faults.
 
 See the [Windows driver guide](DRV/Windows/README.md) and the
-[Control Center guide](DRV/Windows/TimeCardControlCenter/README.md) for build,
+[Time Card Studio guide](DRV/Windows/TimeCardControlCenter/README.md) for build,
 installation, safety, and hardware details. The
 [native oscillatord service guide](DRV/Windows/TimeCardOscillatord/README.md)
 covers the no-WSL service, configuration, monitoring protocol, and optional
@@ -297,7 +343,7 @@ FPGA-manual review and the Universal Configuration Manager audit:
 * Equivalent fail-closed Linux gates, including PCI-BDF-bound contracts so
   mixed-card systems cannot accidentally apply one image manifest to another
   card.
-* Full command-line and Control Center configuration, status, event, and
+* Full command-line and desktop configuration, status, event, and
   capability surfaces for the new driver ABI.
 
 The implementation was validated with a warning-free Windows Release build,
@@ -310,6 +356,8 @@ blocks without a published Time Card address, interrupt assignment, and
 synthesis manifest remain hardware/bitstream work rather than speculative
 driver interfaces. See the [coverage matrix](DRV/Windows/FPGA_CORE_COVERAGE.md)
 for the exact revision and synthesis gates.
+
+These earlier Windows screenshots show the original Control Center interface.
 
 ![OCP Time Card Control Center](DRV/Windows/assets/timecard-control-center.png)
 

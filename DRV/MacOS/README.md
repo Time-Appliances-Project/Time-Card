@@ -1,17 +1,25 @@
-# OCP Time Card for macOS
+# Time Card Studio for macOS
 
-This repository contains the native macOS driver and Control Center for the OCP
-Time Card. It uses PCIDriverKit, packages the driver in a SwiftUI monitoring
-app, and provides a small command-line diagnostic client.
+The [build 97 guide](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/MacOS/README.md)
+covers the SwiftUI development app with local hardware, **Remote Time Card**
+and **Timing workspace** in one window. See the [3D Time Card](../../README.md#3d-time-card)
+for front and rear views of the reference board in **Sensors and IMU**.
 
-## Latest validated deployment
+## Which source tree should I use?
 
-**App 74 · Driver 28 / ABI v12 · CLI 24**, validated September 5, 2026.
-The signed universal app is named **Time Card Control Center** and is installed
-at `/Applications/Time Card Control Center.app` on the Apple Silicon laptop
-and Intel Mac Pro test system. CLI 24 remains installed on the Mac Pro.
-Seven CTest and nine Swift suites pass. This update preserves the existing
-driver and does not require a reboot.
+- For Studio and the integrated timing tools, use the
+  [development branch](https://github.com/Time-Appliances-Project/Time-Card/tree/studio/timing-workbench).
+  The [standalone timing preview](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/Software/TimingStudio/native/README.md)
+  omits DriverKit and cannot activate a local driver.
+- For the original hardware validation, this branch contains **Time Card
+  Control Center build 74**, **driver 28 / ABI v12** and **CLI 24**. Its
+  Xcode product and the launch commands below retain that name.
+
+## Build 74 hardware validation
+
+On September 5, 2026 the signed universal app was tested on Apple Silicon and
+an Intel Mac Pro. The Mac Pro hosted the PCIe card and CLI. Seven CTest and
+nine Swift suites passed.
 
 Build 74 adds persistent native serial sessions: configurable framing and flow
 control, continuous RX, a TX/RX timeline, reviewed text/hex sends and session
@@ -43,7 +51,7 @@ no GNSS UART replies, and no PPS input detected by SA53. System-clock steering
 is disabled. See [trusted-time evidence and remaining work](docs/TRUSTED-TIME.md)
 and the [Windows parity matrix](docs/WINDOWS-PARITY.md).
 
-## Screenshots
+## Earlier hardware screenshots
 
 Actual build 74, 73, 70 and 67 captures from the Intel Mac Pro, at 2560 × 1440. These show
 real hardware states, including unavailable data and safety gates.

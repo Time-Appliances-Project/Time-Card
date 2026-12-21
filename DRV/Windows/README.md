@@ -1,4 +1,4 @@
-# Time Card for Windows
+# Time Card Studio for Windows
 
 Author: Ahmad Byagowi. Support: clk@wiwistamp.com.
 
@@ -8,52 +8,37 @@ Author: Ahmad Byagowi. Support: clk@wiwistamp.com.
 
 **[Get Time Card Studio from Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ)**
 
-For live hardware, first download **[Time Card Hardware Setup 1.53.0 for Windows x64](https://github.com/Time-Appliances-Project/Time-Card/releases/download/windows-control-center-v1.53.0/TimeCardHardwareSetup-1.53.0-x64.exe)**.
-The Store app and signed hardware setup were released on December 8, 2026.
+1. Open the Store app or extract the complete [offline ZIP](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.1)
+   and run `TimeCardStudio.exe`. Demo mode needs no hardware or administrator access.
+2. For local hardware on Windows 11 x64, follow the in-app setup prompt if
+   the driver or broker is missing. For manual installation, use the signed
+   [Time Card Hardware Setup](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-studio-v1.55.0).
+   Check the ASIX Electronics Corporation publisher before approving elevation.
+3. Select the account that will use the hardware. Grant only the permissions it
+   needs. Reopen Studio normally and choose **Rescan cards** for PCIe hardware
+   or **Connect TGPIO** in **TGPIO Control Panel** for motherboard timing.
 
-| Component | Released version | Distribution |
-| --- | --- | --- |
-| Time Card Studio | 1.53.0.0 | Microsoft Store |
-| Time Card Hardware Broker and setup | 1.53.0 | ASIX Authenticode-signed installer and service |
-| TimeCard-OCP kernel driver | 1.52.0.0, ABI 15 | Unchanged Microsoft-signed package included in hardware setup |
+The signed 1.55 installer includes the local broker, Time Card driver
+**1.52.0.0 / ABI 15** and optional TGPIO-TSync driver **18.0.0.4**.
+Its TGPIO profiles cover the ASUS Pro WS W890E-SAGE SE and ROG MAXIMUS
+Z890 EXTREME. The [additional ASUS and ASRock profiles](TimeCardControlCenter/TGPIO.md)
+require newer setup and broker support. A PCIe card is optional for TGPIO.
 
-1. Install a supported PCIe Time Card in a Windows 11 x64 desktop.
-2. Run the hardware setup as an administrator, select the Windows account that
-   will use the app, and choose **Configuration** for normal card controls.
-   **Maintenance** is optional and also permits firmware, EEPROM, and Windows
-   host-clock operations.
-3. Choose **Install / repair**, then open the Store app normally. Select
-   **Rescan cards** and choose a card. Each card has its own workspace.
+See [hardware access and repair](TimeCardBroker/README.md) for permissions,
+installation details and removal. Building from source does not transfer the
+release signatures.
 
-The production setup requires no test signing or additional certificate trust.
-It includes both the signed driver and the local hardware service. The Store
-app runs with normal user permissions and installs neither component itself.
-Its hardware-free demo needs no card, driver, or service.
+## Remote cards and timing tools
 
-See the [release and checksums](https://github.com/Time-Appliances-Project/Time-Card/releases/tag/windows-control-center-v1.53.0),
-[app documentation](TimeCardControlCenter/README.md), and
-[hardware setup and permissions](TimeCardBroker/README.md). The source for the
-published binaries is frozen at the `windows-control-center-v1.53.0` tag.
-Builds made from this source do not inherit the production signatures.
+Use [Remote Time Card](../Remote/README.md) to monitor a card over SSH.
+Choose the host OS, verify its helper path and select the card. The client
+needs no local driver. Configuration requires separate review.
 
-The released hardware setup passed installation, hardware smoke tests, normal
-user access checks, and a warm restart on WiWi revision 02 firmware `0x8011`
-and Orolia/Safran ART. Meta and Celestica profiles remain supported in the
-code; their inclusion does not represent additional hardware qualification
-of those boards in this app release. Features depend on the card, FPGA image,
-and fitted peripherals. GNSS synchronization requires an antenna and reception.
-
-## Cross-platform remote access preview
-
-The 1.54 development app adds **Remote Time Card** for hardware hosted on
-Windows, macOS or Linux. Each host uses its native driver and a small helper
-over an existing, verified SSH connection. A remote client needs no Time Card
-driver. Card selection is explicit, monitoring is read-only by default, and
-supported changes require a separate review and confirmation.
-
-See [remote setup, host requirements and development checks](../Remote/README.md).
-This preview is separate from the published 1.53 Store app and signed hardware
-setup. It does not replace either production download above.
+The [desktop preview](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/Windows/TimeCardControlCenter/README.md)
+adds a [two-sided IMU model](../../README.md#3d-time-card) and a
+[timing workspace](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/Software/TimingStudio/native/README.md)
+for offline experiments and Linux timing hosts. See the
+[Windows app guide](TimeCardControlCenter/README.md) for controls and diagnostics.
 
 ## Driver and firmware compatibility
 
@@ -238,7 +223,7 @@ tested card it contains two copies of the mRO disciplining configuration,
 beginning with `oscillator=mRO50`, rather than the legacy serial layout at
 absolute offset `0x263`. Driver 1.35 detects that layout and returns an invalid
 identity instead of turning configuration text into a false serial number.
-Its four fixed SMA routes remain read-only in the Control Center.
+Its four fixed SMA routes remain read-only in Studio.
 
 Subsystem availability still depends on the FPGA image and populated board
 options. Missing optional resources never prevent the controller and PHC from
@@ -283,7 +268,7 @@ complete prior configuration on failure, including the corresponding UART
 baud where applicable.
 
 `IOCTL_TIMECARD_GET_FPGA_CAPABILITIES` reports the profile-advertised core
-mask, feature mask, and unresolved hardware limitations. The Control Center's
+mask, feature mask, and unresolved hardware limitations. Studio's
 **FPGA Engines** workspace presents only the fields confirmed by the kernel;
 it never interprets a core version as proof of a synthesis generic. The
 Orolia/Safran ART profile does not advertise absent Meta/Celestica cores.
@@ -294,7 +279,7 @@ Linux-defined static image resource at `0x00020000` (MSI) or `0x02020000`
 and decodes the same loader form, image tag, and 15-bit major/minor version as
 Linux `ptp_ocp`. It is identity metadata, not a synthesis-feature manifest;
 optional core behavior still requires hardware or loopback validation. The
-Control Center includes it in FPGA diagnostics and captured profile
+Studio includes it in FPGA diagnostics and captured profile
 compatibility metadata, and `timecardctl fpga-status` prints it.
 
 The complete manual-by-manual and UCM audit, including the features that require
@@ -334,7 +319,7 @@ to the ART 24c08 layout (configuration at `0x000`, temperature table at `0x090`)
 and a host backup under `%ProgramData%\OCP Time Card`; writes require version-1
 headers and are verified byte for byte.
 
-The Control Center and native `OcpTimeCardOscillatord` Release builds carry
+Studio and native `OcpTimeCardOscillatord` Release builds carry
 this native library as a verified embedded resource, so neither loads a loose
 miniCOD DLL. The service replaces the Linux/WSL daemon for continuous Windows
 discipline. WSL is needed only when intentionally building, running, or
@@ -362,7 +347,7 @@ pipe plus an optional compatible TCP endpoint. Read-EEPROM responses include
 presence/validity, length, SHA-256, and the exact binary image as JSON
 `data_base64` for read-only diagnostics.
 
-The Control Center uses the protected local service pipe by default and hides
+Studio uses the protected local service pipe by default and hides
 all network settings. Its optional **Remote oscillatord** mode reveals the host,
 TCP port, and non-persistent token and uses explicit TCP for a remote Windows or
 Linux service. TCP is unencrypted and should remain on a trusted network or in
@@ -424,7 +409,7 @@ with a 32 MiB BAR, 16 assigned MSI messages, clock core 1.2.0, and ToD core
 2.0.0.1. Its PHC, primary GNSS/NMEA stream, NMEA generator, four SMA routes,
 I2C controller, board EEPROM, and MAC EEPROM are accessible. That FPGA image
 returns all ones for the optional GNSS summary registers; raw UART access
-continues to work and the Control Center reports those summaries as unavailable
+continues to work and Studio reports those summaries as unavailable
 instead of interpreting them as 255 satellites.
 
 ## Build
@@ -490,8 +475,9 @@ The Store app uses the separately installed hardware broker and stays
 unelevated. A portable development build can also access the driver directly
 when an administrator runs it. See
 [TimeCardControlCenter/README.md](TimeCardControlCenter/README.md) for build,
-UART, and capability details. The production combination is app **1.53.0**
-with driver **1.52.0.0 / ABI 15**.
+UART and capability details.
+
+The screenshots below show an earlier release under the Control Center name.
 
 ![Control Center overview](assets/timecard-control-center.png)
 
@@ -746,7 +732,7 @@ observation. The SPI controller offsets, Xilinx FIFO sequence, FPGA image
 start, 4 KiB erase geometry, and OCPC image-header format follow Linux
 `ptp_ocp`. Flash programming cannot address bytes below `0x00400000`, cannot
 cross a 256-byte page, and requires write-enable plus ready polling. The
-Control Center performs a complete read-back comparison after programming.
+Studio performs a complete read-back comparison after programming.
 
 Driver 1.13 / ABI 7 adds schematic-aware controls for U27, the PCA9546A at
 `0x70`, and U6, the IS32FL3207 on mux channel 1. The four mux bits
@@ -810,7 +796,7 @@ sample without requiring a driver reload or reboot.
 Driver 1.25 also requests and decodes the optional SH-2 ambient-temperature
 report `0x0e` as signed Q7 degrees Celsius. The temperature-valid flag is set
 only when the installed BNO08x firmware actually publishes that report, so
-motion telemetry remains unchanged and the Control Center continues to show
+motion telemetry remains unchanged and Studio continues to show
 temperature as unavailable on firmware without an environmental source.
 
 Driver 1.35 keeps the Rev00 BNO08x on its discovered mux route while resolving
@@ -827,13 +813,12 @@ specific NACK, BME280,
 BMP280, and INA219 reads are retried as a STOP-terminated register-pointer write
 followed by a bounded read. These devices retain their register pointer across
 STOP; the fallback leaves the existing repeated-START path in place for every
-device that accepts it. The Control Center renders the IMU quaternion as a
-compact, smoothed, color-keyed 3D cube alongside the numeric heading, roll, and
-pitch. Each face carries one of the six color Time Card marks, centered and
-aspect-preserved. It holds the last good pose across isolated invalid or
-identity `0°, 0°, 0°` samples; a real zero orientation is accepted after three
-consecutive valid samples. Cards without an IMU use an automatic three-axis
-showcase rotation so all six faces are presented.
+device that accepts it.
+
+Studio shows heading, roll and pitch alongside the 3D view. The
+[desktop preview](../../README.md#3d-time-card) uses a two-sided reference
+card. Earlier builds display a cube. A display rotation on a board without
+an IMU is illustrative. Check the numeric readings for live measurements.
 The Sensors workspace samples automatically and replaces its former manual
 refresh control with a rolling 60-second acquisition-latency graph, including
 the current and minimum/maximum sensor-read time.
@@ -842,7 +827,7 @@ Driver 1.37 / ABI 10 adds the schematic-exact Celestica R4006 sensor profile.
 It reads all three LM75B board-temperature monitors on TCA9546A channel 0,
 factory-compensated SHT3x temperature/humidity on channel 1, CRC-checked
 ICP-10100 raw pressure/temperature and OTP calibration on channel 2, and the
-BNO08x SH-2 stream on channel 3. The command-line tool and Control Center label
+BNO08x SH-2 stream on channel 3. The command-line tool and Studio label
 this population directly instead of looking for Meta-only BME280 and INA219
 parts. The IMU visualization is also smaller and rejects isolated identity
 samples before allowing a genuine sustained zero orientation.
@@ -883,12 +868,12 @@ and the read-only static core inventory. Optional accesses require the
 session-scoped exact-image contract and are revalidated against the live raw
 image word. Clock source selection also covers contract-gated NTP on Clock
 1.8+ and SyncE/dynamic sources on Clock 2.7+. Configuration paths use complete
-snapshot/readback/rollback transactions. The Windows client and Control Center
+snapshot/readback/rollback transactions. The Windows CLI and Studio
 enumerate every device interface and keep selected-card settings separate.
 
 The schematic's U26 TMUX1072 is not software-controlled. Its `MACSER` select
 comes only from the physical DIP switch: 0 routes MAC I2C and 1 routes the FPGA
-MAC UART. The Control Center identifies this prerequisite instead of claiming
+MAC UART. Studio identifies this prerequisite instead of claiming
 that U26 can be changed through the driver.
 
 ## Device Manager

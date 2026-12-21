@@ -17,9 +17,18 @@ See [hardware broker and setup](../TimeCardBroker/README.md) for deployment,
 authorization, repair, and removal.
 
 
-Time Card Studio is a dependency-free Windows desktop dashboard
-for the Time Card driver. The Store build reaches the public versioned IOCTL ABI through the local hardware broker;
-it does not shell out to `timecardctl` or scrape Device Manager.
+## Choose a workspace
+
+| Task | Open |
+| --- | --- |
+| Inspect a PCIe card | **Rescan cards**, select the card, then open **Clock** or **GNSS** for the live sky map. |
+| Check a motherboard timing pin | [TGPIO Control Panel](#tgpio-timing-workspace) works without a PCIe card. |
+| Read a card on another computer | [Remote Time Card](../../Remote/README.md) uses the host’s SSH helper. |
+| Inspect motion | [Sensors & IMU](#sensors-and-imu) shows orientation on supported cards. See the [two-sided preview](../../../README.md#3d-time-card). |
+| Compare clocks or analyze a recording | Open [Timing workspace](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/Software/TimingStudio/native/README.md) in a preview build with the timing engine. |
+
+The Store app reaches the driver through the local hardware broker.
+It does not shell out to `timecardctl` or scrape Device Manager.
 
 Driver 1.52 / ABI 15 recognizes WiWi revision 02, Meta/Facebook, Celestica,
 and Orolia/Safran ART profiles. The Celestica workspace uses its actual
@@ -30,6 +39,8 @@ uses the fixed ART SMA map, and labels the absent ToD/NMEA, secondary-GNSS,
 sensor-mux, and RGB-LED capabilities as not implemented or not fitted.
 The ART GNSS console preserves the baud selected by gateware until the operator
 explicitly chooses a new divisor.
+
+These screenshots show an earlier release under the Control Center name.
 
 ![Control Center overview](../assets/timecard-control-center.png)
 
@@ -231,9 +242,8 @@ application:
 .\TimeCardStudio.exe --demo --demo-no-imu --page Sensors
 ```
 
-`--demo-no-imu` exercises the Sensors workspace exactly as a supported card
-without a fitted IMU: the readouts remain unavailable while the six-face Time
-Card cube runs its multi-axis showcase rotation.
+Use `--demo-no-imu` to verify the no-sensor state. The readouts remain
+unavailable. Any automatic rotation in this mode is a demonstration.
 
 `--theme=Dark`, `--theme=Midnight-blue`, and `--theme=High-contrast` are
 available for repeatable visual validation. `--compact` forces the responsive
@@ -753,7 +763,7 @@ register payload, matching Linux `i2c-xiic`. Receive data is drained whenever av
 the expected final receive NACK is handled separately from an address NACK,
 and a failed transient transaction is reset and retried once. Native Win32
 error text and a post-failure controller snapshot are shown if a read still
-fails. The Control Center requires driver 1.14 or newer for I2C operations.
+fails. Studio requires driver 1.14 or newer for I2C operations.
 
 Driver 1.14 / ABI 7 provides dedicated controls for the schematic's U27 PCA9546A
 at `0x70`. Channel 0 is the MAC-clock branch, channel 1 contains the onboard
@@ -843,15 +853,12 @@ schematic-permitted BNO080/BNO08x alternative is detected at `0x4a` or `0x4b`;
 the driver configures its SH-2 SHTP acceleration, gyro, magnetic, linear-
 acceleration, rotation-vector, and gravity reports. The workspace reports
 heading, roll, pitch, quaternion, calibration levels, acceleration, linear
-acceleration, gravity, angular velocity, and magnetic field. A native 3D cube
-tracks the normalized quaternion in real time with smoothed shortest-path
-rotation. Its six faces use the black, blue, green, purple, red, and yellow
-Time Card artwork, centered at a consistent scale without stretching or
-clipping. The compact visualization holds its last good pose across isolated
-invalid or identity `0°, 0°, 0°` samples; a real zero orientation is
-accepted after three consecutive valid samples. On cards without an IMU,
-including Orolia ART, the same cube rotates continuously about all three axes
-so every face remains visible. BNO055 also reports
+acceleration, gravity, angular velocity, and magnetic field. The 3D view
+tracks the normalized quaternion. It holds the last good pose across isolated
+invalid samples and accepts a zero orientation after three consecutive valid
+samples. Earlier builds use a cube. In the [desktop preview](../../../README.md#3d-time-card),
+drag the model to see the reverse of the card and double-click to reset the
+camera. Cards without an IMU cannot report live orientation. BNO055 also reports
 temperature. Sampling is live at one hertz while the workspace is visible.
 The header's rolling **Sensor read time** graph records the last 60 complete
 driver acquisitions in milliseconds, shows the current and minimum/maximum
