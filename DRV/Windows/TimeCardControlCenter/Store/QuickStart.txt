@@ -126,3 +126,5 @@ an external reference. Studio leaves Windows boot settings unchanged.
 Open Clock for live phase and frequency graphs. Start with Monitor only. Virtual clock follows the selected card inside Studio. Check card time minus UTC first. Windows frequency adjustment requires an elevated standalone build.
 
 Open Timing workspace to build and measure designs offline. Linux host access uses your existing SSH configuration. Start in read-only mode.
+
+Open Atomic Clock to see the signal path for a Microchip MAC-SA53 or an ART mRO-50. Select How it works for an explanation. Refresh reads the clock. The waveform icons are illustrative. The status line shows the time of the snapshot.

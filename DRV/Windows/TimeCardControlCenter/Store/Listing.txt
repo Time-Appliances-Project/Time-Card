@@ -15,7 +15,7 @@ Monitor and manage Time Card PCIe timing hardware from one Windows workbench, lo
 Select a connected card, inspect its precision hardware clock, compare it with Windows time, explore supported GNSS and timing subsystems, and export local diagnostic reports. Each connected card has its own identity and workspace. A clearly labeled synthetic demo is available without hardware.
 
 TGPIO tools
-Select each pin as Off, Input or Output, choose rising/falling/both capture edges, configure symmetric periodic output and inspect live counters. Record raw ART timestamps, view interval statistics and traces, export CSV, or measure bipolar Stop minus Start durations with selectable TDC roles and cable correction. Review loopback phase calibration and save or import settings without automatically arming pins. TGPIO requires Hardware Setup, the Microsoft-signed TGPIO-TSync 18.0.0.4 driver and a supported motherboard. The updated installer and broker support these profiles.
+Select each pin as Off, Input or Output, choose rising/falling/both capture edges, configure symmetric periodic output and inspect live counters. Record raw ART timestamps, view interval statistics and traces, export CSV, or measure bipolar Stop minus Start durations with selectable TDC roles and cable correction. Review loopback phase calibration and save or import settings without automatically arming pins. TGPIO requires Hardware Setup, the Microsoft-signed TGPIO-TSync 18.0.0.4 driver and a supported motherboard. Hardware Setup 1.55 supports Pro WS W890E-SAGE SE and ROG MAXIMUS Z890 EXTREME. The additional profiles require a newer broker and installer.
 
 Two blocks
 ASUS Pro WS W890E-SAGE SE, ROG MAXIMUS Z890 EXTREME and ProArt Z890-CREATOR WIFI
@@ -42,10 +42,8 @@ Hardware information is processed on your client and the hardware host you selec
 Developed by Ahmad Byagowi. Hardware setup and support: clk@wiwistamp.com.
 
 Release notes
-Version 1.57.0 introduces an interactive timing workspace with clock comparisons, servo experiments, a visual designer, measurement plots and logging. Follow a local Time Card in a virtual clock without changing Windows time. This release adds ProArt Z890-CREATOR WIFI, seven single-block ASUS boards and two dual-block ASRock boards. Studio checks the number of timing blocks and disables dual-input measurements on single-block systems.
+Time Card Studio 1.57 adds interactive timing tools for clock comparison, servo experiments, signal design, measurement plots and logging. Try them offline or connect to a Linux timing host over SSH.
 
-Studio supports TGPIO output with the Windows hypervisor active when Hardware Setup includes broker 1.56 or later. The broker times normal stops to reduce early pulses on restart. Verify absolute timing externally.
+Atomic Clock now shows a diagram for the Microchip MAC-SA53 or the ART mRO-50 with timestamped readings. Studio checks SA53 telemetry for damaged replies and retries incomplete mRO-50 readings. Sensors & IMU shows a two-sided 3D Time Card.
 
-Studio starts the live satellite sky map when you open GNSS on a supported local Time Card. Watch signal strength and see which satellites are used in the fix. Pause or resume the map at any time. The TGPIO panel now checks setup readiness and connects automatically after Hardware Setup completes.
-
-On WiWi Time Cards without FPGA fix status, the GNSS indicator turns green on a valid receiver fix and amber if updates stop. Studio also maps WiWi LED fault reports to the correct channels.
+Compare a local Time Card with Windows or follow it with a virtual clock without changing system time. TGPIO recognizes more ASUS and ASRock motherboards. Hardware features depend on the installed drivers and broker.

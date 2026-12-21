@@ -205,7 +205,10 @@ struct RemoteControlCenterView: View {
         case .sma: sma
         case .timing: timing
         case .gnss: gnss
-        case .atomic: atomic
+        case .atomic:
+            if (remote.isWindowsHost && isART) || (!remote.isWindowsHost && s["board_profile"].int == 3) {
+                ClockLoopDiagram(art: true, status: "Reference diagram · This host does not expose bridge telemetry")
+            } else { atomic }
         case .sensors:
             if remote.isWindowsHost { WindowsIMUPanel() } else { sensors }
         case .i2c: leds
@@ -349,6 +352,13 @@ struct RemoteControlCenterView: View {
     private var atomic: some View {
         VStack(alignment: .leading, spacing: 18) {
             RemoteSessionWorkspace(kind: .atomic, send: {})
+            if remote.hardwareSession?.kind != .atomic {
+                if let record = remote.records["atomic"] {
+                    let values = record.value["atomic"]["values"].fields.compactMapValues(\.string)
+                    let sample = SA53Snapshot(capturedAt: record.received, serviceID: 0, values: values, warnings: [])
+                    ClockLoopDiagram.sa53(sample, historical: !remote.connected || !sample.isFresh(at: .now))
+                } else { ClockLoopDiagram.sa53(nil) }
+            }
             ControlCenterPanel(title: "SA53 atomic clock", subtitle: "Live telemetry and reviewed parameter controls") {
                 Text("Updated same-user clients pause peripheral I/O while a live session owns the card. Close older clients first. Stop acquisition before parameter changes. ART mRO-50 is not exposed by this bridge.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -878,11 +888,25 @@ private extension RemoteControlCenterView {
             resultPanel("timing")
         }
     }
+    private func artLoopStatus(_ m: RemoteJSON) -> String {
+        guard m["IsPresent"].bool == true else { return "Reference diagram · No FPGA bridge reading" }
+        let lock = m["IsLocked"].bool.map { $0 ? "Locked" : "Unlocked" } ?? "Unknown"
+        let fine = m["IsFineValid"].bool == true ? m["FineAdjustment"].display : "Unavailable"
+        let coarse = m["IsCoarseValid"].bool == true ? m["CoarseAdjustment"].display : "Unavailable"
+        let time = remote.sectionReceived?.formatted(date: .omitted, time: .standard) ?? ""
+        return "Snapshot \(time)   ·   Rb \(lock)   ·   Fine \(fine)   ·   Coarse \(coarse)"
+    }
     var windowsAtomic: some View {
         let m = w["Oscillator"]
         let reading = remote.records["atomic"]
         let title = reading == nil || isART ? w["cap"]["OscillatorName"].display : "SA5x atomic clock"
         return VStack(spacing: 16) {
+            if isART {
+                ClockLoopDiagram(art: true, status: artLoopStatus(m))
+            } else if w["cap"]["HasAtomicUart"].bool == true &&
+                        (reading?.value["operation"].string != "sa53" || reading?.value["service"].string != remote.selectedService) {
+                ClockLoopDiagram.sa53(nil)
+            }
             ControlCenterPanel(title: title, subtitle: s["board"].display) {
                 if m["IsPresent"].bool == true {
                     HStack {
@@ -1136,6 +1160,7 @@ private extension RemoteControlCenterView {
         }
         return VStack(alignment: .leading,spacing: 12) {
             recordAge(record)
+            ClockLoopDiagram.sa53(sample, historical: !remote.connected || !sample.isFresh(at: .now))
             HStack {
                 metric("INTERNAL LOCK",state("Locked","Locked","Acquiring"),progress,"atom",sample.boolean("Locked") == true ? .green : .orange)
                 metric("PPS INPUT",state("PpsInDetected","Detected","Absent"),state("Disciplining","Discipline enabled","Discipline off"),"waveform.path.ecg",.blue)

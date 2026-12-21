@@ -20,6 +20,31 @@ namespace TimeCardControlCenter
         { try { action(); } catch (InvalidDataException) { count++; return; } throw new Exception("Accepted: " + name); }
         private static void Denied(Action action, string name)
         { try { action(); } catch (Win32Exception ex) { Check(ex.NativeErrorCode == 5, name); return; } throw new Exception("Authorized: " + name); }
+        private static void CheckAtomicTelemetry()
+        {
+            Check(TimeCardClient.Sa53ReadFrame("device?", "#01") == "{device?#01|05}", "C3 identify");
+            Check(TimeCardClient.Sa53ReadFrame("get,Locked", "#02") == "{get#02,Locked|51}", "C3 parameter tag");
+            Check(TimeCardClient.ParseSa53ReadFrame("#01=sa5x|40", "#01") == "sa5x", "C3 identity");
+            Check(TimeCardClient.ParseSa53ReadFrame("#02=1|2D", "#02") == "1", "C3 lock");
+            Check(TimeCardClient.ParseSa53ReadFrame("#02=1|2D", "#03") == null, "C3 stale reply");
+            Reject(() => TimeCardClient.ParseSa53ReadFrame("#01=sa05x|40", "#01"), "extra UART byte");
+            Reject(() => TimeCardClient.ParseSa53ReadFrame("#02=0|2D", "#02"), "bad checksum");
+            Reject(() => TimeCardClient.ParseSa53ReadFrame("#02=1", "#02"), "no checksum");
+            try
+            {
+                TimeCardClient.ParseSa53ReadFrame("#04!100|37", "#04");
+                throw new Exception("C3 error treated as telemetry");
+            }
+            catch (TimeCardClient.Sa53ReadRejected ex) { Check(ex.Code == "100", "optional counter rejection"); }
+
+            var late = new Mro50Status(new TimeCardMro50StatusRaw { Flags = 17, CoarseAdjustment = 2450 });
+            var valid = new Mro50Status(new TimeCardMro50StatusRaw { Flags = 25, FineAdjustment = 2450, CoarseAdjustment = 4186543 });
+            int calls = 0;
+            Check(TimeCardClient.ReadMro50Display(() => ++calls == 1 ? late : valid) == valid &&
+                  calls == 2, "mRO-50 incomplete pair retried as one snapshot");
+            Reject(() => TimeCardClient.ReadMro50Display(() => late), "mRO-50 delayed fine reply");
+        }
+
         private static void Main(string[] args)
         {
             if (args.Length == 2) { Limited(args[0], args[1]); return; }
@@ -59,6 +84,7 @@ namespace TimeCardControlCenter
             count++; // Shutdown must not call RequestAdditionalTime outside a pending SCM operation.
             CheckClientSchemas();
             CheckClocks();
+            CheckAtomicTelemetry();
             if (args.Length == 1 && args[0] == "--offline")
             {
                 Console.WriteLine("PASS {0} offline broker checks", count);
