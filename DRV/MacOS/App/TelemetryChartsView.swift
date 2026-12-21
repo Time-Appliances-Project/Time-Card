@@ -106,16 +106,16 @@ struct TelemetryChartsView: View {
     }
 
     private var satelliteChart: some View {
-        ControlCenterPanel(title: "GNSS satellite history", subtitle: "Only samples marked valid by the ToD engine are plotted") {
+        ControlCenterPanel(title: "GNSS satellite history", subtitle: "Fresh receiver NAV-SAT or valid FPGA counts, separated by source") {
             if samples.contains(where: { $0.seenSatellites != nil || $0.lockedSatellites != nil }) {
                 Chart(samples) { sample in
                     if let seen = sample.seenSatellites {
-                        LineMark(x: .value("Time", sample.timestamp), y: .value("Satellites", seen), series: .value("Status", "Seen"))
-                            .foregroundStyle(by: .value("Status", "Seen"))
+                        PointMark(x: .value("Time", sample.timestamp), y: .value("Satellites", seen))
+                            .foregroundStyle(by: .value("Source", "Seen · " + (sample.gnssSource ?? "FPGA / legacy")))
                     }
                     if let locked = sample.lockedSatellites {
-                        LineMark(x: .value("Time", sample.timestamp), y: .value("Satellites", locked), series: .value("Status", "Locked"))
-                            .foregroundStyle(by: .value("Status", "Locked"))
+                        PointMark(x: .value("Time", sample.timestamp), y: .value("Satellites", locked))
+                            .foregroundStyle(by: .value("Source", "Used · " + (sample.gnssSource ?? "FPGA / legacy")))
                     }
                 }
                 .chartXSelection(value: $selectedDate).frame(height: 170)

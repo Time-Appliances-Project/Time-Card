@@ -17,6 +17,13 @@ See [hardware broker and setup](../TimeCardBroker/README.md) for deployment,
 authorization, repair, and removal.
 
 
+## Studio 1.57 development build
+
+The 3D view uses a [two-sided Time Card](../../../README.md#3d-time-card).
+For the integrated timing tools, [stage the Windows runtime](../../../Software/TimingStudio/native/README.md#windows-x64)
+before building. The [clock discipline guide](../README.md#continuous-clock-discipline)
+explains monitoring, the virtual clock and the requirements for steering Windows time.
+
 ## Choose a workspace
 
 | Task | Open |
@@ -24,8 +31,8 @@ authorization, repair, and removal.
 | Inspect a PCIe card | **Rescan cards**, select the card, then open **Clock** or **GNSS** for the live sky map. |
 | Check a motherboard timing pin | [TGPIO Control Panel](#tgpio-timing-workspace) works without a PCIe card. |
 | Read a card on another computer | [Remote Time Card](../../Remote/README.md) uses the host’s SSH helper. |
-| Inspect motion | [Sensors & IMU](#sensors-and-imu) shows orientation on supported cards. See the [two-sided preview](../../../README.md#3d-time-card). |
-| Compare clocks or analyze a recording | Open [Timing workspace](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/Software/TimingStudio/native/README.md) in a preview build with the timing engine. |
+| Inspect motion | [Sensors & IMU](#sensors-and-imu) shows orientation on supported cards. Drag to orbit and double-click to reset the camera. |
+| Compare clocks or analyze a recording | Open [Timing workspace](../../../Software/TimingStudio/native/README.md) in a preview build with the timing engine. |
 
 The Store app reaches the driver through the local hardware broker.
 It does not shell out to `timecardctl` or scrape Device Manager.
@@ -242,8 +249,9 @@ application:
 .\TimeCardStudio.exe --demo --demo-no-imu --page Sensors
 ```
 
-Use `--demo-no-imu` to verify the no-sensor state. The readouts remain
-unavailable. Any automatic rotation in this mode is a demonstration.
+`--demo-no-imu` exercises the Sensors workspace exactly as a supported card
+without a fitted IMU: the readouts remain unavailable while the reference Time
+Card rotates on accelerated local displays.
 
 `--theme=Dark`, `--theme=Midnight-blue`, and `--theme=High-contrast` are
 available for repeatable visual validation. `--compact` forces the responsive
@@ -853,12 +861,14 @@ schematic-permitted BNO080/BNO08x alternative is detected at `0x4a` or `0x4b`;
 the driver configures its SH-2 SHTP acceleration, gyro, magnetic, linear-
 acceleration, rotation-vector, and gravity reports. The workspace reports
 heading, roll, pitch, quaternion, calibration levels, acceleration, linear
-acceleration, gravity, angular velocity, and magnetic field. The 3D view
-tracks the normalized quaternion. It holds the last good pose across isolated
-invalid samples and accepts a zero orientation after three consecutive valid
-samples. Earlier builds use a cube. In the [desktop preview](../../../README.md#3d-time-card),
-drag the model to see the reverse of the card and double-click to reset the
-camera. Cards without an IMU cannot report live orientation. BNO055 also reports
+acceleration, gravity, angular velocity, and magnetic field. The sensor quaternion rotates a 3D Time Card with photographic front and rear
+surfaces, a metal bracket and five SMA ports. Drag to orbit the view and
+double-click to reset it. The reference card shows the sensor frame. Component
+layout and mounting orientation can vary by board. Isolated invalid readings
+hold the previous pose. Three consecutive valid zero readings accept identity.
+Accelerated local sessions show a labeled rotation when there is no IMU.
+Remote and software sessions redraw the model on demand.
+BNO055 also reports
 temperature. Sampling is live at one hertz while the workspace is visible.
 The header's rolling **Sensor read time** graph records the last 60 complete
 driver acquisitions in milliseconds, shows the current and minimum/maximum

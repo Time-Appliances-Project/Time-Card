@@ -33,6 +33,10 @@ if(identity_check EQUAL -1 OR first_config_write EQUAL -1 OR
         "PCI identity must be validated before configuration writes")
 endif()
 
+string(FIND "${driver}" "TimeCardWiWiRegisterMap(" wiwi_check)
+if(wiwi_check EQUAL -1 OR wiwi_check GREATER first_config_write)
+    message(FATAL_ERROR "Check WiWi PCI geometry before enabling memory access")
+endif()
 string(FIND "${driver}" "~kIOPCICommandBusLead" bus_lead_disabled)
 if(bus_lead_disabled EQUAL -1)
     message(FATAL_ERROR
@@ -220,8 +224,12 @@ foreach(required_control_center_monitor IN ITEMS
         "applyGNSSLEDPolicy"
         "applySMALEDPolicy"
         "applyAllLEDPolicy"
-        "gnssLEDPlans"
-        "smaLEDPlan"
+        "TimeCardLEDPolicy.gnssPlans"
+        "TimeCardLEDPolicy.smaPlan"
+        "refreshAutomaticLEDs"
+        "setAutomaticLEDEnabled"
+        "automaticLEDState.reset()"
+        "AutomaticLEDPolicyState.enabled(in: .standard)"
         "runReadOnlySelfTest"
         "TimeCardSelfTestReport"
         "buildSelfTestReport"
@@ -383,6 +391,7 @@ foreach(required_control_center_view IN ITEMS
         "TimeCardBoardVariantCompatibility"
         "Meta/Facebook Time Card"
         "Celestica R4006"
+        "WiWi Time Card (Rev 02)"
         "Orolia/Safran ART"
         "ADVA Time Card X1"
         "variant-compatibility.txt"
@@ -476,6 +485,11 @@ foreach(required_motion_guard IN ITEMS
         "ivars->registers.capabilities & kTimeCardCapabilityIMU"
         "ivars->registers.boardProfile != kTimeCardBoardFacebook"
         "ivars->registers.boardProfile != kTimeCardBoardCelestica"
+        "ivars->registers.boardProfile != kTimeCardBoardWiWi"
+        "TimeCardWiWiNeedsIdentity(selector)"
+        "!ivars->driver->AllowsMethod(selector)"
+        "0x50, 1, 0x43, id, sizeof(id)"
+        "TimeCardIsR4006Identity(id)"
         "restored == savedMux"
         "sizeof(TimeCardIMURequest), 0, sizeof(TimeCardIMUTelemetry)")
     string(FIND "${driver}" "${required_motion_guard}" motion_guard_offset)

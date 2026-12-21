@@ -46,6 +46,10 @@ final class DriverManager: NSObject, ObservableObject {
     }
 
     func activate() {
+        guard Bundle.main.bundleIdentifier != "org.opentimeserver.timecard.timingpreview" else {
+            status = "Manage the driver from the signed edition of Time Card Studio."
+            return
+        }
         guard !requestInProgress else { return }
         pendingAction = .activate
         requestInProgress = true
@@ -60,6 +64,10 @@ final class DriverManager: NSObject, ObservableObject {
     }
 
     func deactivate() {
+        guard Bundle.main.bundleIdentifier != "org.opentimeserver.timecard.timingpreview" else {
+            status = "Manage the driver from the signed edition of Time Card Studio."
+            return
+        }
         guard !requestInProgress else { return }
         pendingAction = .deactivate
         requestInProgress = true

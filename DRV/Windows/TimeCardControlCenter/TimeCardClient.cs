@@ -314,6 +314,21 @@ namespace TimeCardControlCenter
                 deviceIndex, interfaces.Count));
         }
 
+        internal TimeCardPtmRaw ReadPtm()
+        {
+            return GetOutput<TimeCardPtmRaw>(ControlCode(62, FileReadAccess));
+        }
+
+        internal TimeCardCrossTimestampRaw ReadClockPair()
+        {
+            return GetOutput<TimeCardCrossTimestampRaw>(IoctlGetCrossTimestamp);
+        }
+
+        internal TimeCardInfoRaw ReadClockInfo()
+        {
+            return GetOutput<TimeCardInfoRaw>(IoctlGetInfo);
+        }
+
         public TimeCardSnapshot GetSnapshot()
         {
             TimeCardInfoRaw info = GetOutput<TimeCardInfoRaw>(IoctlGetInfo);

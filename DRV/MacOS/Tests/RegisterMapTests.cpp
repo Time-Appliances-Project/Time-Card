@@ -60,7 +60,7 @@ int main()
     assert(TimeCardMSIXVectorCount(0xffff) == 2048);
     assert(std::strcmp(TIMECARD_PCI_MATCH_STRING,
                        "0x04001d9b 0x100818d4 0xa0001ad7 "
-                       "0x0400ad5a 0x0410ad5a") == 0);
+                       "0x0400ad5a 0x0410ad5a 0x10082163") == 0);
     assert(TimeCardPCIPrimaryMatch(0x1d9b, 0x0400) ==
            kTimeCardPCIMatchFacebook);
     assert(TimeCardPCIPrimaryMatch(0x18d4, 0x1008) ==
@@ -98,6 +98,56 @@ int main()
            kTimeCardBoardUnknown);
     assert(TimeCardBoardProfileForDevice(0xffff, 0xffff) ==
            kTimeCardBoardUnknown);
+
+    assert(TimeCardBoardProfileForDevice(0x2163, 0x1008) == kTimeCardBoardWiWi);
+    assert(TimeCardRegisterMapForDevice(0x2163, 0x1008, 2, 64).layout == kTimeCardLayoutUnknown);
+    const TimeCardWiWiConfig config = {0x05800002, 0x000710ee, 0xa0000000, 0x2000, 0x1808, 0};
+    const auto resolve = [](const TimeCardWiWiConfig &c) {
+        return TimeCardWiWiRegisterMap(0x2163, 0x1008, 2, 64, 0x04000000, &c);
+    };
+    const auto wiwi = resolve(config);
+    assert(wiwi.boardProfile == kTimeCardBoardWiWi);
+    assert(wiwi.layout == kTimeCardLayoutLitePCIe && wiwi.clockOffset == 0x03000000);
+    const auto r4006 = TimeCardRegisterMapForDevice(0x18d4, 0x1008, 2, 64);
+    assert(wiwi.capabilities == r4006.capabilities);
+    assert(wiwi.clockOffset == r4006.clockOffset && wiwi.todOffset == r4006.todOffset);
+    assert(wiwi.i2cOffset == r4006.i2cOffset && wiwi.smaMap1Offset == r4006.smaMap1Offset &&
+           wiwi.smaMap2Offset == r4006.smaMap2Offset);
+    assert(!memcmp(wiwi.uartOffsets, r4006.uartOffsets, sizeof(wiwi.uartOffsets)));
+    AssertExactBarBoundary(wiwi);
+    AssertDriverAccessesFit(wiwi);
+    assert(!TimeCardRegisterMapFits(0x08000000, &wiwi));
+    assert(TimeCardClockSourceMask(&wiwi, 0x01080000) == TimeCardClockSourceMask(&r4006, 0x01080000));
+    for (unsigned i = 1; i <= 4; ++i) {
+        assert(TimeCardFrequencyOffset(&wiwi, wiwi.requiredBarSize, i) ==
+               TimeCardFrequencyOffset(&r4006, wiwi.requiredBarSize, i));
+        assert(TimeCardPPSOffset(&wiwi, wiwi.requiredBarSize, i) ==
+               TimeCardPPSOffset(&r4006, wiwi.requiredBarSize, i));
+    }
+    assert(TimeCardIsR4006(wiwi.boardProfile) && TimeCardIsR4006(r4006.boardProfile));
+    const uint8_t id[] = "R4006", badId[] = "R4007";
+    assert(TimeCardIsR4006Identity(id) && !TimeCardIsR4006Identity(badId));
+    assert(!TimeCardIsR4006Identity(nullptr));
+    for (unsigned i = 0; i < kTimeCardMethodCount; ++i)
+        assert(TimeCardWiWiNeedsIdentity(i) == ((i >= 6 && i <= 13) || i == 22));
+    const unsigned expectedLEDs[] = {4, 5, 2, 3, 0, 1};
+    for (unsigned i = 0; i < TIMECARD_LED_COUNT; ++i)
+        assert(TimeCardWiWiLEDIndex(i) == expectedLEDs[i]);
+    assert(TimeCardWiWiLEDIndex(TIMECARD_LED_COUNT) == UINT32_MAX);
+    assert(!TimeCardWiWiRegisterMap(0x18d4, 0x1008, 2, 64, 0x04000000, &config).layout);
+    assert(!TimeCardWiWiRegisterMap(0x2163, 0x1009, 2, 64, 0x04000000, &config).layout);
+    assert(!TimeCardWiWiRegisterMap(0x2163, 0x1008, 1, 64, 0x04000000, &config).layout);
+    assert(!TimeCardWiWiRegisterMap(0x2163, 0x1008, 2, 63, 0x04000000, &config).layout);
+    assert(!TimeCardWiWiRegisterMap(0x2163, 0x1008, 2, 64, 0x02000000, &config).layout);
+    assert(!TimeCardWiWiRegisterMap(0x2163, 0x1008, 2, 64, 0x04000000, nullptr).layout);
+    auto bad = config;
+    bad.classRevision ^= 0x100; assert(!resolve(bad).layout);
+    bad = config; bad.subsystem ^= 0x10000; assert(!resolve(bad).layout);
+    bad = config; bad.bar0 |= 1; assert(!resolve(bad).layout);
+    bad = config; bad.bar0 |= 4; assert(!resolve(bad).layout);
+    bad = config; bad.table += 1; assert(!resolve(bad).layout);
+    bad = config; bad.pendingBits -= 8; assert(!resolve(bad).layout);
+    bad = config; bad.headerType = 1; assert(!resolve(bad).layout);
 
     const TimeCardRegisterMap facebookMSI =
         TimeCardRegisterMapForDevice(0x1d9b, 0x0400, 0, 0);

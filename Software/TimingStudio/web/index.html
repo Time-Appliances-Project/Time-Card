@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Timing workspace | Time Card Studio</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 38 38" aria-hidden="true">
+          <circle
+            cx="19"
+            cy="19"
+            r="16"
+            stroke="#56dbc4"
+            stroke-width="2"
+            fill="none"
+          />
+          <path
+            d="M1 21h9l4-11 6 18 5-13 3 6h9"
+            fill="none"
+            stroke="#b7ffed"
+            stroke-width="2.6"
+            stroke-linejoin="round"
+          /></svg
+        >Time Card Studio
+      </div>
+      <nav id="nav"></nav>
+      <button id="host" title="Refresh inventory">Connecting</button>
+    </header>
+    <div id="banner" role="status" hidden></div>
+    <main>
+      <section id="design">
+        <div class="bar">
+          <input
+            id="title"
+            value="Oscillator stability"
+            aria-label="Design name"
+            maxlength="72"
+          />
+          <select id="preset" aria-label="Templates"></select
+          ><button id="new">Load</button>
+          <button id="undo" title="Undo">↶</button
+          ><button id="redo" title="Redo">↷</button
+          ><button id="fit">Fit</button> <span class="grow"></span
+          ><button id="open">Open</button><button id="save">Save</button>
+          <select id="feed" aria-label="Design clock"></select>
+          <button id="step">Step</button
+          ><button id="run" class="primary">▶ Run</button
+          ><button id="reset">Reset</button>
+        </div>
+        <div class="work">
+          <aside class="library">
+            <div class="eyebrow">Block library <span id="count"></span></div>
+            <input
+              type="search"
+              id="search"
+              placeholder="Find a block…"
+              aria-label="Find a block"
+            />
+            <div id="catalog"></div>
+          </aside>
+          <div id="map" tabindex="0">
+            <div id="paper">
+              <svg id="wires"></svg>
+              <div id="nodes"></div>
+            </div>
+            <div class="mapfoot">
+              <span id="hint"
+                >Drag blocks · Connect output to input · Drag background to
+                pan</span
+              ><button id="minus">−</button><span id="zoom"></span
+              ><button id="plus">+</button>
+            </div>
+          </div>
+          <aside class="details">
+            <div class="eyebrow">Inspector</div>
+            <div id="inspector"></div>
+          </aside>
+        </div>
+        <div id="dock">
+          <div class="bar">
+            <b id="scopeName">Scope</b><span id="clock" class="mono"></span
+            ><span class="grow"></span><button id="expand">Analyze</button
+            ><button id="logbook">Logbook</button>
+          </div>
+          <div id="mini"></div>
+        </div>
+      </section>
+      <section id="hostpage" hidden></section>
+      <section id="bench" hidden></section>
+      <section id="charts" hidden></section>
+      <section id="logs" hidden></section>
+      <section id="stickpage" hidden></section>
+      <section id="boxpage" hidden></section>
+      <section id="measure" hidden></section>
+    </main>
+    <footer>
+      <span id="mode">Local workspace</span><span class="grow"></span
+      ><span>ISPCS</span><span>Wi-Wi Stamp</span><span>OCP TAP</span>
+    </footer>
+    <dialog id="review">
+      <form method="dialog">
+        <h2></h2>
+        <pre></pre>
+        <p></p>
+        <div class="bar">
+          <span class="grow"></span><button value="cancel">Cancel</button
+          ><button class="primary" id="confirm" value="yes">Confirm</button>
+        </div>
+      </form>
+    </dialog>
+    <input id="upload" type="file" hidden />
+    <script type="module" src="studio.mjs"></script>
+  </body>
+</html>

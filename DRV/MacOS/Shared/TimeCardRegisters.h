@@ -9,14 +9,15 @@
 #include "TimeCardABI.h"
 
 #define TIMECARD_PCI_MATCH_STRING \
-    "0x04001d9b 0x100818d4 0xa0001ad7 0x0400ad5a 0x0410ad5a"
+    "0x04001d9b 0x100818d4 0xa0001ad7 0x0400ad5a 0x0410ad5a 0x10082163"
 
 enum {
     kTimeCardPCIMatchFacebook = 0x04001d9b,
     kTimeCardPCIMatchCelestica = 0x100818d4,
     kTimeCardPCIMatchOroliaART = 0xa0001ad7,
     kTimeCardPCIMatchADVA = 0x0400ad5a,
-    kTimeCardPCIMatchADVAX1 = 0x0410ad5a
+    kTimeCardPCIMatchADVAX1 = 0x0410ad5a,
+    kTimeCardPCIMatchWiWi = 0x10082163
 };
 
 enum {
@@ -110,6 +111,8 @@ TimeCardBoardProfileForDevice(uint16_t vendorID, uint16_t deviceID)
         return kTimeCardBoardADVA;
     case kTimeCardPCIMatchADVAX1:
         return kTimeCardBoardADVAX1;
+    case kTimeCardPCIMatchWiWi:
+        return kTimeCardBoardWiWi;
     default:
         return kTimeCardBoardUnknown;
     }
@@ -129,6 +132,8 @@ TimeCardBoardProfileName(uint32_t profile)
         return "ADVA Time Card";
     case kTimeCardBoardADVAX1:
         return "ADVA Time Card X1";
+    case kTimeCardBoardWiWi:
+        return "WiWi Time Card (Rev 02)";
     default:
         return "Unsupported";
     }
@@ -192,6 +197,7 @@ TimeCardRegisterMapFits(uint64_t barSize, const TimeCardRegisterMap *map)
 {
     return map != NULL && map->layout != kTimeCardLayoutUnknown &&
         map->requiredBarSize != 0 &&
+        (map->boardProfile != kTimeCardBoardWiWi || barSize == 0x04000000u) &&
         TimeCardRangeFits(barSize, 0, map->requiredBarSize);
 }
 
@@ -331,6 +337,59 @@ TimeCardRegisterMapForDevice(uint16_t vendorID, uint16_t deviceID,
     return map;
 }
 
+/* WiWi shares device 1008 with Celestica but has a distinct PCI function.
+ * Require the complete revision 02 configuration before enabling any MMIO.
+ * The generic four-argument resolver deliberately returns an unknown layout. */
+typedef struct {
+    uint32_t classRevision, subsystem, bar0, table, pendingBits;
+    uint8_t headerType;
+} TimeCardWiWiConfig;
+
+static inline TimeCardRegisterMap
+TimeCardWiWiRegisterMap(uint16_t vendor, uint16_t device, uint8_t revision,
+                        uint32_t vectors, uint64_t barSize,
+                        const TimeCardWiWiConfig *config)
+{
+    TimeCardRegisterMap map = {};
+    if (!config || TimeCardPCIPrimaryMatch(vendor, device) != kTimeCardPCIMatchWiWi ||
+        revision != 2u || config->classRevision != 0x05800002u ||
+        (config->headerType & 0x7fu) != 0 || config->subsystem != 0x000710eeu ||
+        (config->bar0 & 7u) != 0 || barSize != 0x04000000u ||
+        vectors != 64u || config->table != 0x2000u || config->pendingBits != 0x1808u)
+        return map;
+    map = TimeCardFacebookRegisterMap(true, kTimeCardBoardWiWi);
+    map.requiredBarSize = barSize;
+    return map;
+}
+
+static inline bool
+TimeCardIsR4006(uint32_t board)
+{
+    return board == kTimeCardBoardCelestica || board == kTimeCardBoardWiWi;
+}
+
+static inline bool
+TimeCardWiWiNeedsIdentity(uint64_t selector)
+{
+    return (selector >= kTimeCardMethodLEDQuery && selector <= kTimeCardMethodSensorQuery)
+        || selector == kTimeCardMethodIMUQuery;
+}
+
+static inline bool
+TimeCardIsR4006Identity(const uint8_t *id)
+{
+    return id && id[0] == 'R' && id[1] == '4' && id[2] == '0' &&
+        id[3] == '0' && id[4] == '6';
+}
+
+static inline uint32_t
+TimeCardWiWiLEDIndex(uint32_t logical)
+{
+    /* Revision 02 front panel order from the Windows WiWi driver. */
+    static const uint8_t physical[] = {4, 5, 2, 3, 0, 1};
+    return logical < TIMECARD_LED_COUNT ? physical[logical] : UINT32_MAX;
+}
+
 static inline bool
 TimeCardRegisterMapHasTOD(const TimeCardRegisterMap *map)
 {
@@ -341,11 +400,11 @@ static inline uint64_t
 TimeCardPPSOffset(const TimeCardRegisterMap *map, uint64_t barSize, uint32_t core)
 {
     /* PPS is a versioned core at these addresses in both published Meta/
-     * Celestica block designs. ART and ADVA contracts remain unverified.
+     * R4006 block designs. ART and ADVA contracts remain unverified.
      * This permits a version query, not unconditional field reads or writes.
      */
     if (!map || core < 1 || core > 2 ||
-        (map->boardProfile != kTimeCardBoardFacebook && map->boardProfile != kTimeCardBoardCelestica) ||
+        (map->boardProfile != kTimeCardBoardFacebook && !TimeCardIsR4006(map->boardProfile)) ||
         (map->layout != kTimeCardLayoutClassic && map->layout != kTimeCardLayoutLitePCIe)) return 0;
     const uint64_t offset = (map->layout == kTimeCardLayoutLitePCIe ? 0x03030000ull : 0x01030000ull) + (core - 1) * 0x10000ull;
     return TimeCardRangeFits(barSize, offset, 0x24) ? offset : 0;
@@ -362,7 +421,7 @@ TimeCardFrequencyOffset(const TimeCardRegisterMap *map, uint64_t barSize,
     if (map == NULL || counter < 1 || counter > TIMECARD_FREQUENCY_COUNT ||
         map->layout != kTimeCardLayoutLitePCIe ||
         (map->boardProfile != kTimeCardBoardFacebook &&
-         map->boardProfile != kTimeCardBoardCelestica))
+         !TimeCardIsR4006(map->boardProfile)))
         return 0;
     const uint64_t offset = 0x03200000ull + (counter - 1) * 0x10000ull;
     return TimeCardRangeFits(barSize, offset, 8) ? offset : 0;

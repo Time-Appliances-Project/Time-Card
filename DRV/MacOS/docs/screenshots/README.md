@@ -9,7 +9,7 @@
 These images show the build 97 SceneKit model at two fixed angles. In
 **Sensors and IMU**, drag to orbit and double-click to reset the camera.
 Check the motion status before interpreting the pose. See the
-[Studio guide](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/MacOS/README.md) for live and remote use.
+[Studio guide](../../README.md) for live and remote use.
 
 ## Control Center hardware captures
 

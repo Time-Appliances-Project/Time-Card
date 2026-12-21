@@ -61,11 +61,11 @@ namespace TimeCardControlCenter
         private bool sensorsRefreshing;
         private readonly bool use3DPreview = !SystemParameters.IsRemoteSession &&
             (RenderCapability.Tier >> 16) > 0;
-        private QuaternionRotation3D imuCubeRotation;
-        private Quaternion imuCubeCurrent = Quaternion.Identity;
-        private readonly DispatcherTimer imuCubeShowcaseTimer;
-        private readonly Stopwatch imuCubeShowcaseClock = new Stopwatch();
-        private bool imuCubeShowcaseActive;
+        private QuaternionRotation3D imuCardRotation;
+        private Quaternion imuCardCurrent = Quaternion.Identity;
+        private readonly DispatcherTimer imuCardShowcaseTimer;
+        private readonly Stopwatch imuCardShowcaseClock = new Stopwatch();
+        private bool imuCardShowcaseActive;
         private readonly ImuOrientationFilter imuOrientationFilter =
             new ImuOrientationFilter(3);
         private bool i2cRefreshing;
@@ -286,22 +286,29 @@ namespace TimeCardControlCenter
         public MainWindow()
         {
             InitializeComponent();
-            // Keep remote and software-only sessions independent of the
-            // 3D software rasterizer for decorative and orientation previews.
+            if (BrokerProtocol.IsPackaged || !BrokerProtocol.IsAdministrator)
+            {
+                WindowsSlewOption.IsEnabled = false;
+                WindowsSlewOption.Content = "UTC (admin only)";
+                WindowsSlewOption.ToolTip = "Use an elevated desktop build for Windows frequency control.";
+            }
+            // Suppress continuous cosmetic animations on remote and software renderers.
             if (!use3DPreview)
             {
                 AnimatedTimeCardLogo.Visibility = Visibility.Collapsed;
                 StaticTimeCardLogo.Visibility = Visibility.Visible;
+            }
+            try { InitializeImuCard(); }
+            catch (IOException)
+            {
                 ImuOrientationViewport.Visibility = Visibility.Collapsed;
                 ImuOrientationFallback.Visibility = Visibility.Visible;
             }
-            else
-                InitializeImuCube();
-            imuCubeShowcaseTimer = new DispatcherTimer
+            imuCardShowcaseTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(40)
             };
-            imuCubeShowcaseTimer.Tick += ImuCubeShowcaseTimer_Tick;
+            imuCardShowcaseTimer.Tick += ImuCardShowcaseTimer_Tick;
             signalGeneratorControls = new[]
             {
                 new SignalGeneratorControls { Status = Generator1StatusText, Enabled = Generator1EnabledCheckBox, Frequency = Generator1FrequencyTextBox, Duty = Generator1DutyTextBox, Phase = Generator1PhaseTextBox, ActiveHigh = Generator1ActiveHighCheckBox, Repeat = Generator1RepeatTextBox, CableDelay = Generator1CableDelayTextBox, StartMode = Generator1StartModeCombo, Start = Generator1StartTextBox, Route = Generator1RouteCombo, Detail = Generator1DetailText, Clear = Generator1ClearButton, Apply = Generator1ApplyButton },
@@ -321,6 +328,9 @@ namespace TimeCardControlCenter
             refreshTimer.Tick += RefreshTimer_Tick;
             RefreshGenericComPorts(false);
             InitializeProductFeatures();
+#if STUDIO_TIMING
+            WorkspaceNav.Visibility = Visibility.Visible;
+#endif
             SetGenericSerialControlsEnabled(false);
             RefreshSessionLogView(false);
         }
@@ -374,7 +384,8 @@ namespace TimeCardControlCenter
                 ShowPage("Flash");
                 return;
             }
-            RadioButton navigation = page.Equals("Clock", StringComparison.OrdinalIgnoreCase) ? ClockNav :
+            RadioButton navigation = page.Equals("Workspace", StringComparison.OrdinalIgnoreCase) && WorkspaceNav.Visibility == Visibility.Visible ? WorkspaceNav :
+                page.Equals("Clock", StringComparison.OrdinalIgnoreCase) ? ClockNav :
                 page.Equals("Gnss", StringComparison.OrdinalIgnoreCase) ? GnssNav :
                 page.Equals("Atomic", StringComparison.OrdinalIgnoreCase) ? AtomicNav :
                 page.Equals("Oscillatord", StringComparison.OrdinalIgnoreCase) ? OscillatordNav :
@@ -427,7 +438,13 @@ namespace TimeCardControlCenter
                     CultureInfo.InvariantCulture, out parsedCaptureDelay))
                     captureDelay = Math.Max(100, Math.Min(10000, parsedCaptureDelay));
                 await Task.Delay(captureDelay);
+#if STUDIO_TIMING
+                DrawingVisual overlay = timingWorkspace != null && WorkspaceHost.IsVisible
+                    ? await timingWorkspace.CaptureSurface(RootBorder) : null;
+                CaptureWindow(Path.GetFullPath(capturePath), overlay);
+#else
                 CaptureWindow(Path.GetFullPath(capturePath));
+#endif
                 Close();
             }
         }
@@ -446,7 +463,7 @@ namespace TimeCardControlCenter
             return null;
         }
 
-        private void CaptureWindow(string path)
+        private void CaptureWindow(string path, DrawingVisual overlay = null)
         {
             UpdateLayout();
             int width = Math.Max(1, (int)Math.Ceiling(RootBorder.ActualWidth));
@@ -454,6 +471,7 @@ namespace TimeCardControlCenter
             RenderTargetBitmap bitmap = new RenderTargetBitmap(width, height,
                 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(RootBorder);
+            if (overlay != null) bitmap.Render(overlay);
             PngBitmapEncoder encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using (FileStream output = File.Create(path))
@@ -468,6 +486,9 @@ namespace TimeCardControlCenter
                 SetupProgress.Text = "Please wait for Hardware Setup to finish before closing Studio.";
                 return;
             }
+#if STUDIO_TIMING
+            if (!flashUpdating && timingWorkspace != null && !timingWorkspace.CanLeave()) { e.Cancel = true; return; }
+#endif
             if (!flashUpdating)
                 return;
             e.Cancel = true;
@@ -479,11 +500,15 @@ namespace TimeCardControlCenter
 
         private void Window_Closed(object sender, EventArgs e)
         {
+            StopDiscipline();
+#if STUDIO_TIMING
+            if (timingWorkspace != null) timingWorkspace.Dispose();
+#endif
             StopSetupWatch();
             TgpioPage.Dispose();
             CloseDeviceSelection();
             refreshTimer.Stop();
-            imuCubeShowcaseTimer.Stop();
+            imuCardShowcaseTimer.Stop();
             StopUartMonitor();
             CloseMonitoredGenericComPort();
             if (nativeDisciplineEngine != null)
@@ -601,6 +626,9 @@ namespace TimeCardControlCenter
             OffsetText.Text = offset;
             SamplingWindowText.Text = sampleWindow;
             UpdateClockHistory(snapshot, offset, sampleWindow);
+#if STUDIO_TIMING
+            if (timingWorkspace != null && !productSettings.DemoMode) timingWorkspace.Sample(snapshot);
+#endif
             ClockChipText.Text = !clockStatusAvailable ? "STATUS UNAVAILABLE" :
                 snapshot.IsClockSynchronized ? "SYNCHRONIZED" : "LIVE · UNLOCKED";
             ClockChipText.Foreground = snapshot.IsClockSynchronized ? healthyBrush : warningBrush;
@@ -770,6 +798,7 @@ namespace TimeCardControlCenter
 
         private async void SetClock_Click(object sender, RoutedEventArgs e)
         {
+            if (DisciplineBusy()) return;
             if (!EnsureConnected())
                 return;
             try
@@ -788,6 +817,7 @@ namespace TimeCardControlCenter
         private async void SetSystemFromClock_Click(object sender,
                                                      RoutedEventArgs e)
         {
+            if (DisciplineBusy()) return;
             if (!EnsureConnected())
                 return;
             try
@@ -843,6 +873,7 @@ namespace TimeCardControlCenter
 
         private async void ApplyClockSource_Click(object sender, RoutedEventArgs e)
         {
+            if (DisciplineBusy()) return;
             if (!EnsureConnected())
                 return;
             if (lastSnapshot == null || lastSnapshot.AbiVersion < 4)
@@ -7336,9 +7367,9 @@ namespace TimeCardControlCenter
             {
                 bool showcase = !imu.IsPresent;
                 if (showcase)
-                    StartImuCubeShowcase();
+                    StartImuCardShowcase();
                 else
-                    StopImuCubeShowcase();
+                    StopImuCardShowcase();
                 imuOrientationFilter.ShouldAccept(false, false);
                 if (imuOrientationFilter.HasAcceptedSample)
                 {
@@ -7348,7 +7379,7 @@ namespace TimeCardControlCenter
                 }
                 else if (!showcase)
                 {
-                    UpdateImuCubeOrientation(Quaternion.Identity, false);
+                    UpdateImuCardOrientation(Quaternion.Identity, false);
                 }
                 ImuHeadingText.Text = "-°";
                 ImuRollText.Text = "-°";
@@ -7377,14 +7408,14 @@ namespace TimeCardControlCenter
                 ImuClockText.Text = "Clock source not available";
                 if (showcase)
                 {
-                    ImuVisualizationStatusText.Text = "SHOWCASE · NO IMU";
+                    ImuVisualizationStatusText.Text = imuCardShowcaseActive ? "SHOWCASE · NO IMU" : "REFERENCE · NO IMU";
                     ImuVisualizationStatusText.Foreground =
                         (Brush)FindResource("MutedBrush");
                 }
                 return;
             }
 
-            StopImuCubeShowcase();
+            StopImuCardShowcase();
             ImuHeadingText.Text = imu.HeadingDegrees.ToString("F1",
                 CultureInfo.InvariantCulture) + "°";
             ImuRollText.Text = imu.RollDegrees.ToString("F1",
@@ -7394,7 +7425,7 @@ namespace TimeCardControlCenter
             ImuQuaternionText.Text = string.Format(CultureInfo.InvariantCulture,
                 "{0:F4}, {1:F4}, {2:F4}, {3:F4}", imu.QuaternionW,
                 imu.QuaternionX, imu.QuaternionY, imu.QuaternionZ);
-            UpdateImuCubeFromReading(imu);
+            UpdateImuCardFromReading(imu);
             ImuTemperatureText.Text = imu.HasTemperature ?
                 imu.TemperatureCelsius.ToString("F1",
                     CultureInfo.InvariantCulture) + " °C" : "- °C";
@@ -7426,7 +7457,7 @@ namespace TimeCardControlCenter
                     "Internal clock active";
         }
 
-        private void InitializeImuCube()
+        private void InitializeImuCard()
         {
             Model3DGroup scene = new Model3DGroup();
             scene.Children.Add(new AmbientLight(Color.FromRgb(62, 83, 105)));
@@ -7435,113 +7466,96 @@ namespace TimeCardControlCenter
             scene.Children.Add(new DirectionalLight(Color.FromRgb(73, 171, 255),
                 new Vector3D(2.1, 0.7, 1.4)));
 
-            Model3DGroup cube = new Model3DGroup();
-            const double half = 0.48;
-            cube.Children.Add(CreateImuCubeFace(
-                new Point3D(-half, -half, half), new Point3D(half, -half, half),
-                new Point3D(half, half, half), new Point3D(-half, half, half),
-                "logo_blue.png", Color.FromRgb(42, 65, 121)));
-            cube.Children.Add(CreateImuCubeFace(
-                new Point3D(half, -half, -half), new Point3D(-half, -half, -half),
-                new Point3D(-half, half, -half), new Point3D(half, half, -half),
-                "logo_black.png", Color.FromRgb(13, 17, 23)));
-            cube.Children.Add(CreateImuCubeFace(
-                new Point3D(-half, half, half), new Point3D(half, half, half),
-                new Point3D(half, half, -half), new Point3D(-half, half, -half),
-                "logo_yellow.png", Color.FromRgb(112, 111, 34)));
-            cube.Children.Add(CreateImuCubeFace(
-                new Point3D(-half, -half, -half), new Point3D(half, -half, -half),
-                new Point3D(half, -half, half), new Point3D(-half, -half, half),
-                "logo_purple.png", Color.FromRgb(74, 43, 117)));
-            cube.Children.Add(CreateImuCubeFace(
-                new Point3D(half, -half, half), new Point3D(half, -half, -half),
-                new Point3D(half, half, -half), new Point3D(half, half, half),
-                "logo_green.png", Color.FromRgb(20, 100, 76)));
-            cube.Children.Add(CreateImuCubeFace(
-                new Point3D(-half, -half, -half), new Point3D(-half, -half, half),
-                new Point3D(-half, half, half), new Point3D(-half, half, -half),
-                "logo_red.png", Color.FromRgb(116, 28, 26)));
-
-            imuCubeRotation = new QuaternionRotation3D(Quaternion.Identity);
-            cube.Transform = new RotateTransform3D(imuCubeRotation);
-            scene.Children.Add(cube);
-            ImuCubeVisual.Content = scene;
-        }
-
-        private static GeometryModel3D CreateImuCubeFace(Point3D p0, Point3D p1,
-                                                          Point3D p2, Point3D p3,
-                                                          string imageName,
-                                                          Color background)
-        {
-            MeshGeometry3D mesh = new MeshGeometry3D
+            var card = TimeCardModel.Load();
+            imuCardRotation = new QuaternionRotation3D(Quaternion.Identity);
+            var pose = new Transform3DGroup();
+            pose.Children.Add(new RotateTransform3D(imuCardRotation));
+            pose.Children.Add(new RotateTransform3D(imuViewRotation));
+            card.Transform = pose;
+            scene.Children.Add(card);
+            if (use3DPreview)
+                ImuCardVisual.Content = scene;
+            else
             {
-                Positions = new Point3DCollection { p0, p1, p2, p3 },
-                TriangleIndices = new Int32Collection { 0, 1, 2, 0, 2, 3 },
-                TextureCoordinates = new PointCollection
+                softwareCard = new SoftwareCard(card);
+                ImuSoftwareView.Visibility = Visibility.Visible;
+                ImuSoftwareView.IsVisibleChanged += (sender, e) => FitImuCard();
+            }
+            imuViewRotation.Changed += (sender, e) => FitImuCard();
+            imuCardRotation.Changed += (sender, e) => FitImuCard();
+            ImuOrientationViewport.SizeChanged += (sender, e) => FitImuCard();
+            ImuOrbit.MouseLeftButtonDown += (sender, e) =>
+            {
+                if (e.ClickCount == 2)
                 {
-                    new Point(0, 1), new Point(1, 1),
-                    new Point(1, 0), new Point(0, 0)
+                    imuViewRotation.Quaternion = DefaultImuView();
+                    return;
                 }
+                imuDrag = e.GetPosition(ImuOrbit);
+                ImuOrbit.CaptureMouse();
             };
-            ImageSource image = LoadImuCubeFaceImage(imageName);
-            const double imageWidth = 0.94;
-            double imageHeight = imageWidth * image.Height / image.Width;
-            Rect imageBounds = new Rect((1.0 - imageWidth) / 2.0,
-                (1.0 - imageHeight) / 2.0, imageWidth, imageHeight);
-            DrawingGroup drawing = new DrawingGroup();
-            drawing.Children.Add(new GeometryDrawing(
-                new SolidColorBrush(background), null,
-                new RectangleGeometry(new Rect(0, 0, 1, 1))));
-            drawing.Children.Add(new ImageDrawing(image, imageBounds));
-            DrawingBrush faceBrush = new DrawingBrush(drawing)
+            ImuOrbit.MouseMove += (sender, e) =>
             {
-                Viewbox = new Rect(0, 0, 1, 1),
-                ViewboxUnits = BrushMappingMode.Absolute,
-                Stretch = Stretch.Fill
+                if (!ImuOrbit.IsMouseCaptured) return;
+                Point next = e.GetPosition(ImuOrbit);
+                Vector delta = next - imuDrag;
+                imuDrag = next;
+                var view = new Quaternion(new Vector3D(1,0,0), delta.Y * 0.5)
+                    * new Quaternion(new Vector3D(0,1,0), delta.X * 0.5)
+                    * imuViewRotation.Quaternion;
+                view.Normalize();
+                imuViewRotation.Quaternion = view;
             };
-            MaterialGroup materials = new MaterialGroup();
-            materials.Children.Add(new DiffuseMaterial(faceBrush));
-            materials.Children.Add(new SpecularMaterial(
-                new SolidColorBrush(Color.FromArgb(80, 225, 243, 255)), 34.0));
-            return new GeometryModel3D(mesh, materials) { BackMaterial = materials };
+            ImuOrbit.MouseLeftButtonUp += (sender, e) => ImuOrbit.ReleaseMouseCapture();
         }
 
-        private static ImageSource LoadImuCubeFaceImage(string imageName)
+        private SoftwareCard softwareCard;
+        private Point imuDrag;
+        private readonly QuaternionRotation3D imuViewRotation = new QuaternionRotation3D(DefaultImuView());
+
+        private static Quaternion DefaultImuView()
         {
-            BitmapImage image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.UriSource = new Uri(
-                "pack://application:,,,/Assets/imu-cube/" + imageName,
-                UriKind.Absolute);
-            image.EndInit();
-            image.Freeze();
-            return image;
+            return new Quaternion(new Vector3D(1,0,0), -26.36) * new Quaternion(new Vector3D(0,1,0), 42.40);
         }
 
-        private void StartImuCubeShowcase()
+        private void FitImuCard()
         {
-            if (!use3DPreview || imuCubeShowcaseActive)
+            double w = ImuOrientationViewport.ActualWidth, h = ImuOrientationViewport.ActualHeight;
+            if (w < 1 || h < 1) return;
+            var rotation = Matrix3D.Identity;
+            rotation.Rotate(imuViewRotation.Quaternion * imuCardRotation.Quaternion);
+            double x = Math.Abs(rotation.M11)*1.01 + Math.Abs(rotation.M21)*0.70 + Math.Abs(rotation.M31)*0.12;
+            double y = Math.Abs(rotation.M12)*1.01 + Math.Abs(rotation.M22)*0.70 + Math.Abs(rotation.M32)*0.12;
+            double span = 2.18 * Math.Max(Math.Max(x, 1.04), Math.Max(y, 0.79) * w / h);
+            if (softwareCard == null)
+                ImuCamera.Width = span;
+            else if (ImuSoftwareView.IsVisible)
+                ImuSoftwareView.Source = softwareCard.Render(rotation, w, h, span);
+        }
+
+        private void StartImuCardShowcase()
+        {
+            if (!use3DPreview || imuCardRotation == null || imuCardShowcaseActive)
                 return;
-            imuCubeShowcaseActive = true;
-            imuCubeShowcaseClock.Restart();
-            imuCubeShowcaseTimer.Start();
+            imuCardShowcaseActive = true;
+            imuCardShowcaseClock.Restart();
+            imuCardShowcaseTimer.Start();
         }
 
-        private void StopImuCubeShowcase()
+        private void StopImuCardShowcase()
         {
-            if (!imuCubeShowcaseActive)
+            if (!imuCardShowcaseActive)
                 return;
-            imuCubeShowcaseActive = false;
-            imuCubeShowcaseTimer.Stop();
-            imuCubeShowcaseClock.Stop();
+            imuCardShowcaseActive = false;
+            imuCardShowcaseTimer.Stop();
+            imuCardShowcaseClock.Stop();
         }
 
-        private void ImuCubeShowcaseTimer_Tick(object sender, EventArgs e)
+        private void ImuCardShowcaseTimer_Tick(object sender, EventArgs e)
         {
-            if (!imuCubeShowcaseActive || imuCubeRotation == null)
+            if (!imuCardShowcaseActive || imuCardRotation == null || !ImuOrientationViewport.IsVisible)
                 return;
-            double seconds = imuCubeShowcaseClock.Elapsed.TotalSeconds;
+            double seconds = imuCardShowcaseClock.Elapsed.TotalSeconds;
             Quaternion yaw = new Quaternion(new Vector3D(0, 1, 0),
                 (seconds * 29.0) % 360.0);
             Quaternion pitch = new Quaternion(new Vector3D(1, 0, 0),
@@ -7550,13 +7564,13 @@ namespace TimeCardControlCenter
                 (seconds * 11.0) % 360.0);
             Quaternion target = yaw * pitch * roll;
             target.Normalize();
-            imuCubeRotation.BeginAnimation(
+            imuCardRotation.BeginAnimation(
                 QuaternionRotation3D.QuaternionProperty, null);
-            imuCubeRotation.Quaternion = target;
-            imuCubeCurrent = target;
+            imuCardRotation.Quaternion = target;
+            imuCardCurrent = target;
         }
 
-        private void UpdateImuCubeFromReading(ImuSensorReading imu)
+        private void UpdateImuCardFromReading(ImuSensorReading imu)
         {
             Quaternion sample = new Quaternion(imu.QuaternionX,
                 imu.QuaternionY, imu.QuaternionZ, imu.QuaternionW);
@@ -7585,17 +7599,17 @@ namespace TimeCardControlCenter
                 }
                 else
                 {
-                    UpdateImuCubeOrientation(Quaternion.Identity, false);
+                    UpdateImuCardOrientation(Quaternion.Identity, false);
                 }
                 return;
             }
 
-            UpdateImuCubeOrientation(sample, true);
+            UpdateImuCardOrientation(sample, true);
         }
 
-        private void UpdateImuCubeOrientation(Quaternion orientation, bool valid)
+        private void UpdateImuCardOrientation(Quaternion orientation, bool valid)
         {
-            if (imuCubeRotation == null)
+            if (imuCardRotation == null)
                 return;
 
             Quaternion target = orientation;
@@ -7610,23 +7624,28 @@ namespace TimeCardControlCenter
             else
             {
                 target.Normalize();
-                double dot = imuCubeCurrent.X * target.X +
-                    imuCubeCurrent.Y * target.Y + imuCubeCurrent.Z * target.Z +
-                    imuCubeCurrent.W * target.W;
+                double dot = imuCardCurrent.X * target.X +
+                    imuCardCurrent.Y * target.Y + imuCardCurrent.Z * target.Z +
+                    imuCardCurrent.W * target.W;
                 if (dot < 0.0)
                     target = new Quaternion(-target.X, -target.Y, -target.Z, -target.W);
             }
 
-            QuaternionAnimation animation = new QuaternionAnimation(
-                imuCubeCurrent, target, TimeSpan.FromMilliseconds(260))
+            if (softwareCard != null)
+                imuCardRotation.Quaternion = target;
+            else
             {
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
-                FillBehavior = FillBehavior.HoldEnd,
-                UseShortestPath = true
-            };
-            imuCubeRotation.BeginAnimation(QuaternionRotation3D.QuaternionProperty,
-                animation, HandoffBehavior.SnapshotAndReplace);
-            imuCubeCurrent = target;
+                QuaternionAnimation animation = new QuaternionAnimation(
+                    imuCardCurrent, target, TimeSpan.FromMilliseconds(260))
+                {
+                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+                    FillBehavior = FillBehavior.HoldEnd,
+                    UseShortestPath = true
+                };
+                imuCardRotation.BeginAnimation(QuaternionRotation3D.QuaternionProperty,
+                    animation, HandoffBehavior.SnapshotAndReplace);
+            }
+            imuCardCurrent = target;
             ImuVisualizationStatusText.Text = valid ? "LIVE" : "WAITING";
             ImuVisualizationStatusText.Foreground = (Brush)FindResource(
                 valid ? "AccentBrush" : "MutedBrush");
@@ -7672,12 +7691,23 @@ namespace TimeCardControlCenter
                 await RefreshSubsystemsAsync();
         }
 
+#if STUDIO_TIMING
+        private TimingWorkspace timingWorkspace;
+#endif
         private void ShowPage(string name)
         {
             if (OverviewPage == null)
                 return;
             if (name == "Uart")
                 RefreshGenericComPorts(false);
+#if STUDIO_TIMING
+            if (name == "Workspace" && timingWorkspace == null)
+            {
+                timingWorkspace = new TimingWorkspace();
+                WorkspaceHost.Children.Add(timingWorkspace);
+            }
+            WorkspaceHost.Visibility = name == "Workspace" ? Visibility.Visible : Visibility.Collapsed;
+#endif
             OverviewPage.Visibility = name == "Overview" ? Visibility.Visible : Visibility.Collapsed;
             ClockPage.Visibility = name == "Clock" ? Visibility.Visible : Visibility.Collapsed;
             SetSkyVisible(name == "Gnss");
@@ -7687,7 +7717,7 @@ namespace TimeCardControlCenter
             UartPage.Visibility = name == "Uart" ? Visibility.Visible : Visibility.Collapsed;
             SmaPage.Visibility = name == "Sma" ? Visibility.Visible : Visibility.Collapsed;
             // PCIe inventory is independent of the motherboard timing blocks.
-            CardHeader.Visibility = ConnectionChip.Visibility = name == "TGPIO" ? Visibility.Collapsed : Visibility.Visible;
+            CardHeader.Visibility = ConnectionChip.Visibility = name == "TGPIO" || name == "Workspace" ? Visibility.Collapsed : Visibility.Visible;
             TgpioHost.Visibility = name == "TGPIO" ? Visibility.Visible : Visibility.Collapsed;
             TimingPage.Visibility = name == "Timing" ? Visibility.Visible : Visibility.Collapsed;
             FpgaPage.Visibility = name == "Fpga" ? Visibility.Visible : Visibility.Collapsed;
@@ -7698,7 +7728,7 @@ namespace TimeCardControlCenter
             FlashPage.Visibility = name == "Flash" ? Visibility.Visible : Visibility.Collapsed;
             SubsystemsPage.Visibility = name == "Subsystems" ? Visibility.Visible : Visibility.Collapsed;
             DiagnosticsPage.Visibility = name == "Diagnostics" ? Visibility.Visible : Visibility.Collapsed;
-            string title = name == "Gnss" ? "GNSS & Time-of-Day" :
+            string title = name == "Workspace" ? "Timing workspace" : name == "Gnss" ? "GNSS & Time-of-Day" :
                 name == "Atomic" ? "Atomic Clock" :
                 name == "Oscillatord" ? "Oscillator Discipline" :
                 name == "Uart" ? "UART Console" :

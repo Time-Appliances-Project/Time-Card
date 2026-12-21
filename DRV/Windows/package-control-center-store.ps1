@@ -52,6 +52,17 @@ $null=New-Item -ItemType Directory -Path $out -Force
 $stage=Join-Path $out ('msix-stage-'+[guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path (Join-Path $stage 'Assets') -Force
 Copy-Item $exe,($exe+'.config'),(Join-Path $release 'THIRD_PARTY_NOTICES.md'),(Join-Path $release 'MINICOD-LICENSE.txt') $stage
+if ($app.GetReferencedAssemblies().Name -contains 'Microsoft.Web.WebView2.Wpf') {
+    $timing = Join-Path $release 'Timing'
+    if (Test-Path (Join-Path $timing 'vendor')) { throw 'Store builds must omit private evaluation modules.' }
+    foreach ($item in 'python.exe','studio.py','engine.py','web\index.html') {
+        if (-not (Test-Path (Join-Path $timing $item))) { throw "Missing timing runtime file $item" }
+    }
+    Copy-Item $timing $stage -Recurse -Exclude '*.pyc','__pycache__'
+    foreach ($item in 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll','WebView2Loader.dll','WebView2-LICENSE.txt','WebView2-NOTICE.txt') {
+        Copy-Item (Join-Path $release $item) $stage
+    }
+}
 Copy-Item (Join-Path $PSScriptRoot '..\..\LICENSE.md') $stage
 Copy-Item (Join-Path $PSScriptRoot "TimeCardControlCenter\Store\$guide") (Join-Path $stage 'QuickStart.txt')
 if($PackagedBroker){
@@ -76,6 +87,20 @@ try{
             $w=[int]($source.Width*$scale);$h=[int]($source.Height*$scale)
             $graphics.DrawImage($source,[int](($size-$w)/2),[int](($size-$h)/2),$w,$h)
             $bitmap.Save((Join-Path $stage "Assets\Logo$size.png"),[Drawing.Imaging.ImageFormat]::Png)
+        }finally{$graphics.Dispose();$bitmap.Dispose()}
+    }
+    # Start uses the tile assets. Provide native pixel sizes for taskbar and app-list icons.
+    foreach($size in @(16,20,24,32,40,48,64,96,128,256)){
+        $bitmap=New-Object Drawing.Bitmap $size,$size
+        $graphics=[Drawing.Graphics]::FromImage($bitmap)
+        try{
+            $graphics.Clear([Drawing.Color]::Transparent)
+            $graphics.InterpolationMode=[Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $graphics.PixelOffsetMode=[Drawing.Drawing2D.PixelOffsetMode]::Half
+            $graphics.DrawImage($source,0,0,$size,$size)
+            foreach($iconVariant in @('','_altform-unplated')){
+                $bitmap.Save((Join-Path $stage "Assets\Logo44.targetsize-$size$iconVariant.png"),[Drawing.Imaging.ImageFormat]::Png)
+            }
         }finally{$graphics.Dispose();$bitmap.Dispose()}
     }
 }finally{$source.Dispose()}

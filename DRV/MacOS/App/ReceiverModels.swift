@@ -2,6 +2,146 @@
 
 import Foundation
 
+// Read-only receiver telemetry. All consumers validate checksum, payload shape,
+// message version, and freshness before presenting these as live values.
+struct ReceiverSurvey: Equatable, Sendable {
+    let source: String
+    let duration: UInt32
+    let observations: UInt32
+    let accuracyMeters: Double
+    let valid: Bool
+    let active: Bool
+    init?(frame: TimeCardUBXFrame) {
+        guard frame.checksumValid, Int(frame.length) == frame.payload.count else { return nil }
+        let p = frame.payload
+        if frame.messageClass == 0x0d && frame.messageID == 4 {
+            guard p.count == 28, p[24] <= 1, p[25] <= 1 else { return nil }
+            source = "TIM-SVIN"; duration = ReceiverWire.u32(p, 0); observations = ReceiverWire.u32(p, 20)
+            accuracyMeters = sqrt(Double(ReceiverWire.u32(p, 16))) / 1_000
+            valid = p[24] == 1; active = p[25] == 1
+        } else if frame.messageClass == 1 && frame.messageID == 0x3b {
+            guard p.count == 40, p[0] == 0, p[36] <= 1, p[37] <= 1 else { return nil }
+            source = "NAV-SVIN"; duration = ReceiverWire.u32(p, 8); observations = ReceiverWire.u32(p, 32)
+            accuracyMeters = Double(ReceiverWire.u32(p, 28)) / 10_000
+            valid = p[36] == 1; active = p[37] == 1
+        } else { return nil }
+    }
+    var summary: String {
+        "\(source): \(active ? "surveying" : "inactive"), position \(valid ? "valid" : "not valid"), \(duration) s, \(observations) observations, 3D estimate \(String(format: "%.3f", accuracyMeters)) m."
+    }
+}
+
+struct ReceiverIdentity: Sendable {
+    let software: String
+    let hardware: String
+    let extensions: [String]
+    var module: String? { extensions.first { $0.hasPrefix("MOD=") }.map { String($0.dropFirst(4)) } }
+    var supportsF9Configuration: Bool { module?.hasPrefix("ZED-F9") == true }
+    init?(frame: TimeCardUBXFrame) {
+        let p = frame.payload
+        guard frame.checksumValid, frame.messageClass == 10, frame.messageID == 4,
+              p.count >= 40, p.count <= 4_096, (p.count - 40) % 30 == 0 else { return nil }
+        func field(_ range: Range<Int>) -> String {
+            String(decoding: p[range].prefix { $0 != 0 }.filter { (32...126).contains($0) }, as: UTF8.self)
+                .trimmingCharacters(in: .whitespaces)
+        }
+        software = field(0..<30); hardware = field(30..<40)
+        extensions = stride(from: 40, to: p.count, by: 30).map { field($0..<($0 + 30)) }.filter { !$0.isEmpty }
+    }
+    var summary: String {
+        (["Software \(software), hardware \(hardware)."] + extensions).joined(separator: "\n")
+    }
+}
+
+enum ReceiverWire {
+    static func u16(_ p: [UInt8], _ i: Int) -> UInt16 { UInt16(p[i]) | UInt16(p[i + 1]) << 8 }
+    static func u32(_ p: [UInt8], _ i: Int) -> UInt32 { (0..<4).reduce(0) { $0 | UInt32(p[i + $1]) << ($1 * 8) } }
+    static func packet(_ cls: UInt8, _ id: UInt8, _ payload: [UInt8]) -> [UInt8] {
+        let body = [cls, id, UInt8(payload.count & 255), UInt8(payload.count >> 8)] + payload
+        var a: UInt8 = 0, b: UInt8 = 0
+        for byte in body { a &+= byte; b &+= a }
+        return [0xb5, 0x62] + body + [a, b]
+    }
+    static let surveyKeys: [UInt32] = [0x20030001, 0x40030010, 0x40030011]
+    static var surveyQuery: [UInt8] {
+        packet(6, 0x8b, [0, 0, 0, 0] + surveyKeys.flatMap { key in (0..<4).map { UInt8((key >> ($0 * 8)) & 255) } })
+    }
+}
+
+struct ReceiverSurveyConfiguration: Equatable, Sendable {
+    let mode: UInt8
+    let minimumSeconds: UInt32
+    let accuracyLimitMeters: Double
+    init?(frame: TimeCardUBXFrame) {
+        let p = frame.payload
+        guard frame.checksumValid, Int(frame.length) == p.count, frame.messageClass == 6,
+              frame.messageID == 0x8b, p.count >= 4, p[0] == 1, p[1] == 0 else { return nil }
+        var values: [UInt32: UInt32] = [:], i = 4
+        while i < p.count {
+            guard i + 4 <= p.count else { return nil }
+            let key = ReceiverWire.u32(p, i); i += 4
+            guard ReceiverWire.surveyKeys.contains(key), values[key] == nil else { return nil }
+            let n = key == ReceiverWire.surveyKeys[0] ? 1 : 4
+            guard i + n <= p.count else { return nil }
+            values[key] = n == 1 ? UInt32(p[i]) : ReceiverWire.u32(p, i); i += n
+        }
+        guard let mode = values[0x20030001], mode <= 2, let duration = values[0x40030010],
+              let accuracy = values[0x40030011] else { return nil }
+        self.mode = UInt8(mode); minimumSeconds = duration; accuracyLimitMeters = Double(accuracy) / 10_000
+    }
+}
+
+struct ReceiverRFBlock: Identifiable, Equatable, Sendable {
+    let id: Int
+    let antenna: UInt8
+    let power: UInt8
+    let jamming: UInt8
+    let indicator: UInt8
+    var antennaText: String { [0: "Initializing", 1: "Unknown", 2: "OK", 3: "Short circuit", 4: "Open circuit"][Int(antenna)] ?? "Unknown (\(antenna))" }
+    var powerText: String { [0: "Off", 1: "On", 2: "Unknown"][Int(power)] ?? "Unknown (\(power))" }
+    var jammingText: String { ["Unknown", "OK", "Warning", "Critical"][Int(jamming)] }
+    var summary: String { "RF \(id): antenna \(antennaText), power \(powerText), interference \(jammingText), indicator \(indicator)/255" }
+    static func decode(_ frame: TimeCardUBXFrame) -> [Self]? {
+        let p = frame.payload
+        guard frame.checksumValid, Int(frame.length) == p.count, frame.messageClass == 10, frame.messageID == 0x38,
+              p.count >= 4, p[0] == 0, p.count == 4 + Int(p[1]) * 24 else { return nil }
+        return (0..<Int(p[1])).map { n in
+            let i = 4 + 24 * n
+            return Self(id: Int(p[i]), antenna: p[i+2], power: p[i+3], jamming: p[i+1] & 3, indicator: p[i+16])
+        }
+    }
+}
+
+struct LiveReceiverState: Sendable {
+    struct Entry: Sendable { let frame: TimeCardUBXFrame; let received: Double }
+    private(set) var entries: [UInt16: Entry] = [:]
+    static let supported: Set<UInt16> = [0x0107, 0x0135, 0x013b, 0x0d04, 0x0a04, 0x0a38, 0x0d01, 0x068b]
+    mutating func ingest(_ frame: TimeCardUBXFrame, at time: Double) {
+        let key = UInt16(frame.messageClass) << 8 | UInt16(frame.messageID)
+        guard Self.supported.contains(key) else { return }
+        guard time.isFinite, time >= 0, frame.checksumValid, Int(frame.length) == frame.payload.count else { entries[key] = nil; return }
+        entries[key] = Entry(frame: frame, received: time)
+    }
+    func frame(_ key: UInt16, at now: Double) -> TimeCardUBXFrame? {
+        guard let entry = entries[key], now.isFinite, now >= entry.received,
+              now - entry.received <= (key == 0x0a04 || key == 0x068b ? 35 : 3) else { return nil }
+        return entry.frame
+    }
+    // Refresh slow metadata before its 35-second validity deadline. A failed
+    // refresh must still expire; this does not extend measurement freshness.
+    func metadataRefreshDue(_ key: UInt16, at now: Double) -> Bool {
+        guard key == 0x0a04 || key == 0x068b else { return false }
+        guard let entry = entries[key], now.isFinite, now >= entry.received else { return true }
+        return now - entry.received >= 20
+    }
+    func survey(at now: Double) -> ReceiverSurvey? {
+        [UInt16(0x0d04), 0x013b].compactMap { key -> (ReceiverSurvey, Double)? in
+            guard let frame = frame(key, at: now), let survey = ReceiverSurvey(frame: frame) else { return nil }
+            return (survey, entries[key]!.received)
+        }.max { $0.1 < $1.1 }?.0
+    }
+}
+
 struct TimeCardUBXPoll: Identifiable, Equatable, Sendable {
     let label: String
     let messageClass: UInt8
@@ -13,6 +153,7 @@ struct TimeCardUBXPoll: Identifiable, Equatable, Sendable {
         TimeCardUBXPoll(label: "MON-VER", messageClass: 0x0a, messageID: 0x04),
         TimeCardUBXPoll(label: "MON-HW", messageClass: 0x0a, messageID: 0x09),
         TimeCardUBXPoll(label: "MON-HW2", messageClass: 0x0a, messageID: 0x0b),
+        TimeCardUBXPoll(label: "MON-RF", messageClass: 0x0a, messageID: 0x38),
         TimeCardUBXPoll(label: "NAV-STATUS", messageClass: 0x01, messageID: 0x03),
         TimeCardUBXPoll(label: "NAV-PVT", messageClass: 0x01, messageID: 0x07),
         TimeCardUBXPoll(label: "NAV-DOP", messageClass: 0x01, messageID: 0x04),
@@ -22,6 +163,7 @@ struct TimeCardUBXPoll: Identifiable, Equatable, Sendable {
         TimeCardUBXPoll(label: "NAV-TIMELS", messageClass: 0x01, messageID: 0x26),
         TimeCardUBXPoll(label: "NAV-SAT", messageClass: 0x01, messageID: 0x35),
         TimeCardUBXPoll(label: "NAV-SVIN", messageClass: 0x01, messageID: 0x3b),
+        TimeCardUBXPoll(label: "TIM-SVIN", messageClass: 0x0d, messageID: 0x04),
         TimeCardUBXPoll(label: "TIM-TP", messageClass: 0x0d, messageID: 0x01),
     ]
 
@@ -148,6 +290,9 @@ struct TimeCardUBXFrame: Identifiable, Equatable, Sendable {
         case (0x0A, 0x04): "MON-VER"
         case (0x0A, 0x09): "MON-HW"
         case (0x0A, 0x0B): "MON-HW2"
+        case (0x0A, 0x38): "MON-RF"
+        case (0x0D, 0x04): "TIM-SVIN"
+        case (0x06, 0x8B): "CFG-VALGET"
         case (0x0D, 0x01): "TIM-TP"
         default: "UBX"
         }
@@ -173,6 +318,10 @@ struct TimeCardUBXFrame: Identifiable, Equatable, Sendable {
             return navSATSummary
         case (0x01, 0x3B):
             return navSVINSummary
+        case (0x0D, 0x04):
+            return ReceiverSurvey(frame: self)?.summary ?? "Invalid TIM-SVIN payload."
+        case (0x0A, 0x38):
+            return ReceiverRFBlock.decode(self)?.map(\.summary).joined(separator: "; ") ?? "Invalid MON-RF payload."
         case (0x06, 0x08):
             return cfgRateSummary
         case (0x0A, 0x04):
@@ -386,7 +535,7 @@ struct TimeCardUBXFrame: Identifiable, Equatable, Sendable {
             return "NAV-SVIN payload is shorter than expected."
         }
         let duration = Self.readUInt32(payload, at: 8)
-        let observations = Self.readUInt32(payload, at: 12)
+        let observations = Self.readUInt32(payload, at: 32)
         let meanAcc = Double(Self.readUInt32(payload, at: 28)) / 10_000
         let valid = payload[36] != 0
         let active = payload[37] != 0
@@ -411,12 +560,7 @@ struct TimeCardUBXFrame: Identifiable, Equatable, Sendable {
     }
 
     private var monVersionSummary: String {
-        guard payload.count >= 40 else {
-            return "MON-VER payload is shorter than expected."
-        }
-        let software = Self.cString(payload[0..<30])
-        let hardware = Self.cString(payload[30..<40])
-        return "Software \(software), hardware \(hardware)."
+        ReceiverIdentity(frame: self)?.summary ?? "MON-VER payload is malformed or incomplete."
     }
 
     private var monHWSummary: String {

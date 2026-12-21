@@ -89,6 +89,20 @@ TimeCardEvtIoDeviceControl(WDFQUEUE queue, WDFREQUEST request,
         break;
     }
 
+    case IOCTL_TIMECARD_GET_PTM:
+    {
+        TIMECARD_PTM *output;
+
+        status = TimeCardGetOutput(request, sizeof(*output),
+                                   (PVOID *)&output);
+        if (NT_SUCCESS(status)) {
+            status = TimeCardGetPtm(WdfIoQueueGetDevice(queue), context, output);
+            if (NT_SUCCESS(status))
+                information = sizeof(*output);
+        }
+        break;
+    }
+
     case IOCTL_TIMECARD_UART_CONFIGURE:
     {
         TIMECARD_UART_CONFIG *input;

@@ -10,9 +10,9 @@ card before requesting any change.
 Choose a different connection when the data source changes.
 
 - For Linux network interfaces, PTP roles and clock comparisons, use
-  [Timing host](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/Software/TimingStudio/native/README.md) in the desktop preview.
+  [Timing host](../../Software/TimingStudio/native/README.md) in the desktop preview.
 - For read-only iPhone or iPad monitoring, pair the
-  [mobile gateway](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/iOS/README.md#connect-a-real-host).
+  [mobile gateway](../iOS/README.md#connect-a-real-host).
   SSH credentials stay on the gateway computer.
 
 ## Hardware hosts
@@ -86,7 +86,7 @@ connecting to use supported actions. Review the target, then type `APPLY`.
 Choose **Cancel review** to discard it and resume monitoring. Expired reviews
 are canceled automatically; removed cards disable configuration controls.
 
-**macOS development app:** Open [Time Card Studio build 97](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/MacOS/README.md)
+**macOS development app:** Open [Time Card Studio build 97](../MacOS/README.md)
 and choose **Remote Time Card**. Select the helper for the host operating
 system. The separate Remote app and `macOS-cross-platform.patch` were for
 build 89. The Mac App Store target excludes SSH mode.

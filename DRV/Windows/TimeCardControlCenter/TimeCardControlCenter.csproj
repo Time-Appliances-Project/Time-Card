@@ -41,10 +41,22 @@
     <DebugSymbols>false</DebugSymbols>
     <IntermediateOutputPath>obj\Portable\</IntermediateOutputPath>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(TimingRuntime)' != ''">
+    <DefineConstants>$(DefineConstants);STUDIO_TIMING</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TimingRuntime)' != ''">
+    <Compile Include="TimingWorkspace.cs" />
+    <Reference Include="Microsoft.Web.WebView2.Core"><HintPath>$(TimingRuntime)\Microsoft.Web.WebView2.Core.dll</HintPath><Private>True</Private></Reference>
+    <Reference Include="Microsoft.Web.WebView2.Wpf"><HintPath>$(TimingRuntime)\Microsoft.Web.WebView2.Wpf.dll</HintPath><Private>True</Private></Reference>
+    <Content Include="$(TimingRuntime)\WebView2-*.txt"><Link>%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+    <Content Include="$(TimingRuntime)\WebView2Loader.dll"><Link>WebView2Loader.dll</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+    <Content Include="$(TimingRuntime)\Timing\**\*"><Link>Timing\%(RecursiveDir)%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+  </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <Reference Include="System.ServiceProcess" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Runtime.Serialization" />
@@ -69,6 +81,9 @@
       <SubType>Designer</SubType>
     </Page>
     <Compile Include="BrokerAccess.cs" />
+    <Compile Include="ClockDiscipline.cs" />
+    <Compile Include="WindowsClockSlew.cs" />
+    <Compile Include="MainWindow.ClockDiscipline.cs" />
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
     </Compile>
@@ -154,12 +169,10 @@
     <Resource Include="..\assets\subsystem-icons\timecard-sma.png"><Link>Assets\timecard-sma.png</Link></Resource>
     <Resource Include="..\assets\subsystem-icons\timecard-timing.png"><Link>Assets\timecard-timing.png</Link></Resource>
     <Resource Include="..\assets\subsystem-icons\timecard-tod.png"><Link>Assets\timecard-tod.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_black.png"><Link>Assets\imu-cube\logo_black.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_blue.png"><Link>Assets\imu-cube\logo_blue.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_green.png"><Link>Assets\imu-cube\logo_green.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_purple.png"><Link>Assets\imu-cube\logo_purple.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_yellow.png"><Link>Assets\imu-cube\logo_yellow.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_red.png"><Link>Assets\imu-cube\logo_red.png</Link></Resource>
+    <Compile Include="TimeCardModel.cs" />
+    <EmbeddedResource Include="..\..\Models\TimeCard.mesh"><LogicalName>TimeCard.Model.TimeCard.mesh</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\Models\TimeCardFront.jpg"><LogicalName>TimeCard.Model.TimeCardFront.jpg</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\Models\TimeCardBack.jpg"><LogicalName>TimeCard.Model.TimeCardBack.jpg</LogicalName></EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

@@ -11,7 +11,7 @@ using Microsoft.Win32;
 
 namespace TimeCardControlCenter
 {
-    internal static class Tests
+    internal static partial class Tests
     {
         private static int count;
         private static void Check(bool value, string name)
@@ -23,7 +23,7 @@ namespace TimeCardControlCenter
         private static void Main(string[] args)
         {
             if (args.Length == 2) { Limited(args[0], args[1]); return; }
-            Check(BrokerProtocol.Operations.Length == 61, "all ABI operations classified");
+            Check(BrokerProtocol.Operations.Length == 62, "all ABI operations classified");
             foreach (BrokerOperation operation in BrokerProtocol.Operations)
             {
                 Check(BrokerProtocol.FindCode(operation.Code) == operation, "unique canonical command");
@@ -58,8 +58,19 @@ namespace TimeCardControlCenter
                 typeof(HardwareBrokerService).GetMethod("OnShutdown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(stoppedService, null);
             count++; // Shutdown must not call RequestAdditionalTime outside a pending SCM operation.
             CheckClientSchemas();
+            CheckClocks();
+            if (args.Length == 1 && args[0] == "--offline")
+            {
+                Console.WriteLine("PASS {0} offline broker checks", count);
+                return;
+            }
             string sid = WindowsIdentity.GetCurrent().User.Value;
             const string policy = @"SOFTWARE\TimeCard\HardwareBroker";
+            // The integration fixture owns a disposable machine policy.
+            // Never enter its cleanup scope on a configured workstation.
+            using (RegistryKey existing = Registry.LocalMachine.OpenSubKey(policy))
+                if (existing != null)
+                    throw new InvalidOperationException("Existing hardware policy. Use --offline or a clean test VM.");
             try
             {
                 Check(BrokerServer.EvaluateAccess(false, BrokerProtocol.PackageFamily, sid) == BrokerAccess.Read, "missing grant is read only");
@@ -134,6 +145,7 @@ namespace TimeCardControlCenter
                 BrokerAccess read = BrokerAccess.Read, configure = BrokerAccess.Configure, maintain = BrokerAccess.Maintain;
                 verify(1, configure, () => client.SetClockUtc(1700000000, 0));
                 verify(2, read, () => client.GetSnapshot());
+                verify(62, read, () => client.ReadPtm());
                 verify(3, read, () => client.GetEstimatedClockTimeUtc());
                 verify(4, configure, () => client.ConfigureUart(0, 115200));
                 verify(5, configure, () => client.ReadUart(0, 32, 100));

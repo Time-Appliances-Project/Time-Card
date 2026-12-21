@@ -90,6 +90,15 @@ import Foundation
             }
         }
         let wire = packet(0x21, baseline.0) + packet(0x20, baseline.1) + packet(0x26, baseline.2)
+        var acquisition = ReceiverAcquisitionState()
+        acquisition.ingest(wire, lineStatus: 0, at: 10)
+        precondition(acquisition.assessment(at: 10).qualified)
+        acquisition.ingest([], lineStatus: 2, at: 11)
+        precondition(!acquisition.assessment(at: 11).qualified)
+        acquisition.ingest(wire, lineStatus: 0, at: 12)
+        precondition(!acquisition.assessment(at: 13.99).qualified, "A complete post-fault epoch cannot bypass the clean interval")
+        precondition(acquisition.assessment(at: 14).qualified)
+        precondition(!acquisition.assessment(at: 15.001).qualified, "Recovery does not bypass evidence expiration")
         for split in 0...wire.count {
             var framer = LiveUBXFramer()
             let decoded = framer.feed(Array(wire.prefix(split))) + framer.feed(Array(wire.dropFirst(split)))

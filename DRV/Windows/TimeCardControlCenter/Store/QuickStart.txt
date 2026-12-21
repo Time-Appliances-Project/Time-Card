@@ -122,3 +122,7 @@ The signed driver supports symmetric periodic output. Unsupported native timing
 operations remain disabled. With a hypervisor active, output requires the
 updated hardware broker (1.56 or later). Verify absolute start times with
 an external reference. Studio leaves Windows boot settings unchanged.
+
+Open Clock for live phase and frequency graphs. Start with Monitor only. Virtual clock follows the selected card inside Studio. Check card time minus UTC first. Windows frequency adjustment requires an elevated standalone build.
+
+Open Timing workspace to build and measure designs offline. Linux host access uses your existing SSH configuration. Start in read-only mode.

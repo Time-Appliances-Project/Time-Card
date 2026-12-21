@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <key>com.apple.developer.driverkit</key>
+    <true/>
+    <key>com.apple.developer.driverkit.transport.pci</key>
+    <array>
+        <dict>
+            <key>IOPCIPrimaryMatch</key>
+            <string>0x04001d9b 0x100818d4 0xa0001ad7 0x0400ad5a 0x0410ad5a 0x10082163</string>
+        </dict>
+    </array>
+</dict>
+</plist>

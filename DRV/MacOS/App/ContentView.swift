@@ -5,11 +5,20 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-private enum ControlCenterPage: String, CaseIterable, Identifiable {
+private enum SMADirectionColors {
+    static let input = Color.blue
+    static let output = Color(red: 1, green: 2.0 / 3.0, blue: 0)
+}
+
+enum ControlCenterPage: String, CaseIterable, Identifiable {
     case overview = "Overview"
+    case workspace = "Timing workspace"
+    case timeFlow = "Time Flow"
+    case dynamics = "System Dynamics"
     case clock = "Precision Clock"
     case timeSync = "Time Synchronization"
     case atomic = "Atomic Clock"
+    case observatory = "Precision Observatory"
     case gnss = "GNSS"
     case uart = "UART and NMEA"
     case sma = "SMA Routing"
@@ -42,9 +51,13 @@ private enum ControlCenterPage: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .overview: "gauge.with.dots.needle.67percent"
+        case .workspace: "point.3.filled.connected.trianglepath.dotted"
+        case .timeFlow: "arrow.triangle.branch"
+        case .dynamics: "point.3.connected.trianglepath.dotted"
         case .clock: "clock.badge.checkmark"
         case .timeSync: "clock.arrow.2.circlepath"
         case .atomic: "atom"
+        case .observatory: "waveform.path.ecg.rectangle"
         case .gnss: "location.north.line"
         case .uart: "terminal"
         case .sma: "cable.connector"
@@ -65,13 +78,39 @@ private enum ControlCenterPage: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @EnvironmentObject private var driverManager: DriverManager
     @EnvironmentObject private var monitor: TimeCardMonitor
+    @EnvironmentObject private var remote: RemoteCardMonitor
+    #if !APP_STORE
+    @EnvironmentObject private var timingSession: TimingSession
+    #endif
+    @State private var connectionWarning = false
     @State private var selectedPage: ControlCenterPage = .initialPage
     @StateObject private var deviceLab = DeviceLabMonitor()
     @StateObject private var timeSync = TimeSyncMonitor()
+    @StateObject private var observatory = PrecisionObservatory()
 
+    private var visiblePages: [ControlCenterPage] {
+        #if APP_STORE
+        return ControlCenterPage.allCases.filter { $0 != .workspace }
+        #else
+        return ControlCenterPage.allCases
+        #endif
+    }
     var body: some View {
+        VStack(spacing: 0) {
+            if RemoteConnectionPreferences.available {
+                RemoteConnectionBar { selected in
+                    if selected {
+                        guard monitor.suspendLocalForRemote() else { connectionWarning = true; return }
+                        deviceLab.bind(monitor)
+                        remote.setSelected(true)
+                    } else {
+                        remote.setSelected(false)
+                        monitor.resumeLocal()
+                    }
+                }
+            }
         NavigationSplitView {
-            List(ControlCenterPage.allCases, selection: $selectedPage) { page in
+            List(visiblePages, selection: $selectedPage) { page in
                 Label(page.rawValue, systemImage: page.systemImage)
                     .tag(page)
             }
@@ -80,15 +119,30 @@ struct ContentView: View {
             .navigationSplitViewColumnWidth(min: 210, ideal: 235)
         } detail: {
             Group {
+                if remote.selected && selectedPage != .workspace {
+                    RemoteControlCenterView(page: selectedPage)
+                } else {
                 switch selectedPage {
                 case .overview:
-                    OverviewView()
+                    OverviewView(navigate: { selectedPage = $0 })
+                case .workspace:
+                    #if APP_STORE
+                    OverviewView(navigate: { selectedPage = $0 })
+                    #else
+                    TimingWorkspace(session: timingSession)
+                    #endif
+                case .timeFlow:
+                    LocalTimeFlowView()
+                case .dynamics:
+                    ScrollView { ClockDynamicsView().padding(22) }
                 case .clock:
                     PrecisionClockView()
                 case .timeSync:
                     TimeSyncView()
                 case .atomic:
                     AtomicClockView()
+                case .observatory:
+                    PrecisionObservatoryView(observatory: observatory)
                 case .gnss:
                     GNSSWorkspaceView()
                 case .uart:
@@ -116,14 +170,38 @@ struct ContentView: View {
                 case .driver:
                     DriverView()
                 }
+                }
             }
             .navigationTitle(selectedPage.rawValue)
-            .disabled(monitor.profileOperationInProgress || monitor.peripheralOperationInProgress ||
-                      (monitor.timeReferenceSessionInProgress && selectedPage != .timeSync))
+            #if !APP_STORE
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("OpenTimingWorkspace"))) { _ in
+                selectedPage = .workspace
+            }
+            #endif
+            .disabled(selectedPage != .workspace && selectedPage != .timeFlow && selectedPage != .dynamics && (monitor.profileOperationInProgress || (monitor.peripheralOperationInProgress && selectedPage != .observatory && selectedPage != .atomic) ||
+                      (monitor.timeReferenceSessionInProgress && selectedPage != .timeSync && selectedPage != .gnss && selectedPage != .telemetry && selectedPage != .observatory)))
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !remote.selected && monitor.externalIOBusy {
+                    Label("Another Time Card process owns peripheral/configuration I/O. Local peripheral polling is paused; core telemetry remains available.", systemImage: "network")
+                        .font(.callout).padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.regularMaterial)
+                }
+                if !remote.selected && monitor.timeReferenceSessionInProgress && selectedPage != .gnss && selectedPage != .timeSync {
+                    HStack(spacing: 12) {
+                        Label("GNSS reception is active. Other hardware controls and sensor polling are paused.", systemImage: "antenna.radiowaves.left.and.right")
+                            .font(.callout)
+                        Spacer()
+                        Button("Open GNSS") { selectedPage = .gnss }
+                        Button(timeSync.stopping ? "Stopping…" : "Stop Receiver") { timeSync.stop() }
+                            .disabled(timeSync.stopping)
+                    }
+                    .padding(12)
+                    .background(.regularMaterial)
+                }
+            }
             .background(ControlCenterBackground())
             .toolbar {
                 ToolbarItemGroup {
-                    if monitor.services.count > 1 {
+                    if !remote.selected && monitor.services.count > 1 {
                         Picker(
                             "Time Card",
                             selection: Binding(
@@ -139,21 +217,30 @@ struct ContentView: View {
                     }
 
                     Button {
-                        monitor.refresh()
+                        if remote.selected { Task { await remote.refresh() } }
+                        else { monitor.refresh() }
                     } label: {
                         Label("Refresh", systemImage: "arrow.clockwise")
                     }
                     .help("Refresh Time Card telemetry")
                     .keyboardShortcut("r", modifiers: .command)
+                    .disabled(remote.selected && (!remote.connected || remote.busy || remote.editing))
                 }
             }
+        }
+        }
+        .alert("Local hardware is busy", isPresented: $connectionWarning) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Stop active GNSS, atomic, serial or configuration operations, then try switching again. A short sensor or telemetry read may also need a moment to finish.")
         }
         .environmentObject(deviceLab)
         .environmentObject(timeSync)
         .onReceive(monitor.$snapshot) { _ in timeSync.bind(monitor) }
         .onChange(of: monitor.state) { _, _ in timeSync.bind(monitor) }
         .onChange(of: monitor.selectedServiceID) { _, _ in timeSync.bind(monitor) }
-        .onReceive(monitor.$snapshot) { _ in deviceLab.bind(monitor) }
+        .onChange(of: monitor.lastUpdated) { _, _ in deviceLab.bind(monitor) }
+        .onAppear { deviceLab.bind(monitor) }
         .onChange(of: monitor.state) { _, _ in deviceLab.bind(monitor) }
         .onChange(of: monitor.selectedServiceID) { _, _ in deviceLab.bind(monitor) }
         .onChange(of: selectedPage) { _, page in
@@ -164,6 +251,7 @@ struct ContentView: View {
 
 private struct OverviewView: View {
     @EnvironmentObject private var monitor: TimeCardMonitor
+    let navigate: (ControlCenterPage) -> Void
 
     var body: some View {
         ScrollView {
@@ -249,67 +337,11 @@ private struct OverviewView: View {
 
                     SamplingWindowChart()
 
-                    ControlCenterPanel(
-                        title: "Control workspaces",
-                        subtitle: "Windows Control Center feature map on macOS"
-                    ) {
-                        LazyVGrid(
-                            columns: [
-                                GridItem(.adaptive(minimum: 185), spacing: 12)
-                            ],
-                            spacing: 12
-                        ) {
-                            WorkspaceTile(
-                                "Precision Clock",
-                                "Live",
-                                "PHC read, set, cross timestamp",
-                                "clock.badge.checkmark",
-                                .green
-                            )
-                            WorkspaceTile(
-                                "GNSS",
-                                snapshot.capabilityNames.contains("ToD")
-                                    ? "Partial" : "Gated",
-                                "ToD live, u-blox backend pending",
-                                "location.north.line",
-                                .cyan
-                            )
-                            WorkspaceTile(
-                                "SMA",
-                                snapshot.capabilityNames.contains("SMA")
-                                    ? "Live" : "Gated",
-                                "Route fabric readback and guarded writes",
-                                "cable.connector",
-                                .orange
-                            )
-                            WorkspaceTile(
-                                "FPGA",
-                                "Gated",
-                                "Core contract and controls next",
-                                "cpu",
-                                .purple
-                            )
-                            WorkspaceTile(
-                                "Sensors",
-                                snapshot.capabilityNames.contains("Sensors")
-                                    ? "Live" : "Gated",
-                                "Environmental telemetry and IMU gap tracking",
-                                "gyroscope",
-                                .pink
-                            )
-                            WorkspaceTile(
-                                "Flash",
-                                "Gated",
-                                "SPI flash safety ABI next",
-                                "externaldrive.badge.timemachine",
-                                .red
-                            )
-                        }
-                    }
+                    workspaceDirectory
 
                     ControlCenterPanel(
                         title: "macOS port status",
-                        subtitle: "Safe Control Center deployment"
+                        subtitle: "Safe Studio deployment"
                     ) {
                         Label(
                             "The dashboard reads card identity, clock status, "
@@ -321,8 +353,8 @@ private struct OverviewView: View {
                         .foregroundStyle(.secondary)
 
                         Label(
-                            "ABI v2 does not expose a trusted UTC-to-TAI "
-                                + "offset, so raw card time is not labeled UTC "
+                            "The current driver does not qualify the PHC epoch "
+                                + "against receiver UTC, so raw card time is not labeled UTC "
                                 + "and is not presented as a clock offset.",
                             systemImage: "info.circle"
                         )
@@ -330,10 +362,55 @@ private struct OverviewView: View {
                     }
                 } else {
                     MonitorUnavailableView()
+                    workspaceDirectory
                 }
             }
             .padding(24)
         }
+    }
+}
+
+private extension OverviewView {
+    var workspaceDirectory: some View {
+        ControlCenterPanel(title: "Control workspaces", subtitle: "Open a workspace. Ready means the interface is available, not that timing is qualified.") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
+                workspace(.clock, capability("Clock read"), "PHC readback, source selection and guarded controls", .cyan)
+                workspace(.timeSync, "Read-only", "Receiver UTC evidence and system time diagnostics", .indigo)
+                workspace(.atomic, atomicAvailability, "SA53 identity, alarms, automatic telemetry and reviewed controls", .mint)
+                workspace(.observatory, "Analysis", "Phase records, drift, stability and time-interval error", .purple)
+                workspace(.gnss, (monitor.snapshot?.supportsUARTWrite == true || monitor.snapshot?.todTelemetryAvailable == true) ? "Partial" : "Gated",
+                          "Live receiver session, sky map, survey-in and PPS metadata", .blue)
+                workspace(.uart, "Laboratory", "Persistent serial sessions, framing, captures and replay", .teal)
+                workspace(.sma, capability("SMA"), "Blue inputs, amber outputs and exact function readback", SMADirectionColors.output)
+                workspace(.i2c, capability("LEDs"), "Automatic front-panel LEDs, RGB readback and I2C tools", .orange)
+                workspace(.sensors, capability("Sensors"), "Environmental telemetry, automatic IMU and 3D orientation", .pink)
+                workspace(.telemetry, "Analysis", "Charts, sampling statistics, recordings and exports", .cyan)
+                workspace(.timing, monitor.snapshot?.supportsPPS == true ? "Partial" : "Gated", "PPS engines and supported counters; synthesis remains gated", .mint)
+                workspace(.fpga, "Gated", "FPGA block inventory and exact-image readiness", .purple)
+                workspace(.operations, "Tools", "Native profiles, Windows XML migration and diagnostics", .indigo)
+                workspace(.subsystems, "Map", "Board topology and feature readiness", .teal)
+                workspace(.flash, "Protected", "Flash inventory; firmware writes remain disabled", .red)
+                workspace(.hardware, capability("Clock read"), "PCI identity, register map and advertised capabilities", .secondary)
+                workspace(.driver, "Tools", "Driver status, approval and lifecycle controls", .blue)
+            }
+        }
+    }
+    var atomicAvailability: String {
+        guard let snapshot = monitor.snapshot else { return "Gated" }
+        return snapshot.supportsUARTWrite && [1, 2, 6].contains(snapshot.boardProfile) ? "Ready" : "Gated"
+    }
+    func capability(_ name: String) -> String {
+        monitor.snapshot?.capabilityNames.contains(name) == true ? "Ready" : "Gated"
+    }
+    func workspace(_ page: ControlCenterPage, _ state: String, _ detail: String, _ color: Color) -> some View {
+        Button { navigate(page) } label: {
+            WorkspaceTile(page.rawValue, state, detail, page.systemImage, color)
+                .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .help("Open " + page.rawValue)
+        .accessibilityLabel("Open " + page.rawValue)
+        .accessibilityValue(state + ". " + detail)
     }
 }
 
@@ -458,7 +535,7 @@ private struct PrecisionClockView: View {
                         Label(
                             "Set the Time Card PHC from macOS system time. "
                                 + "This mirrors the safe one-shot Windows "
-                                + "Control Center action and leaves macOS time "
+                                + "Studio action and leaves macOS time "
                                 + "unchanged.",
                             systemImage: "arrow.right.circle"
                         )
@@ -505,7 +582,10 @@ private struct GNSSWorkspaceView: View {
             VStack(alignment: .leading, spacing: 18) {
                 ControlCenterHeader()
 
+                LiveReceiverDashboard()
+
                 if let snapshot = monitor.snapshot {
+                    DisclosureGroup("FPGA summary registers (separate from live receiver data)") {
                     HStack(spacing: 14) {
                         MetricCard(
                             title: "GNSS fix",
@@ -606,7 +686,7 @@ private struct GNSSWorkspaceView: View {
 
                     ControlCenterPanel(
                         title: "Receiver feature coverage",
-                        subtitle: "Windows Control Center parity map"
+                        subtitle: "Windows Studio parity map"
                     ) {
                         VStack(spacing: 10) {
                             FeatureRow(
@@ -635,15 +715,16 @@ private struct GNSSWorkspaceView: View {
                             )
                             FeatureRow(
                                 name: "Sky map and constellation view",
-                                state: "Backend pending",
-                                note: "Needs UBX-NAV-SAT samples from the receiver stream."
+                                state: "Available",
+                                note: "Start the live receiver session above to decode NAV-SAT directly, even when FPGA satellite summary registers are absent."
                             )
                             FeatureRow(
-                                name: "Survey-in and fixed-position controls",
-                                state: "Backend pending",
-                                note: "Needs a write-gated receiver configuration ABI with persistence warnings."
+                                name: "Survey-in status and configuration readback",
+                                state: "Available",
+                                note: "TIM-SVIN and NAV-SVIN status are shown above. F9 configuration readback is read-only; persistent survey/fixed-position changes still require guarded implementation."
                             )
                         }
+                    }
                     }
                 } else {
                     MonitorUnavailableView()
@@ -1643,7 +1724,7 @@ private struct UARTWorkspaceView: View {
     }
 
     private var uartHeaderText: String {
-        "The macOS Control Center now enumerates native serial devices through "
+        "The macOS Studio now enumerates native serial devices through "
             + "IOKit and can read the Time Card FPGA UART streams through "
             + "DriverKit ABI v8/v9 when the active driver advertises UART capability."
     }
@@ -2793,7 +2874,7 @@ struct ReceiverStreamSummaryView: View {
     }
 }
 
-private struct ReceiverSatelliteSkyMapView: View {
+struct ReceiverSatelliteSkyMapView: View {
     let signals: [ReceiverSatelliteSignal]
 
     private var plottableSignals: [ReceiverSatelliteSignal] {
@@ -3094,6 +3175,26 @@ private struct I2CAndLEDView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 ControlCenterHeader()
+
+                ControlCenterPanel(title: "Automatic LEDs", subtitle: "Startup and connection policy") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle("Automatically manage GNSS and SMA LEDs", isOn: Binding(
+                            get: { monitor.automaticLEDEnabled },
+                            set: { monitor.setAutomaticLEDEnabled($0) }
+                        ))
+                        .toggleStyle(.switch)
+                        .disabled(monitor.automaticLEDBusy)
+                        Text(monitor.automaticLEDMessage)
+                            .font(.callout)
+                            .textSelection(.enabled)
+                        Text("Enabled by default when the app connects. This preference is saved. Turn it off to use manual colors or presets. Updates pause during serial reception and resume when it stops.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("SMA inputs are blue. Outputs are amber and disabled pins are dim amber. GNSS is green for a valid fix, amber while searching or when status is unknown, and red for confirmed loss of fix. A fix alone cannot establish UTC accuracy.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
                 if let snapshot = monitor.snapshot {
                     HStack(spacing: 14) {
@@ -3542,7 +3643,7 @@ private struct I2CAndLEDView: View {
     }
 
     private var ledActionDisabled: Bool {
-        monitor.i2cOperationInProgress ||
+        monitor.automaticLEDEnabled || monitor.i2cOperationInProgress ||
             monitor.snapshot?.capabilityNames.contains("LEDs") != true
     }
 
@@ -3809,12 +3910,9 @@ private struct LEDPolicyPreset: Identifiable {
         if snapshot?.gnssTelemetryAvailable == true {
             state = "Live"
             detail = "GNSS LEDs follow decoded receiver fix and satellite-valid state."
-        } else if snapshot?.clockInSync == true {
-            state = "Fallback"
-            detail = "GNSS summary is absent, so the preset uses clock sync as the health signal."
         } else {
-            state = "Ready"
-            detail = "GNSS summary is absent; preset applies amber waiting colors until live fix evidence arrives."
+            state = "Unknown"
+            detail = "The GNSS summary is unavailable. The indicator stays amber even if the card clock is synchronized."
         }
 
         return LEDPolicyPreset(
@@ -3826,7 +3924,7 @@ private struct LEDPolicyPreset: Identifiable {
             swatches: [
                 LEDPolicySwatch("Fix", .green),
                 LEDPolicySwatch("Search", .orange),
-                LEDPolicySwatch("Fault", .red),
+                LEDPolicySwatch("No fix", .red),
             ],
             accent: .yellow,
             prominent: false
@@ -3837,7 +3935,7 @@ private struct LEDPolicyPreset: Identifiable {
         let presentRoutes = routes.filter(\.isPresent)
         let detail = presentRoutes.isEmpty
             ? "SMA routes have not been sampled yet; run refresh or self-test first."
-            : "\(presentRoutes.count) SMA route(s) will map input blue, output green, disabled dim amber."
+            : "\(presentRoutes.count) SMA route(s) will map input blue, output amber, disabled dim amber."
         return LEDPolicyPreset(
             id: "sma",
             title: "SMA direction",
@@ -3845,8 +3943,8 @@ private struct LEDPolicyPreset: Identifiable {
             detail: detail,
             buttonTitle: "Apply SMA Policy",
             swatches: [
-                LEDPolicySwatch("Input", .blue),
-                LEDPolicySwatch("Output", .green),
+                LEDPolicySwatch("Input", SMADirectionColors.input),
+                LEDPolicySwatch("Output", SMADirectionColors.output),
                 LEDPolicySwatch("Off", .orange.opacity(0.45)),
             ],
             accent: .orange,
@@ -3866,7 +3964,10 @@ private struct LEDPolicyPreset: Identifiable {
             detail: "Applies GNSS health plus SMA direction colors in one verified pass.",
             buttonTitle: "Apply All LED Policy",
             swatches: [
-                LEDPolicySwatch("GNSS", snapshot?.clockInSync == true ? .green : .orange),
+                LEDPolicySwatch("GNSS", snapshot.map {
+                    let plan = TimeCardLEDPolicy.gnssPlans(for: $0)[0]
+                    return plan.red == 0 ? Color.green : (plan.green == 0 ? .red : .orange)
+                } ?? .orange),
                 LEDPolicySwatch("SMA", routeCount == 0 ? .secondary : .blue),
                 LEDPolicySwatch("Readback", .mint),
             ],
@@ -4106,7 +4207,7 @@ private enum MacWorkspace: String {
         case .fpga:
             "Windows exposes NMEA, PPS, IRIG-B, DCF77, ToD parser, timestamp, and advanced clock cores."
         case .sensors:
-            "Windows reads Meta and Celestica environmental sensors and fitted BNO055 or BNO08x IMU telemetry."
+            "Windows reads Meta, Celestica and WiWi environmental sensors and fitted BNO055 or BNO08x IMU telemetry."
         case .i2c:
             "Windows provides known-device probes, full I2C discovery, EEPROM/register tools, mux routing, and LED control."
         case .flash:
@@ -4372,7 +4473,7 @@ private struct SensorDashboardView: View {
                         Text(
                             "This Time Card profile did not advertise the Sensors "
                                 + "capability through the active DriverKit ABI. The "
-                                + "Control Center keeps this as unavailable instead "
+                                + "Studio keeps this as unavailable instead "
                                 + "of showing fabricated zero readings."
                         )
                         .foregroundStyle(.secondary)
@@ -4418,7 +4519,7 @@ private struct SensorDashboardView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text(
-                        "The macOS Control Center now reads the Celestica "
+                        "The macOS Studio now reads the Celestica "
                             + "fixed-channel environmental stack, carries "
                             + "ICP-10100 factory OTP calibration, and supports "
                             + "BNO08x/BNO055 fused motion without treating "
@@ -4895,8 +4996,7 @@ private struct SMARouteCard: View {
     @EnvironmentObject private var monitor: TimeCardMonitor
     let connector: UInt32
     let route: TimeCardSMARoute?
-    @State private var direction: TimeCardSMADirection = .disabled
-    @State private var function: UInt32 = 0
+    @State private var draft = TimeCardSMADraft()
 
     var body: some View {
         ControlCenterPanel(
@@ -4905,7 +5005,7 @@ private struct SMARouteCard: View {
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    StatusPill(route?.direction.label ?? "Not queried", routeColor)
+                    StatusPill(route?.isDisabled == true ? "Disabled" : (route?.direction.label ?? "Not queried"), routeColor)
                     if route?.isFixedDirection == true {
                         StatusPill("Fixed direction", .secondary)
                     }
@@ -4927,19 +5027,16 @@ private struct SMARouteCard: View {
 
                 Divider()
 
-                Picker("Direction", selection: $direction) {
+                Picker("Direction", selection: Binding(get: { draft.direction }, set: { draft.selectDirection($0) })) {
                     ForEach(TimeCardSMADirection.allCases) { item in
                         Text(item.label).tag(item)
                     }
                 }
                 .disabled(route?.isFixedDirection == true)
-                .onChange(of: direction) { _, newValue in
-                    function = TimeCardSMACatalog.functions(for: newValue).first?.id ?? 0
-                }
 
-                if direction != .disabled {
-                    Picker("Function", selection: $function) {
-                        ForEach(TimeCardSMACatalog.functions(for: direction)) { item in
+                if draft.direction != .disabled {
+                    Picker("Function", selection: $draft.function) {
+                        ForEach(draft.functions) { item in
                             Text(item.label).tag(item.id)
                         }
                     }
@@ -4949,19 +5046,18 @@ private struct SMARouteCard: View {
                 Button("Apply Route") {
                     monitor.setSMARoute(
                         connector: connector,
-                        direction: direction,
-                        function: function
+                        direction: draft.direction,
+                        function: draft.function
                     )
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(
-                    monitor.commandInProgress ||
-                        route == nil ||
-                        (route?.isFixedDirection == true &&
-                         direction != route?.direction) ||
-                        (route?.isFixedFunction == true &&
-                         function != route?.function)
+                    monitor.commandInProgress || !draft.canApply(to: route)
                 )
+                if route?.isFixedDirection == true && route?.isFixedFunction == true {
+                    Text("This FPGA image fixes the direction and function. Readback is shown without an editable route.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .onAppear(perform: syncState)
@@ -4975,24 +5071,17 @@ private struct SMARouteCard: View {
     }
 
     private var routeColor: Color {
-        switch route?.direction {
-        case .input: .cyan
-        case .output: .green
+        if route?.isPresent == false || route?.isDisabled == true { return .secondary }
+        return switch route?.direction {
+        case .input: SMADirectionColors.input
+        case .output: SMADirectionColors.output
         case .disabled: .secondary
         case nil: .orange
         }
     }
 
     private func syncState() {
-        guard let route else { return }
-        direction = route.direction
-        function = route.function
-        if direction != .disabled &&
-            !TimeCardSMACatalog.functions(for: direction).contains(
-                where: { $0.id == function }
-            ) {
-            function = TimeCardSMACatalog.functions(for: direction).first?.id ?? 0
-        }
+        draft.load(route)
     }
 }
 
@@ -5032,7 +5121,7 @@ private struct TelemetryStudioView: View {
                     FeatureRow(
                         name: "Vibration history",
                         state: lab.motionRunning ? "Sampling" : "Stopped",
-                        note: "Start in Sensors and IMU. Uses actual gravity-compensated reports, with CSV/JSON export."
+                        note: "Starts automatically on connection. Manage in Sensors and IMU; uses actual gravity-compensated reports, with CSV/JSON export."
                     )
                     FeatureRow(
                         name: "CSV and JSON export",
@@ -6639,7 +6728,7 @@ private struct ConfigurationProfilePlannerView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(
-                    "Profiles mirror the Windows Control Center catalog. "
+                    "Profiles mirror the Windows Studio catalog. "
                         + "This view is intentionally read-only until each "
                         + "write path has readback, rollback, and persistence "
                         + "warnings."
@@ -6861,7 +6950,7 @@ private struct TimeCardTopologyDiagramView: View {
                 topologyNode(
                     title: "macOS service",
                     state: hasCapability("Clock set") ? "Ready" : "Read-only",
-                    detail: "Control Center and future discipline daemon",
+                    detail: "Studio and future discipline daemon",
                     color: hasCapability("Clock set") ? .teal : .secondary
                 )
             }
@@ -7277,7 +7366,7 @@ private struct TimeCardFPGACoreReadiness: Identifiable {
                 snapshot?.supportsPPS == true ? "Ready" : (connected ? "ABI needed" : "Waiting"),
                 snapshot?.supportsPPS == true
                     ? "ABI v12 queries PPS core versions and exposes only supported width, polarity, delay and status fields."
-                    : "Requires ABI v12 and the verified Meta/Celestica register map.",
+                    : "Requires ABI v12 and the verified Meta, Celestica or WiWi register map.",
                 "Configure in Generators. PPS edge timestamps and phase measurement remain separate work.",
                 "waveform.path.ecg"
             ),
@@ -7600,6 +7689,14 @@ private struct TimeCardBoardVariantCompatibility: Identifiable {
                 liveCoverage: "PHC, ToD, SMA, I2C, LEDs, sensors",
                 note: "Uses the upstream Linux ADVA X1 PCI identity and fixed map."
             ),
+            row(
+                id: 6,
+                name: "WiWi Time Card (Rev 02)",
+                pciIdentity: "2163:1008",
+                registerMap: "Revision 02 LitePCIe, subsystem 10ee:0007",
+                liveCoverage: "PHC, ToD, SMA, I2C, LEDs, sensors, IMU, UART",
+                note: "Uses the R4006 map. Native Mac hardware validation is pending."
+            ),
         ]
     }
 
@@ -7706,6 +7803,7 @@ private struct HardwareView: View {
                         InfoRow(label: "Orolia/Safran ART", value: "1ad7:a000")
                         InfoRow(label: "ADVA Time Card", value: "ad5a:0400")
                         InfoRow(label: "ADVA Time Card X1", value: "ad5a:0410")
+                        InfoRow(label: "WiWi Time Card (Rev 02)", value: "2163:1008")
                     }
 
                     ControlCenterPanel(
@@ -7795,7 +7893,7 @@ private struct DriverView: View {
 
                 ControlCenterPanel(
                     title: "Safety policy",
-                    subtitle: "Control Center defaults"
+                    subtitle: "Studio defaults"
                 ) {
                     Label(
                         "Monitoring is read-only and never changes either clock.",
@@ -8004,7 +8102,7 @@ struct ControlCenterHeader: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Time Card Control Center")
+                Text("Time Card Studio")
                     .font(.system(.caption, design: .rounded).weight(.bold))
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)

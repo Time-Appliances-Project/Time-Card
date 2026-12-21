@@ -145,6 +145,19 @@
 #define IOCTL_TIMECARD_CLOCK_ADVANCED_SET \
     TIMECARD_IOCTL(61, FILE_READ_ACCESS | FILE_WRITE_ACCESS)
 
+/* Optional read-only extension. RootNs is a PCIe root counter, never UTC. */
+#define IOCTL_TIMECARD_GET_PTM TIMECARD_IOCTL(62, FILE_READ_ACCESS)
+typedef struct _TIMECARD_PTM {
+    unsigned __int64 CardNs;
+    unsigned __int64 RootNs;
+    unsigned __int64 RequestStart100ns;
+    unsigned __int64 RequestEnd100ns;
+    unsigned __int64 T4Ns;
+    unsigned __int64 MasterNs;
+    unsigned __int64 RoundTripNs;
+    unsigned __int64 ResponderNs;
+} TIMECARD_PTM;
+
 #define TIMECARD_ABI_VERSION 15u
 #define TIMECARD_LAYOUT_MSI  1u
 #define TIMECARD_LAYOUT_MSIX 2u

@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Opt-in overlay. Existing Debug/Release configurations are unchanged.
+// SDK conditions keep host entitlements out of the embedded DriverKit target.
+CODE_SIGN_ENTITLEMENTS[sdk=macosx*] = App/TimeCardAppStore.entitlements
+CODE_SIGN_ENTITLEMENTS[sdk=driverkit*] = Driver/TimeCardAppStoreDriver.entitlements
+ENABLE_APP_SANDBOX[sdk=macosx*] = YES
+ENABLE_HARDENED_RUNTIME = YES
+ENABLE_USER_SELECTED_FILES[sdk=macosx*] = readwrite
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*] = $(inherited) APP_STORE
+// Keep the sandboxed app on the current Studio build.
+CURRENT_PROJECT_VERSION[sdk=macosx*] = 97
+ENABLE_APP_SANDBOX[sdk=driverkit*] = YES

@@ -43,6 +43,19 @@ enum TimeCardClientTests {
             systemTimeAfterNanoseconds: 10_900
         )
 
+        let wiwi = TimeCardDeviceSnapshot(
+            service: .init(id: 7), abiVersion: 12, driverVersion: 2,
+            vendorID: 0x2163, deviceID: 0x1008, pciRevision: 2, boardProfile: 6,
+            layout: 2, advertisedMSIXVectors: 64, barSize: 0x04000000,
+            clockOffset: 0x03000000, todOffset: 0x03050000, capabilities: 0x1fff,
+            validFields: 7, clockVersion: 0x01080000, clockStatus: 1, clockSelect: 1,
+            todVersion: 0, todStatus: 0, utcStatus: 0, leap: 0, gnssStatus: 0,
+            satellites: 0, cardSeconds: 10, cardNanoseconds: 5,
+            systemTimeBeforeNanoseconds: 1, systemTimeAfterNanoseconds: 10)
+        precondition(wiwi.boardName == "WiWi Time Card (Rev 02)" && wiwi.pciIdentity == "2163:1008")
+        precondition(wiwi.supportsUARTWrite && wiwi.supportsFrequency && wiwi.supportsPPS)
+        precondition(wiwi.capabilityNames.contains("Fused IMU") && !wiwi.gnssTelemetryAvailable)
+
         precondition(snapshot.boardName == "Meta/Facebook Time Card")
         precondition(snapshot.pciIdentity == "1d9b:0400")
         precondition(snapshot.layoutName == "Classic")

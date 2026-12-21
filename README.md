@@ -190,11 +190,11 @@ where the hardware is installed.
 | --- | --- |
 | Use a local card on Windows 11 x64 | Install [Time Card Studio](https://apps.microsoft.com/detail/9NQJ789T89VQ) and follow the [hardware setup guide](DRV/Windows/README.md#download-and-install). Demo mode works without a card. |
 | Measure motherboard timing on Windows | Open **TGPIO Control Panel**. Check [board and installer support](DRV/Windows/TimeCardControlCenter/TGPIO.md) first. No PCIe Time Card is required. |
-| Use a Mac | See the [macOS guide](DRV/MacOS/README.md) for local DriverKit access and the [Studio development build](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/MacOS/README.md) for remote access and timing tools. |
+| Use a Mac | See the [macOS guide](DRV/MacOS/README.md) for local DriverKit access, remote cards and timing experiments in one app. |
 | Connect to a card on another computer | Choose [Remote Time Card](DRV/Remote/README.md) and use the host’s SSH helper. Start with read-only access. |
-| Monitor from an iPhone or iPad | Build the [SwiftUI companion](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/iOS/README.md) for iOS or iPadOS 17 or later. Try Demo or pair a read-only gateway to view live clocks and GNSS data. |
+| Monitor from an iPhone or iPad | Build the [SwiftUI companion](DRV/iOS/README.md) for iOS or iPadOS 17 or later. Try Demo or pair a read-only gateway to view live clocks and GNSS data. |
 
-The [development branch](https://github.com/Time-Appliances-Project/Time-Card/tree/studio/timing-workbench) contains the mobile
+This development branch contains the mobile
 app, the two-sided desktop model and the integrated timing workspace. Check the
 release notes for the features included in each published package.
 
@@ -214,14 +214,14 @@ mounting vary by card.
 
 ## Timing workspace
 
-In a desktop build with the [timing engine](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/Software/TimingStudio/native/README.md),
+In a desktop build with the [timing engine](Software/TimingStudio/native/README.md),
 start offline in **Designer**. Wire a synthetic clock to a filter and a plot,
 then compare PI, linear regression and Kalman controllers in **Servo lab**.
 For live PHC comparisons, connect **Timing host** to a Linux machine over SSH
 and inspect **Clocks & ports** before enabling control. Export traces in
 **Logbook** before switching hosts.
 
-The [measurement guide](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/Software/TimingStudio/MEASUREMENTS.md)
+The [measurement guide](Software/TimingStudio/MEASUREMENTS.md)
 covers phase error, wander, packet captures and reports. Sync packet spacing
 alone cannot establish end-to-end PPS accuracy.
 
@@ -262,7 +262,7 @@ observations, receiver epochs and leap-second information. Check the
 [trusted-time results](DRV/MacOS/docs/TRUSTED-TIME.md) before interpreting raw
 PHC readings as UTC. System-clock steering remains disabled on macOS.
 
-The [build 97 development guide](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/MacOS/README.md)
+The [build 97 development guide](DRV/MacOS/README.md)
 covers local cards, **Remote Time Card** and **Timing workspace** in one app.
 The [earlier hardware gallery](DRV/MacOS/docs/screenshots/README.md) records
 Intel Mac Pro tests under the former Control Center name.

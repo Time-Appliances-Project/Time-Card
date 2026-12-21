@@ -1,9 +1,43 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 import Foundation
 
+// View-scoped, read-only polling. No write or action is ever retried by this policy.
+struct SA53RefreshPolicy {
+    static let preferenceKey = "automaticSA53RefreshEnabled"
+    private(set) var nextAttempt = 0.0
+    static func enabled(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: preferenceKey) as? Bool ?? true
+    }
+    mutating func reset() { nextAttempt = 0 }
+    func mayAttempt(enabled: Bool, supported: Bool, busy: Bool, reviewing: Bool, at now: Double) -> Bool {
+        enabled && supported && !busy && !reviewing && now.isFinite && now >= 0 && now >= nextAttempt
+    }
+    mutating func finished(success: Bool, at now: Double) {
+        nextAttempt = now + (success ? 5 : 30)
+    }
+}
+
 enum AtomicClockError: LocalizedError {
     case invalid(String)
     var errorDescription: String? { if case .invalid(let message) = self { return message }; return nil }
+}
+
+// Only exact observed rejections of optional fields belong in availability
+// details. Timeouts, corrupt replies and missing safety telemetry stay visible.
+struct SA53TelemetryDiagnostics {
+    let optionalRejections: [String]
+    let warnings: [String]
+    init(_ messages: [String]) {
+        let optional: Set<String> = ["pn?", "TotalRuntime", "TotalLocktime", "LaserTempSet",
+            "OscTuning", "OvenCurrent", "DCSignal", "DisciplineTuning"]
+        func isOptionalRejection(_ message: String) -> Bool {
+            guard let colon = message.firstIndex(of: ":"), optional.contains(String(message[..<colon])) else { return false }
+            let reason = String(message[message.index(after: colon)...])
+            return [" SA53 rejected the command, C3 error 1", " SA53 rejected the command, C3 error 100"].contains(reason)
+        }
+        optionalRejections = messages.filter(isOptionalRejection)
+        warnings = messages.filter { !isOptionalRejection($0) }
+    }
 }
 
 struct SA53Snapshot: Codable, Sendable {
@@ -12,10 +46,25 @@ struct SA53Snapshot: Codable, Sendable {
     let values: [String: String]
     let warnings: [String]
     var isSA5x: Bool { values["device?"]?.lowercased().contains("sa5") == true }
+    func isFresh(at now: Date) -> Bool { (0...15).contains(now.timeIntervalSince(capturedAt)) }
+    func canReviewControls(at now: Date) -> Bool {
+        isSA5x && values["serial?"]?.isEmpty == false && (0...120).contains(now.timeIntervalSince(capturedAt))
+    }
     var phaseMeasurement: Double? {
         guard boolean("PpsInDetected") == true, boolean("JamSyncing") == false,
               boolean("Disciplining") == true || boolean("PhaseMetering") == true else { return nil }
         return number("Phase")
+    }
+    var phaseQualification: String {
+        guard let pps = boolean("PpsInDetected") else { return "PPS input status is unavailable; phase is withheld." }
+        guard pps else { return "No PPS input detected; phase is withheld." }
+        guard let jam = boolean("JamSyncing") else { return "Jam-sync status is unavailable; phase is withheld." }
+        guard !jam else { return "Jam sync is active; phase is withheld until it completes." }
+        guard boolean("Disciplining") == true || boolean("PhaseMetering") == true else {
+            return "Neither disciplining nor phase metering is confirmed active; phase is withheld."
+        }
+        guard number("Phase") != nil else { return "Phase telemetry is unavailable." }
+        return "PPS present, jam sync inactive, and discipline or phase-metering mode confirmed. Diagnostic phase only."
     }
     var alarmDescription: String {
         guard let alarm = integer("Alarms"), alarm >= 0, alarm <= UInt32.max else { return "Alarm state unavailable" }
@@ -82,8 +131,11 @@ struct SA53Parameter: Identifiable, Sendable {
 }
 
 enum SA53C3 {
+    // DS50002938G section 4.1.1: echoed sequence numbers are #01 through #FF.
+    static func nextSequence(after previous: UInt8) -> UInt8 { previous == .max ? 1 : previous + 1 }
     static func checksum(_ bytes: some Sequence<UInt8>) -> UInt8 { bytes.reduce(0, ^) }
     static func request(_ command: String, sequence: UInt8) throws -> [UInt8] {
+        guard sequence != 0 else { throw AtomicClockError.invalid("C3 sequence-matched requests require a sequence from 01 through FF.") }
         guard !command.isEmpty, command.utf8.count <= 220,
               command.utf8.allSatisfy({ $0 >= 0x21 && $0 <= 0x7e && !Array("{}[]|#".utf8).contains($0) }) else {
             throw AtomicClockError.invalid("Invalid C3 command.")

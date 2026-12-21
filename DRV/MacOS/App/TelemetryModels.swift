@@ -10,11 +10,12 @@ struct TimeCardTelemetrySample: Identifiable, Codable, Equatable, Sendable {
     let clockInSync: Bool?
     let seenSatellites: Int?
     let lockedSatellites: Int?
+    let gnssSource: String?
     let temperaturesCelsius: [String: Double]
 
     init(timestamp: Date, serviceID: String, samplingWindowNanoseconds: Double,
          clockInSync: Bool?, seenSatellites: Int?, lockedSatellites: Int?,
-         temperaturesCelsius: [String: Double]) {
+         temperaturesCelsius: [String: Double], gnssSource: String? = nil) {
         self.id = UUID()
         self.timestamp = timestamp
         self.serviceID = serviceID
@@ -22,6 +23,7 @@ struct TimeCardTelemetrySample: Identifiable, Codable, Equatable, Sendable {
         self.clockInSync = clockInSync
         self.seenSatellites = seenSatellites
         self.lockedSatellites = lockedSatellites
+        self.gnssSource = gnssSource
         self.temperaturesCelsius = temperaturesCelsius.filter { $0.value.isFinite }
     }
 }
@@ -118,7 +120,7 @@ enum TimeCardTelemetryExport {
         let sensorNames = Array(Set(samples.flatMap { $0.temperaturesCelsius.keys })).sorted()
         var rows = [ReceiverCaptureDocument.csv([
             "timestamp_utc", "service_id", "sampling_window_ns", "clock_in_sync",
-            "satellites_seen", "satellites_locked",
+            "satellites_seen", "satellites_locked", "gnss_source",
         ] + sensorNames.map { "temperature_celsius:\($0)" })]
         rows += samples.map { sample in
             ReceiverCaptureDocument.csv([
@@ -127,6 +129,7 @@ enum TimeCardTelemetryExport {
                 sample.clockInSync.map { $0 ? "true" : "false" } ?? "",
                 sample.seenSatellites.map(String.init) ?? "",
                 sample.lockedSatellites.map(String.init) ?? "",
+                sample.gnssSource ?? "",
             ] + sensorNames.map { sample.temperaturesCelsius[$0].map { String($0) } ?? "" })
         }
         return rows.joined(separator: "\r\n") + "\r\n"

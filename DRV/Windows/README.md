@@ -34,11 +34,18 @@ Use [Remote Time Card](../Remote/README.md) to monitor a card over SSH.
 Choose the host OS, verify its helper path and select the card. The client
 needs no local driver. Configuration requires separate review.
 
-The [desktop preview](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/DRV/Windows/TimeCardControlCenter/README.md)
-adds a [two-sided IMU model](../../README.md#3d-time-card) and a
-[timing workspace](https://github.com/Time-Appliances-Project/Time-Card/blob/studio/timing-workbench/Software/TimingStudio/native/README.md)
-for offline experiments and Linux timing hosts. See the
-[Windows app guide](TimeCardControlCenter/README.md) for controls and diagnostics.
+The [Studio 1.57 development build](TimeCardControlCenter/README.md)
+includes the [two-sided IMU model](../../README.md#3d-time-card).
+Builds with the [timing engine](../../Software/TimingStudio/native/README.md)
+can also run offline experiments and connect to Linux timing hosts.
+
+## Continuous clock discipline
+
+Open **Clock** with a local card. Monitor compares card time with Windows. Virtual clock runs a PI loop inside Studio. Check the signed whole-second offset (card minus UTC) before starting. Do not assume a particular TAI offset. Graphs show corrected source minus target and the commanded frequency adjustment. Only the elevated standalone app offers Windows UTC slewing. It requires PHC lock, a stopped Windows Time service, a short measurement bracket and an initial offset within 100 ms. It never steps the clock. Do not use another time controller at the same time. Stop the loop before exiting. After an abnormal exit, verify Windows time service and adjustment state independently.
+
+**Prefer PTM** explicitly reports PHC midpoint fallback. **Require PTM** refuses fallback. The WiWi Rev02 PCIe requester is an unqualified driver experiment. The lab host became unresponsive during testing. The default driver build returns unsupported without touching the requester. Do not enable the qualification build on production equipment. The signed 1.52 driver remains unchanged.
+
+See [Timing workspace](../../Software/TimingStudio/native/README.md) for offline experiments and remote Linux clock management.
 
 ## Driver and firmware compatibility
 
@@ -813,12 +820,13 @@ specific NACK, BME280,
 BMP280, and INA219 reads are retried as a STOP-terminated register-pointer write
 followed by a bounded read. These devices retain their register pointer across
 STOP; the fallback leaves the existing repeated-START path in place for every
-device that accepts it.
-
-Studio shows heading, roll and pitch alongside the 3D view. The
-[desktop preview](../../README.md#3d-time-card) uses a two-sided reference
-card. Earlier builds display a cube. A display rotation on a board without
-an IMU is illustrative. Check the numeric readings for live measurements.
+device that accepts it. The sensor quaternion rotates a 3D Time Card with photographic front and rear
+surfaces, a metal bracket and five SMA ports. Drag to orbit the view and
+double-click to reset it. The reference card shows the sensor frame. Component
+layout and mounting orientation can vary by board. Isolated invalid readings
+hold the previous pose. Three consecutive valid zero readings accept identity.
+Accelerated local sessions show a labeled rotation when there is no IMU.
+Remote and software sessions redraw the model on demand.
 The Sensors workspace samples automatically and replaces its former manual
 refresh control with a rolling 60-second acquisition-latency graph, including
 the current and minimum/maximum sensor-read time.
