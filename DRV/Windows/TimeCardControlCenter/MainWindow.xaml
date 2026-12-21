@@ -1200,30 +1200,76 @@
                                 </StackPanel>
                             </Grid>
 
-                            <UniformGrid Grid.Row="1" Columns="4" Margin="0,26,0,22">
-                                <Border Style="{StaticResource MetricPanel}"><StackPanel>
-                                    <TextBlock x:Name="AtomicLockLabelText" Text="PHYSICS LOCK" Style="{StaticResource Label}" />
-                                    <TextBlock x:Name="AtomicLockText" Text="-" Style="{StaticResource MetricValue}" Margin="0,8,0,5" />
-                                    <TextBlock x:Name="AtomicLockDetailText" Text="Awaiting SA53" Foreground="{DynamicResource MutedBrush}" />
-                                </StackPanel></Border>
-                                <Border Style="{StaticResource MetricPanel}"><StackPanel>
-                                    <TextBlock x:Name="AtomicTemperatureLabelText" Text="TEMPERATURE" Style="{StaticResource Label}" />
-                                    <TextBlock x:Name="AtomicTemperatureText" Text="-" Style="{StaticResource MetricValue}" Margin="0,8,0,5" />
-                                    <TextBlock x:Name="AtomicTemperatureDetailText" Text="Baseplate must remain ≤ 75 °C" Foreground="{DynamicResource MutedBrush}" />
-                                </StackPanel></Border>
-                                <Border Style="{StaticResource MetricPanel}"><StackPanel>
-                                    <TextBlock x:Name="AtomicSupplyLabelText" Text="POWER SUPPLY" Style="{StaticResource Label}" />
-                                    <TextBlock x:Name="AtomicSupplyText" Text="-" Style="{StaticResource MetricValue}" Margin="0,8,0,5" />
-                                    <TextBlock x:Name="AtomicSupplyDetailText" Text="SA53 input telemetry" Foreground="{DynamicResource MutedBrush}" />
-                                </StackPanel></Border>
-                                <Border Style="{StaticResource Panel}"><StackPanel>
-                                    <TextBlock x:Name="AtomicAlarmLabelText" Text="ACTIVE ALARMS" Style="{StaticResource Label}" />
-                                    <TextBlock x:Name="AtomicAlarmText" Text="-" Style="{StaticResource MetricValue}" Margin="0,8,0,5" />
-                                    <TextBlock x:Name="AtomicAlarmDetailText" Text="Alarm word pending" Foreground="{DynamicResource MutedBrush}"
-                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=Text}" />
-                                </StackPanel></Border>
-                            </UniformGrid>
+                            <StackPanel Grid.Row="1">
+                                <Border x:Name="AtomicLoopPanel" Visibility="Collapsed" Background="#0B1729" BorderBrush="#274963" BorderThickness="1"
+                                        CornerRadius="14" Padding="6" Margin="0,20,0,0">
+                                    <StackPanel>
+                                        <Image x:Name="AtomicLoopImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <DockPanel Margin="14,8,14,10">
+                                            <ToggleButton x:Name="AtomicLoopDetails" DockPanel.Dock="Right" Margin="18,0,0,0"
+                                                          Content="How it works" Foreground="#4ADAFF" Cursor="Hand">
+                                                <ToggleButton.Template>
+                                                    <ControlTemplate TargetType="ToggleButton">
+                                                        <Border Background="Transparent" Padding="4">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <ContentPresenter VerticalAlignment="Center" />
+                                                                <Path x:Name="Arrow" Data="M 0 0 L 4 4 L 8 0" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                                      Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsChecked" Value="True">
+                                                                <Setter TargetName="Arrow" Property="Data" Value="M 0 4 L 4 0 L 8 4" />
+                                                            </Trigger>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </ToggleButton.Template>
+                                            </ToggleButton>
+                                            <TextBlock x:Name="AtomicLoopStatus" Foreground="#EDF6FF" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        </DockPanel>
+                                        <TextBlock x:Name="AtomicLoopExplanation" TextWrapping="Wrap" Margin="14,0,14,12"
+                                                   Foreground="#CDDDEF" LineHeight="21">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsChecked, ElementName=AtomicLoopDetails}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+                                <UniformGrid Columns="4" Margin="0,18,0,22">
+                                    <Border Style="{StaticResource MetricPanel}"><StackPanel>
+                                        <TextBlock x:Name="AtomicLockLabelText" Text="PHYSICS LOCK" Style="{StaticResource Label}" />
+                                        <TextBlock x:Name="AtomicLockText" Text="-" Style="{StaticResource MetricValue}" Margin="0,8,0,5" />
+                                        <TextBlock x:Name="AtomicLockDetailText" Text="Awaiting SA53" Foreground="{DynamicResource MutedBrush}" />
+                                    </StackPanel></Border>
+                                    <Border Style="{StaticResource MetricPanel}"><StackPanel>
+                                        <TextBlock x:Name="AtomicTemperatureLabelText" Text="TEMPERATURE" Style="{StaticResource Label}" />
+                                        <TextBlock x:Name="AtomicTemperatureText" Text="-" Style="{StaticResource MetricValue}" Margin="0,8,0,5" />
+                                        <TextBlock x:Name="AtomicTemperatureDetailText" Text="Baseplate must remain ≤ 75 °C" Foreground="{DynamicResource MutedBrush}" />
+                                    </StackPanel></Border>
+                                    <Border Style="{StaticResource MetricPanel}"><StackPanel>
+                                        <TextBlock x:Name="AtomicSupplyLabelText" Text="POWER SUPPLY" Style="{StaticResource Label}" />
+                                        <TextBlock x:Name="AtomicSupplyText" Text="-" Style="{StaticResource MetricValue}" Margin="0,8,0,5" />
+                                        <TextBlock x:Name="AtomicSupplyDetailText" Text="SA53 input telemetry" Foreground="{DynamicResource MutedBrush}" />
+                                    </StackPanel></Border>
+                                    <Border Style="{StaticResource Panel}"><StackPanel>
+                                        <TextBlock x:Name="AtomicAlarmLabelText" Text="ACTIVE ALARMS" Style="{StaticResource Label}" />
+                                        <TextBlock x:Name="AtomicAlarmText" Text="-" Style="{StaticResource MetricValue}" Margin="0,8,0,5" />
+                                        <TextBlock x:Name="AtomicAlarmDetailText" Text="Alarm word pending" Foreground="{DynamicResource MutedBrush}"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=Text}" />
+                                    </StackPanel></Border>
+                                </UniformGrid>
 
+                            </StackPanel>
                             <Grid Grid.Row="2">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="0.9*" /><ColumnDefinition Width="1.1*" /></Grid.ColumnDefinitions>
                                 <Border Style="{StaticResource Panel}" Margin="0,0,18,0">

@@ -421,6 +421,7 @@ namespace TimeCardControlCenter
 #endif
             if (productSettings.DemoMode)
             {
+                SelectAtomicLoop(false);
                 CardSelector.Text = "Demo telemetry (no hardware)";
                 UpdateDeviceSelectionControls();
                 SetConnectionState(true, "Demo telemetry", false);
@@ -2843,6 +2844,7 @@ namespace TimeCardControlCenter
                 catch (Exception ex)
                 {
                     AtomicConnectionText.Text = "MRO-50 UNAVAILABLE";
+                    AtomicLoopStatus.Text = "Reference diagram · Refresh failed";
                     AtomicConnectionText.Foreground =
                         (Brush)FindResource("DangerBrush");
                     Log("mRO-50 refresh failed: " + ex.Message);
@@ -2890,6 +2892,7 @@ namespace TimeCardControlCenter
             catch (Exception ex)
             {
                 AtomicConnectionText.Text = "SA53 UNAVAILABLE";
+                AtomicLoopStatus.Text = "Reference diagram · Refresh failed";
                 AtomicConnectionText.Foreground = (Brush)FindResource("DangerBrush");
                 Log("SA53 refresh failed: " + ex.Message);
                 if (showError)
@@ -2904,8 +2907,48 @@ namespace TimeCardControlCenter
             }
         }
 
+        // Read-only schematic. Use the same snapshots as the metric tiles and
+        // never treat the example waveforms as measured clock outputs.
+        private bool? atomicLoopArt;
+        private void SelectAtomicLoop(bool art)
+        {
+            if (atomicLoopArt == art) return;
+            string file = art ? "Mro50Loop.png" : "Sa53Loop.png";
+            using (Stream stream = typeof(MainWindow).Assembly.GetManifestResourceStream("TimeCard.Model." + file))
+            {
+                var image = new System.Windows.Media.Imaging.BitmapImage();
+                image.BeginInit();
+                image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                image.StreamSource = stream;
+                image.EndInit();
+                image.Freeze();
+                AtomicLoopImage.Source = image;
+            }
+            atomicLoopArt = art;
+            AtomicLoopPanel.Visibility = Visibility.Visible;
+            AtomicLoopStatus.Text = "Reference diagram · No clock reading";
+            AtomicLoopExplanation.Text = art ?
+                "The crystal drives a microwave synthesizer. The servo looks for a dip in light passing through the rubidium cell and corrects the crystal frequency. The ART FPGA provides fine and coarse adjustment. The 10 MHz output can be present before lock." :
+                "A modulated laser probes the rubidium vapor. The photodiode feeds the servo that steers the crystal. The clock divides its 10 MHz reference to produce 1 PPS. Internal lock and discipline to an external PPS are independent indications.";
+            System.Windows.Automation.AutomationProperties.SetName(AtomicLoopImage,
+                (art ? "mRO-50" : "MAC-SA53") + " schematic. " + AtomicLoopExplanation.Text);
+        }
+
+        private string AtomicReadTime()
+        {
+            return (productSettings != null && productSettings.DemoMode ? "Demo " : "Snapshot ") +
+                DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        }
+
+        private static string AtomicFlag(Sa53Snapshot sample, string field, string yes, string no, string other)
+        {
+            bool value;
+            return sample.TryBoolean(field, out value) ? (value ? yes : no) : other;
+        }
+
         private void ConfigureAtomicWorkspaceForProfile(bool isArt)
         {
+            SelectAtomicLoop(isArt);
             AtomicEyebrowText.Text = isArt ?
                 "SAFRAN / OROLIA MRO-50" : "MICROCHIP MAC-SA53";
             AtomicTitleText.Text = isArt ?
@@ -3010,6 +3053,12 @@ namespace TimeCardControlCenter
                     "X8", CultureInfo.InvariantCulture) :
                 "FPGA read did not complete";
 
+            SelectAtomicLoop(true);
+            AtomicLoopStatus.Text = status.IsPresent ? AtomicReadTime() +
+                (status.IsLocked ? "   ·   Rb Locked" : "   ·   Rb Unlocked") +
+                "   ·   Fine " + (status.IsFineValid ? AtomicSupplyText.Text : "Unavailable") +
+                "   ·   Coarse " + (status.IsCoarseValid ? AtomicAlarmText.Text : "Unavailable") :
+                "Reference diagram · No FPGA bridge reading";
             AtomicDeviceText.Text = "mRO-50";
             AtomicPartText.Text = "Safran / Orolia ART";
             AtomicSerialText.Text =
@@ -3120,6 +3169,12 @@ namespace TimeCardControlCenter
 
         private void ApplyAtomicSnapshot(Sa53Snapshot snapshot)
         {
+            SelectAtomicLoop(false);
+            AtomicLoopStatus.Text = AtomicReadTime() +
+                "   ·   Rb " + AtomicFlag(snapshot, "Locked", "Locked", "Acquiring", "Unknown") +
+                "   ·   PPS input " + AtomicFlag(snapshot, "PpsInDetected", "Present", "Absent", "Unknown") +
+                "   ·   Discipline " + AtomicFlag(snapshot, "Disciplining",
+                    AtomicFlag(snapshot, "DisciplineLocked", "Locked", "Unlocked", "Enabled"), "Off", "Unknown");
             AtomicDeviceText.Text = AtomicValue(snapshot, "device?");
             AtomicPartText.Text = AtomicValue(snapshot, "pn?");
             AtomicSerialText.Text = AtomicValue(snapshot, "serial?");

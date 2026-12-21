@@ -107,6 +107,7 @@ struct RemoteSessionWorkspace: View {
         let values = data["atomic"]["values"].fields.compactMapValues(\.string)
         let snapshot = SA53Snapshot(capturedAt: .now, serviceID: 0, values: values, warnings: [])
         return VStack(alignment: .leading, spacing: 12) {
+            ClockLoopDiagram.sa53(snapshot, historical: !fresh)
             Chart(Array(remote.sessionHistory.samples.enumerated()), id: \.offset) { _, sample in
                 if let elapsed = sample["elapsed_seconds"].double, let phase = sample["data"]["phase_ns"].double, phase.isFinite {
                     PointMark(x: .value("Host session seconds", elapsed), y: .value("Phase (ns)", phase)).foregroundStyle(.blue)

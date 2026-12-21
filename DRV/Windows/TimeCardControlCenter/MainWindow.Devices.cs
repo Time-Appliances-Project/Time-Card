@@ -386,6 +386,11 @@ namespace TimeCardControlCenter
             lastSensorSnapshot = null;
             lastSa53Snapshot = null;
             lastMro50Status = null;
+            atomicLoopArt = null;
+            AtomicLoopPanel.Visibility = Visibility.Collapsed;
+            AtomicLoopImage.Source = null;
+            AtomicLoopStatus.Text = "Select a card to inspect the oscillator.";
+            AtomicLoopExplanation.Text = "";
             gnssLed = new GnssLed();
             ResetSky();
             lastUbloxSnapshot = null;

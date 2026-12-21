@@ -173,6 +173,8 @@
     <EmbeddedResource Include="..\..\Models\TimeCard.mesh"><LogicalName>TimeCard.Model.TimeCard.mesh</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\Models\TimeCardFront.jpg"><LogicalName>TimeCard.Model.TimeCardFront.jpg</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\Models\TimeCardBack.jpg"><LogicalName>TimeCard.Model.TimeCardBack.jpg</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\Models\Sa53Loop.png"><LogicalName>TimeCard.Model.Sa53Loop.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\Models\Mro50Loop.png"><LogicalName>TimeCard.Model.Mro50Loop.png</LogicalName></EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

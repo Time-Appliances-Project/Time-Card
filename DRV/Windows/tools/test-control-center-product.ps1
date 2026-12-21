@@ -81,7 +81,7 @@ if ($windowSource -notmatch 'UpdateImuCardOrientation' -or
     $windowSource -notmatch 'HOLD . ZERO SAMPLE') {
     throw 'Control Center product test failed: quaternion-driven Time Card model is incomplete.'
 }
-foreach ($asset in @('TimeCard.mesh', 'TimeCardFront.jpg', 'TimeCardBack.jpg')) {
+foreach ($asset in @('TimeCard.mesh', 'TimeCardFront.jpg', 'TimeCardBack.jpg', 'Sa53Loop.png', 'Mro50Loop.png')) {
     $path = Join-Path $PSScriptRoot "..\..\Models\$asset"
     if (-not $projectSource.Contains("TimeCard.Model.$asset") -or -not (Test-Path $path)) {
         throw "Missing embedded Time Card model asset $asset"

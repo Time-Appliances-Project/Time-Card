@@ -59,6 +59,65 @@ enum DeviceLabExport {
     }
 }
 
+/// A schematic is always available, even when the attached clock can't be queried.
+/// All status values come from the same readback as the adjacent metrics.
+struct ClockLoopDiagram: View {
+    let art: Bool
+    let status: String
+    private var explanation: String {
+        art
+        ? "The crystal drives a microwave synthesizer. The servo looks for a dip in light passing through the rubidium cell and corrects the crystal frequency. The ART FPGA provides fine and coarse adjustment. The 10 MHz output can be present before lock."
+        : "A modulated laser probes the rubidium vapor. The photodiode feeds the servo that steers the crystal. The clock divides its 10 MHz reference to produce 1 PPS. Internal lock and discipline to an external PPS are independent indications."
+    }
+
+    static func sa53(_ sample: SA53Snapshot?, historical: Bool = false) -> Self {
+        guard let sample else { return .init(art: false, status: "Reference diagram · No clock reading") }
+        let lock = sample.boolean("Locked").map { $0 ? "Locked" : "Acquiring" } ?? "Unknown"
+        let pps = sample.boolean("PpsInDetected").map { $0 ? "Present" : "Absent" } ?? "Unknown"
+        var discipline = "Unknown"
+        if let enabled = sample.boolean("Disciplining") {
+            discipline = enabled ? (sample.boolean("DisciplineLocked").map { $0 ? "Locked" : "Unlocked" } ?? "Enabled") : "Off"
+        }
+        let source = historical ? "Historical" : "Snapshot"
+        return .init(art: false, status: "\(source)   ·   Rb \(lock)   ·   PPS input \(pps)   ·   Discipline \(discipline)")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let artwork = NSImage(named: art ? "Mro50Loop" : "Sa53Loop") {
+                Image(nsImage: artwork)
+                    .resizable().interpolation(.high).aspectRatio(960.0/310.0, contentMode: .fit)
+                    .accessibilityLabel(art ? "mRO-50 rubidium oscillator schematic" : "MAC-SA53 rubidium oscillator schematic")
+                    .accessibilityHint(explanation)
+            } else {
+                Text(explanation).foregroundStyle(.white).padding()
+            }
+            DisclosureGroup {
+                Text(explanation).font(.callout).foregroundStyle(.white.opacity(0.84))
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+            } label: {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text(status).font(.callout.monospacedDigit()).fixedSize()
+                        Spacer(minLength: 12)
+                        Text("How it works").foregroundStyle(.cyan).fixedSize()
+                    }
+                    VStack(alignment: .leading) {
+                        Text(status).font(.callout.monospacedDigit())
+                        Text("How it works").foregroundStyle(.cyan)
+                    }
+                }
+            }.padding(.horizontal, 18).padding(.vertical, 11)
+                .foregroundStyle(.white).tint(.cyan)
+                .background(Color.white.opacity(0.055))
+        }
+        .background(Color(red: 11/255, green: 23/255, blue: 41/255))
+        .environment(\.colorScheme, .dark)
+        .clipShape(RoundedRectangle(cornerRadius: 15))
+        .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.cyan.opacity(0.22)))
+    }
+}
+
 struct AtomicClockView: View {
     @EnvironmentObject private var lab: DeviceLabMonitor
     @EnvironmentObject private var monitor: TimeCardMonitor
@@ -85,8 +144,17 @@ struct AtomicClockView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 ControlCenterHeader()
-                connectionPanel
-                if let snapshot = lab.atomic {
+                if monitor.snapshot?.boardProfile == 3 {
+                    ClockLoopDiagram(art: true, status: "Reference diagram · Local ART telemetry unavailable")
+                    Text("Use a Windows ART host in Remote Time Card for FPGA bridge readings.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    connectionPanel
+                    if lab.supportsAtomic || monitor.snapshot == nil {
+                        ClockLoopDiagram.sa53(lab.atomic, historical: lab.atomic?.isFresh(at: now) == false)
+                    }
+                }
+                if let snapshot = lab.atomic, lab.supportsAtomic {
                     snapshotMetrics(snapshot)
                     identityPanel(snapshot)
                     phaseChart
