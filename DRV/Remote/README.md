@@ -2,13 +2,18 @@
 
 Author: Ahmad Byagowi. Support: clk@wiwistamp.com.
 
-This development feature lets a Control Center client read a Time Card hosted
-on Windows, macOS or Linux. It uses the macOS development app's existing
-protocol-1 JSON-lines helper over an authenticated SSH channel. No network
-listener, automatic firewall rule, password storage or host-key bypass is added.
-Windows Store client 1.54 is published. Version 1.54.1 adds the registered
-console alias required to host its packaged helper through Windows SSH. The
-kernel driver and signed hardware setup remain unchanged.
+Use **Remote Time Card** in Time Card Studio to reach a card on Windows,
+macOS or Linux over SSH. The host runs its native driver and a helper. The
+client needs no local PCIe driver. Start read-only and verify the selected
+card before requesting any change.
+
+Choose a different connection when the data source changes.
+
+- For Linux network interfaces, PTP roles and clock comparisons, use
+  [Timing host](../../Software/TimingStudio/native/README.md) in the desktop preview.
+- For read-only iPhone or iPad monitoring, pair the
+  [mobile gateway](../iOS/README.md#connect-a-real-host).
+  SSH credentials stay on the gateway computer.
 
 ## Hardware hosts
 
@@ -81,11 +86,10 @@ connecting to use supported actions. Review the target, then type `APPLY`.
 Choose **Cancel review** to discard it and resume monitoring. Expired reviews
 are canceled automatically; removed cards disable configuration controls.
 
-**macOS development app:** select **Remote Time Card** and choose the host's
-helper in connection settings. The compatibility patch in
-`macOS-cross-platform.patch` applies to the existing build-89 remote client.
-It adds Windows helper-path invocation and advertised-action gating while
-preserving the current App Store edition's exclusion of SSH mode.
+**macOS development app:** Open [Time Card Studio build 97](../MacOS/README.md)
+and choose **Remote Time Card**. Select the helper for the host operating
+system. The separate Remote app and `macOS-cross-platform.patch` were for
+build 89. The Mac App Store target excludes SSH mode.
 
 **Linux GTK or terminal app:**
 
@@ -187,7 +191,7 @@ check matched instruction bytes spelling `reg` and PNG icon bytes spelling
 registry-tool or command-shell invocation. Reviewer notes identify the exact
 offsets and the intentionally launched Windows OpenSSH process.
 
-The public 1.53 release remains the supported installation until the new
-cross-platform build completes hardware qualification and release signing.
+See the [Windows installation guide](../Windows/README.md#download-and-install)
+for published packages and the distinction between the client and hardware setup.
 
 Windows activation references: [packaging extensions](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/desktop-to-uwp-extensions#start-your-application-by-using-an-alias) and [console alias schema](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-uap5-appexecutionalias).

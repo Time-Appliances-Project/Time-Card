@@ -4,6 +4,16 @@ The desktop preview hosts the eight timing tools inside the main window. SwiftUI
 
 [Measurements](../MEASUREMENTS.md) covers live and recorded phase, packet timing, signal inputs, wander, limits and PDF export.
 
+## Choose a desktop build
+
+- [Time Card Studio for macOS](../../../DRV/MacOS/README.md#choose-a-connection)
+  can host the tools in the same app as local DriverKit and remote card access.
+  The standalone staging script below produces a separate evaluation bundle.
+- [Time Card Studio for Windows](../../../DRV/Windows/TimeCardControlCenter/README.md#studio-157-development-build)
+  loads the tools when built with the timing runtime.
+- Use [Remote Time Card](../../../DRV/Remote/README.md) for a card’s sensors
+  and GNSS. Use **Timing host** here for Linux PHCs and PTP jobs.
+
 ## First run
 
 Start offline in **Timing workspace**. Choose **Designer** and press **Run** to see a synthetic clock, filtered phase, frequency and jitter. Choose **Servo lab** to compare controllers. Save the design and export traces in **Logbook** before switching hosts. The draft is local and does not restore hardware jobs.

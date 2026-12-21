@@ -1,17 +1,50 @@
-# OCP Time Card for macOS
+# Time Card Studio for macOS
 
-This repository contains the native macOS driver and Control Center for the OCP
-Time Card. It uses PCIDriverKit, packages the driver in a SwiftUI monitoring
-app, and provides a small command-line diagnostic client.
+**Time Card Studio 0.2.0, build 97** is a universal development build for
+macOS 14 or later. A fully configured installation uses one app,
+`/Applications/Time Card Studio.app`, for local cards, remote cards and timing
+experiments. Separate Remote and Timing apps are unnecessary in that configuration.
 
-## Latest validated deployment
+## Choose a connection
 
-**App 74 · Driver 28 / ABI v12 · CLI 24**, validated September 5, 2026.
-The signed universal app is named **Time Card Control Center** and is installed
-at `/Applications/Time Card Control Center.app` on the Apple Silicon laptop
-and Intel Mac Pro test system. CLI 24 remains installed on the Mac Pro.
-Seven CTest and nine Swift suites pass. This update preserves the existing
-driver and does not require a reboot.
+| Source | What to open | Requirements |
+| --- | --- | --- |
+| PCIe card on this Mac | **Overview**, then **GNSS** or **Sensors and IMU** | A signed DriverKit extension bound to the card |
+| Card on Windows, Linux or another Mac | [Remote Time Card](../Remote/README.md#clients) | A verified SSH connection and the host’s helper |
+| Offline simulation | **Timing workspace** → **Designer** → **Run** | A build with the [bundled timing engine](../../Software/TimingStudio/native/README.md) |
+| Network clocks on Linux | **Timing workspace** → **Timing host** → **Clocks & ports** | A Linux SSH account with permission to read the selected clocks |
+
+Use **Remote Time Card** to read the card’s sensors. Use **Timing host** to
+compare network clocks. Both can start read-only. For mobile monitoring,
+see the [iPhone and iPad gateway](../iOS/README.md#connect-a-real-host).
+
+## 3D Time Card
+
+![Front of the two-sided reference model in the IMU view](docs/screenshots/studio-imu-front.png)
+
+Open **Sensors and IMU**. Drag to orbit the board and double-click to reset
+the camera. The [model gallery](docs/screenshots/README.md#3d-time-card-preview)
+shows both sides. Check the status badge to distinguish live IMU reports
+from a snapshot or the neutral reference pose.
+
+## Build and driver versions
+
+The combined installation was checked with signed **driver 28 / ABI v12**.
+The app signature, embedded driver, app launch and offline timing engine
+were verified. These checks did not exercise a PCIe card. The Xcode project
+in this branch targets **driver 29**. A source build needs its own matching
+DriverKit permissions and signing profiles for local hardware.
+
+The [standalone preview script](../../Software/TimingStudio/native/README.md#macos-14-and-later)
+creates an evaluation bundle without DriverKit. The Mac App Store target
+excludes SSH and the timing workspace. For local development, see
+[build and test](#build-and-test-without-signing) and [signing requirements](#signing-requirements).
+
+## Build 74 hardware validation
+
+On September 5, 2026 the signed universal app was tested on Apple Silicon and
+an Intel Mac Pro. The Mac Pro hosted the PCIe card and CLI. Seven CTest and
+nine Swift suites passed.
 
 Build 74 adds persistent native serial sessions: configurable framing and flow
 control, continuous RX, a TX/RX timeline, reviewed text/hex sends and session
@@ -38,12 +71,12 @@ GNSS observation, corrected leap-second decoding, exact receiver UTC/TAI epochs,
 UTC/GPS consistency and freshness checks, evidence export, and macOS time-service
 diagnostics. A tested slew controller is not yet connected to a clock writer.
 
-The test card remains PPS frequency-locked but has invalid PHC UTC metadata,
+The build 74 test card had PPS frequency lock but invalid PHC UTC metadata,
 no GNSS UART replies, and no PPS input detected by SA53. System-clock steering
 is disabled. See [trusted-time evidence and remaining work](docs/TRUSTED-TIME.md)
 and the [Windows parity matrix](docs/WINDOWS-PARITY.md).
 
-## Screenshots
+## Earlier hardware screenshots
 
 Actual build 74, 73, 70 and 67 captures from the Intel Mac Pro, at 2560 × 1440. These show
 real hardware states, including unavailable data and safety gates.
@@ -113,7 +146,7 @@ The current implementation provides:
 - Bounded 16550 UART observe, baud-rate configure, read, and write operations
   for GNSS, GNSS2, MAC/atomic-clock, and NMEA ports on profiles that expose the
   UART register bank
-- A native SwiftUI Control Center with:
+- A native SwiftUI app with:
   - a Time Synchronization workspace with continuous bounded GNSS observation,
     UTC/GPS/leap-second consistency checks, exact UTC/TAI epochs, monotonic
     freshness and evidence export. System-clock steering remains disabled
@@ -222,7 +255,7 @@ auto-probed by mux branch rather than relying only on PCI identity.
 ## Project layout
 
 ```text
-App/       SwiftUI Control Center and driver lifecycle manager
+App/       SwiftUI app and driver lifecycle manager
 CLI/       timecardctl diagnostic client, packaged as a macOS app
 Driver/    PCIDriverKit extension and user client
 Shared/    Stable C ABI and hardware register definitions
@@ -294,8 +327,8 @@ fresh serial identity, parameter bounds and mode checks, and readback.
 Timed-out writes are never automatically retried or phase-rolled-back.
 Close other oscillator-control applications before applying changes.
 
-**Sensors and IMU → Start Motion** requires the ABI v11 driver actually bound
-to the PCI card, not merely listed as activated. It enables volatile BNO08x
+**Sensors and IMU** starts motion sampling automatically on supported local
+cards. It requires a driver with ABI v11 or later bound to the card. It enables volatile BNO08x
 reports or BNO055 NDOF fusion on the known Meta/Celestica sensor routes. The
 3D Time Card follows valid sensor quaternions. Drag to orbit the camera and
 double-click to reset the view. The model shows a reference board with
@@ -395,8 +428,9 @@ No UTC/TAI offset is inferred from raw card time.
 Direct workspace launch:
 
 ```sh
-open -a "Time Card Control Center" --args --page=telemetry
-open -a "Time Card Control Center" --args --page=uart
+open -a "Time Card Studio" --args --page=telemetry
+open -a "Time Card Studio" --args --page=uart
+open -a "Time Card Studio" --args --page=workspace
 ```
 
 Launch arguments apply when the application starts. Use the sidebar to switch
@@ -407,7 +441,7 @@ and the remaining driver and hardware milestones.
 
 ## Build and test without signing
 
-Run the portable driver tests, build the CLI, and run the Swift Control Center
+Run the portable driver tests, build the CLI, and run the Swift app
 model tests:
 
 ```sh
@@ -452,7 +486,7 @@ xcodebuild \
 
 The equivalent convenience command for the Intel Mac Pro build is
 `make build-app ARCHS=x86_64`. The app output is
-`.build/xcode-app/Build/Products/Debug/Time Card Control Center.app`.
+`.build/xcode-app/Build/Products/Debug/Time Card Studio.app`.
 The Xcode project, scheme and internal executable retain the `TimeCardMacOS`
 name. The bundle check also verifies that the embedded extension is
 named `org.opentimeserver.timecard.macos.driver.dext`. DriverKit requires the
@@ -519,7 +553,7 @@ development provisioning profile at
 `timecardctl.app/Contents/embedded.provisionprofile` before signing.
 
 For repeatable development installs, the host app accepts
-`--activate-driver`. Launching `/Applications/Time Card Control Center.app` with this
+`--activate-driver`. Launching `/Applications/Time Card Studio.app` with this
 argument submits the DriverKit activation or replacement request for the
 embedded `org.opentimeserver.timecard.macos.driver` extension. macOS may still
 require approval in System Settings or a reboot before the PCI service binds to
@@ -533,7 +567,7 @@ the new driver build.
 4. Build and activate the signed host app.
 5. Approve the extension in System Settings if prompted.
 6. Confirm activation with `systemextensionsctl list`.
-7. Open the Control Center and verify that the Overview, Precision Clock, and
+7. Open Studio and verify that the Overview, Precision Clock, and
    Hardware pages show the selected card.
 8. Run `timecardctl.app/Contents/MacOS/timecardctl status`, followed by the
    same executable with `get`, `sma`, `led`, `led-auto`, `i2c-status`,
@@ -557,7 +591,7 @@ and it does not yet apply a UTC/TAI correction.
   generators are not implemented. Frequency counters are gated to the
   revision-02 LitePCIe contract described above.
 - I2C support intentionally exposes diagnostics, probes, bounded reads, and mux
-  control only. General writes remain gated until the Control Center has device
+  control only. General writes remain gated until Studio has device
   profiles, paging rules, and write-safety warnings.
 - Sensor support reports LM75B, SHT3x, ICP-10100 telemetry with compensated
   pressure when OTP calibration is available, plus BNO08x/BNO055 motion with
@@ -584,7 +618,7 @@ and it does not yet apply a UTC/TAI correction.
   NMEA GSV satellite records in a sky map and signal table, while
   interrupt-backed continuous streaming and guarded persistent u-blox
   configuration remain planned.
-- The Control Center labels card time as raw and does not calculate a card to
+- Studio labels card time as raw and does not calculate a card to
   macOS offset until the driver exposes a trusted UTC-to-TAI contract.
 - The driver does not create a Linux-style `/dev/ptpN` device.
 - No daemon currently disciplines the macOS system clock.

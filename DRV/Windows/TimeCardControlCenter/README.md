@@ -17,9 +17,25 @@ See [hardware broker and setup](../TimeCardBroker/README.md) for deployment,
 authorization, repair, and removal.
 
 
-Time Card Studio is a dependency-free Windows desktop dashboard
-for the Time Card driver. The Store build reaches the public versioned IOCTL ABI through the local hardware broker;
-it does not shell out to `timecardctl` or scrape Device Manager.
+## Studio 1.57 development build
+
+The 3D view uses a [two-sided Time Card](../../../README.md#3d-time-card).
+For the integrated timing tools, [stage the Windows runtime](../../../Software/TimingStudio/native/README.md#windows-x64)
+before building. The [clock discipline guide](../README.md#continuous-clock-discipline)
+explains monitoring, the virtual clock and the requirements for steering Windows time.
+
+## Choose a workspace
+
+| Task | Open |
+| --- | --- |
+| Inspect a PCIe card | **Rescan cards**, select the card, then open **Clock** or **GNSS** for the live sky map. |
+| Check a motherboard timing pin | [TGPIO Control Panel](#tgpio-timing-workspace) works without a PCIe card. |
+| Read a card on another computer | [Remote Time Card](../../Remote/README.md) uses the host’s SSH helper. |
+| Inspect motion | [Sensors & IMU](#sensors-and-imu) shows orientation on supported cards. Drag to orbit and double-click to reset the camera. |
+| Compare clocks or analyze a recording | Open [Timing workspace](../../../Software/TimingStudio/native/README.md) in a preview build with the timing engine. |
+
+The Store app reaches the driver through the local hardware broker.
+It does not shell out to `timecardctl` or scrape Device Manager.
 
 Driver 1.52 / ABI 15 recognizes WiWi revision 02, Meta/Facebook, Celestica,
 and Orolia/Safran ART profiles. The Celestica workspace uses its actual
@@ -30,6 +46,8 @@ uses the fixed ART SMA map, and labels the absent ToD/NMEA, secondary-GNSS,
 sensor-mux, and RGB-LED capabilities as not implemented or not fitted.
 The ART GNSS console preserves the baud selected by gateware until the operator
 explicitly chooses a new divisor.
+
+These screenshots show an earlier release under the Control Center name.
 
 ![Control Center overview](../assets/timecard-control-center.png)
 
@@ -753,7 +771,7 @@ register payload, matching Linux `i2c-xiic`. Receive data is drained whenever av
 the expected final receive NACK is handled separately from an address NACK,
 and a failed transient transaction is reset and retried once. Native Win32
 error text and a post-failure controller snapshot are shown if a read still
-fails. The Control Center requires driver 1.14 or newer for I2C operations.
+fails. Studio requires driver 1.14 or newer for I2C operations.
 
 Driver 1.14 / ABI 7 provides dedicated controls for the schematic's U27 PCA9546A
 at `0x70`. Channel 0 is the MAC-clock branch, channel 1 contains the onboard
