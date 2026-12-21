@@ -1,9 +1,11 @@
-Time Card Studio 1.57.0 reviewer notes
+Time Card Studio 1.57.1 reviewer notes
 Author: Ahmad Byagowi
 Support: clk@wiwistamp.com
 Product: 9NQJ789T89VQ
 
 This is the standard runFullTrust update. The app runs unelevated and does not install a service or driver. It uses the existing separately installed hardware broker for local hardware. The package includes no elevated installer, new restricted capabilities or private evaluation modules.
+
+This update restores the flying Time Card in the sidebar and corrects the 3D orientation for WiWi cards with a BNO08x IMU. The sidebar animation is visible without hardware. On a connected WiWi card, open Sensors & IMU, drag to orbit, then double-click to face the bracket again. The camera preserves measured tilt.
 
 Open Settings and choose Demo to inspect the app without hardware. In Atomic Clock, expand How it works to see the reference diagram. With supported local hardware the diagram follows the card and shows a timestamped snapshot. We tested both the WiWi SA53 and ART mRO-50. Selecting Refresh reads telemetry without changing tuning. The 3D Time Card appears in Sensors & IMU.
 

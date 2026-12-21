@@ -166,7 +166,8 @@
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <StackPanel x:Name="SidebarLogoPanel">
+                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Top">
+                          <StackPanel x:Name="SidebarLogoPanel" Width="239">
                             <Border Margin="16,0,16,16" Background="#07111F" BorderBrush="{DynamicResource BorderBrush}"
                                     BorderThickness="1" CornerRadius="12" Padding="10,7" ToolTip="Time Card">
                                 <Grid Height="72" ClipToBounds="True">
@@ -184,9 +185,19 @@
                                         </Ellipse.RenderTransform>
                                         <Ellipse.Effect><BlurEffect Radius="7" /></Ellipse.Effect>
                                     </Ellipse>
-                                    <Image x:Name="StaticTimeCardLogo" Source="Assets/timecard-app-icon.png"
-                                           Stretch="Uniform" Height="54" Visibility="Collapsed" />
-                                    <Viewport3D x:Name="AnimatedTimeCardLogo" ClipToBounds="True"
+                                    <Image x:Name="RemoteTimeCardLogo" Source="Assets/timecard-flying.png"
+                                           Width="118" Height="118" VerticalAlignment="Center"
+                                           Stretch="Uniform" Visibility="Collapsed" IsHitTestVisible="False"
+                                           RenderTransformOrigin="0.5,0.5" RenderOptions.BitmapScalingMode="HighQuality">
+                                        <Image.RenderTransform>
+                                            <TransformGroup>
+                                                <ScaleTransform x:Name="LogoGlideScale" />
+                                                <SkewTransform x:Name="LogoBank" />
+                                                <TranslateTransform x:Name="LogoGlide" />
+                                            </TransformGroup>
+                                        </Image.RenderTransform>
+                                    </Image>
+                                    <Viewport3D x:Name="AnimatedTimeCardLogo" Width="144" Height="72" ClipToBounds="True"
                                                 IsHitTestVisible="False" RenderOptions.EdgeMode="Aliased">
                                         <Viewport3D.Camera>
                                             <PerspectiveCamera Position="0,0,1.4" LookDirection="0,0,-1.4"
@@ -199,7 +210,7 @@
                                                     <GeometryModel3D>
                                                         <GeometryModel3D.Geometry>
                                                             <MeshGeometry3D
-                                        Positions="-0.40,-0.40,0  0.40,-0.40,0  0.40,0.40,0  -0.40,0.40,0"
+                                                                Positions="-0.345,-0.23,0  0.345,-0.23,0  0.345,0.23,0  -0.345,0.23,0"
                                                                 TextureCoordinates="0,1  1,1  1,0  0,0"
                                                                 TriangleIndices="0,1,2 0,2,3"
                                                                 Normals="0,0,1 0,0,1 0,0,1 0,0,1" />
@@ -207,7 +218,8 @@
                                                         <GeometryModel3D.Material>
                                                             <DiffuseMaterial>
                                                                 <DiffuseMaterial.Brush>
-                                                                    <ImageBrush ImageSource="Assets/timecard-app-icon.png" Stretch="Uniform" />
+                                                                    <ImageBrush ImageSource="Assets/timecard-flying.png"
+                                                                                Viewbox="0.125,0.25,0.75,0.5" Stretch="Fill" />
                                                                 </DiffuseMaterial.Brush>
                                                             </DiffuseMaterial>
                                                         </GeometryModel3D.Material>
@@ -240,21 +252,31 @@
                                 <Border.Triggers>
                                     <EventTrigger RoutedEvent="FrameworkElement.Loaded">
                                         <BeginStoryboard>
-                                            <Storyboard>
+                                            <Storyboard Timeline.DesiredFrameRate="20">
+                                                <DoubleAnimation Storyboard.TargetName="LogoGlide" Storyboard.TargetProperty="Y"
+                                                                 From="2" To="-4" Duration="0:0:3.9"
+                                                                 AutoReverse="True" RepeatBehavior="Forever"
+                                                                 AccelerationRatio="0.35" DecelerationRatio="0.35" />
+                                                <DoubleAnimation Storyboard.TargetName="LogoGlideScale" Storyboard.TargetProperty="ScaleX"
+                                                                 From="0.96" To="1.04" Duration="0:0:5.8"
+                                                                 AutoReverse="True" RepeatBehavior="Forever" />
+                                                <DoubleAnimation Storyboard.TargetName="LogoBank" Storyboard.TargetProperty="AngleY"
+                                                                 From="-1.6" To="1.6" Duration="0:0:4.7"
+                                                                 AutoReverse="True" RepeatBehavior="Forever" />
                                                 <DoubleAnimation Storyboard.TargetName="LogoYaw" Storyboard.TargetProperty="Angle"
-                                                                 From="-3.2" To="3.2" Duration="0:0:5.8"
+                                                                 From="-11" To="11" Duration="0:0:5.8"
                                                                  AutoReverse="True" RepeatBehavior="Forever"
                                                                  AccelerationRatio="0.35" DecelerationRatio="0.35" />
                                                 <DoubleAnimation Storyboard.TargetName="LogoPitch" Storyboard.TargetProperty="Angle"
-                                                                 From="-1.2" To="1.6" Duration="0:0:4.7"
+                                                                 From="-5" To="5" Duration="0:0:4.7"
                                                                  AutoReverse="True" RepeatBehavior="Forever"
                                                                  AccelerationRatio="0.3" DecelerationRatio="0.3" />
                                                 <DoubleAnimation Storyboard.TargetName="LogoRoll" Storyboard.TargetProperty="Angle"
-                                                                 From="-0.35" To="0.35" Duration="0:0:7.1"
+                                                                 From="-1.2" To="1.2" Duration="0:0:7.1"
                                                                  AutoReverse="True" RepeatBehavior="Forever"
                                                                  AccelerationRatio="0.4" DecelerationRatio="0.4" />
                                                 <DoubleAnimation Storyboard.TargetName="LogoFloat" Storyboard.TargetProperty="OffsetY"
-                                                                 From="-0.012" To="0.018" Duration="0:0:3.9"
+                                                                 From="-0.015" To="0.027" Duration="0:0:3.9"
                                                                  AutoReverse="True" RepeatBehavior="Forever"
                                                                  AccelerationRatio="0.35" DecelerationRatio="0.35" />
                                                 <DoubleAnimation Storyboard.TargetName="LogoFloat" Storyboard.TargetProperty="OffsetZ"
@@ -273,7 +295,8 @@
                                 </Border.Triggers>
                             </Border>
                             <TextBlock x:Name="SidebarWorkspaceLabel" Text="WORKSPACES" Style="{StaticResource Label}" Margin="26,0,0,10" />
-                        </StackPanel>
+                          </StackPanel>
+                        </Viewbox>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
                           <StackPanel>
@@ -2657,8 +2680,9 @@
                                                    Stretch="Fill" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality" />
                                             <Border x:Name="ImuOrbit" Grid.Row="1" Background="Transparent" Cursor="Hand"
                                                     ToolTip="Drag to orbit. Double-click to reset the view. Sensor angles stay unchanged." />
-                                            <TextBlock Grid.Row="2" Text="Sensor frame &#x00B7; Drag to orbit &#x00B7; Double-click to reset"
-                                                       Foreground="{DynamicResource MutedBrush}" FontSize="10" HorizontalAlignment="Center" />
+                                            <TextBlock x:Name="ImuViewHint" Grid.Row="2" Text="Sensor frame &#x00B7; Drag to orbit &#x00B7; Double-click to reset"
+                                                       TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                                                       FontSize="10" HorizontalAlignment="Center" />
                                         </Grid>
                                     </Border>
                                     <Border Grid.Column="2" Style="{StaticResource Panel}" Padding="18">

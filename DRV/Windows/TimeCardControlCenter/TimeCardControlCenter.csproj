@@ -156,6 +156,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Resource Include="..\assets\timecard-app.ico"><Link>Assets\timecard-app.ico</Link></Resource>
+    <Resource Include="..\assets\timecard-flying.png"><Link>Assets\timecard-flying.png</Link></Resource>
     <Resource Include="..\assets\timecard-app-icon.png"><Link>Assets\timecard-app-icon.png</Link></Resource>
     <Resource Include="..\assets\ocp-timecard-controller-icon.png"><Link>Assets\ocp-timecard-controller.png</Link></Resource>
     <Resource Include="..\assets\subsystem-icons\timecard-atomic.png"><Link>Assets\timecard-atomic.png</Link></Resource>
@@ -170,6 +171,7 @@
     <Resource Include="..\assets\subsystem-icons\timecard-timing.png"><Link>Assets\timecard-timing.png</Link></Resource>
     <Resource Include="..\assets\subsystem-icons\timecard-tod.png"><Link>Assets\timecard-tod.png</Link></Resource>
     <Compile Include="TimeCardModel.cs" />
+    <Compile Include="WiwiImuPose.cs" />
     <EmbeddedResource Include="..\..\Models\TimeCard.mesh"><LogicalName>TimeCard.Model.TimeCard.mesh</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\Models\TimeCardFront.jpg"><LogicalName>TimeCard.Model.TimeCardFront.jpg</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\Models\TimeCardBack.jpg"><LogicalName>TimeCard.Model.TimeCardBack.jpg</LogicalName></EmbeddedResource>

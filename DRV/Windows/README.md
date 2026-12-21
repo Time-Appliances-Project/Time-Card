@@ -34,7 +34,7 @@ Use [Remote Time Card](../Remote/README.md) to monitor a card over SSH.
 Choose the host OS, verify its helper path and select the card. The client
 needs no local driver. Configuration requires separate review.
 
-The [Studio 1.57 development build](TimeCardControlCenter/README.md)
+The [Studio 1.57.1](TimeCardControlCenter/README.md)
 includes the [two-sided IMU model](../../README.md#3d-time-card).
 Builds with the [timing engine](../../Software/TimingStudio/native/README.md)
 can also run offline experiments and connect to Linux timing hosts.

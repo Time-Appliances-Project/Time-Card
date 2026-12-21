@@ -2,6 +2,9 @@ $ErrorActionPreference = 'Stop'
 
 $sourcePath = Join-Path $PSScriptRoot '..\TimeCardControlCenter\ControlCenterProduct.cs'
 $productionSource = Get-Content -LiteralPath $sourcePath -Raw -Encoding UTF8
+$poseSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot `
+    '..\TimeCardControlCenter\WiwiImuPose.cs') -Raw -Encoding UTF8
+$poseSource = $poseSource -replace '(?m)^using .+\r?\n', ''
 $histogramPath = Join-Path $PSScriptRoot '..\TimeCardControlCenter\TelemetryHistogram.cs'
 $histogramSource = Get-Content -LiteralPath $histogramPath -Raw -Encoding UTF8
 $histogramSource = $histogramSource -replace '(?m)^using .+\r?\n', ''
@@ -46,6 +49,15 @@ if ($windowXaml -notmatch
     $oscillatordWindowSource -notmatch
         'remote \? "REMOTE . " : "LOCAL . "') {
     throw 'Control Center product test failed: explicit local/remote oscillatord transport selection is incomplete.'
+}
+if ($windowXaml -notmatch 'Viewport3D\s+x:Name="AnimatedTimeCardLogo"' -or
+    $windowXaml -notmatch 'x:Name="RemoteTimeCardLogo" Source="Assets/timecard-flying.png"' -or
+    $windowXaml -notmatch 'ImageBrush ImageSource="Assets/timecard-flying.png"' -or
+    $windowXaml -notmatch 'Storyboard.TargetName="LogoGlide"' -or
+    $windowXaml -notmatch 'Storyboard.TargetName="LogoYaw"' -or
+    $projectSource -notmatch 'timecard-flying\.png' -or
+    $projectSource -notmatch 'timecard-app-icon\.png') {
+    throw 'Control Center product test failed: the flying card and launcher artwork must remain separate.'
 }
 if ($windowXaml -notmatch 'Viewport3D\s+x:Name="ImuOrientationViewport"' -or
     $windowXaml -notmatch 'x:Name="ImuVisualizationStatusText"') {
@@ -152,7 +164,7 @@ if ($productWindowSource -notmatch
 if ($productWindowSource -match 'WRITE_REGISTER|READ_REGISTER|RegisterOffset\s*=') {
     throw 'Control Center product test failed: profiles must not replay raw registers.'
 }
-$wpfUsings = "using System.Windows;`r`nusing System.Windows.Input;`r`nusing System.Windows.Media;`r`n"
+$wpfUsings = "using System.Windows.Media.Media3D;`r`nusing System.Windows;`r`nusing System.Windows.Input;`r`nusing System.Windows.Media;`r`n"
 $stubs = @'
 namespace TimeCardControlCenter
 {
@@ -198,8 +210,61 @@ namespace TimeCardControlCenter
 {
     public static class ProductTestRunner
     {
+        private static void CheckWiwiPose()
+        {
+            var x = new Vector3D(1, 0, 0);
+            var y = new Vector3D(0, 1, 0);
+            var z = new Vector3D(0, 0, 1);
+            // Upright board at zero heading. The sensor sees up along -X.
+            var upright = new Quaternion(0.5, 0.5, -0.5, 0.5);
+            var expected = new Quaternion(x, 21) * new Quaternion(y, 72);
+            foreach (double heading in new double[] { -179, -90, 0, 45, 179 })
+            {
+                var sensor = new Quaternion(z, heading) * upright;
+                var board = WiwiImuPose.BoardRotation(sensor);
+                var camera = WiwiImuPose.CameraFor(board);
+                var pose = Matrix3D.Identity;
+                pose.Rotate(board);
+                if ((pose.Transform(y) - y).Length > 1e-6)
+                    throw new Exception("Heading changed WiWi tilt.");
+                var delta = Matrix3D.Identity;
+                var inverse = expected;
+                inverse.Invert();
+                delta.Rotate(inverse * camera * board);
+                if ((delta.Transform(x) - x).Length > 1e-6 ||
+                    (delta.Transform(y) - y).Length > 1e-6)
+                    throw new Exception("WiWi bracket view depends on initial heading.");
+            }
+            var tilted = WiwiImuPose.BoardRotation(new Quaternion(x, 30) * upright);
+            var tiltedView = Matrix3D.Identity;
+            tiltedView.Rotate(WiwiImuPose.CameraFor(tilted) * tilted);
+            var expectedTilt = Matrix3D.Identity;
+            expectedTilt.Rotate(expected * new Quaternion(x, 30));
+            if ((tiltedView.Transform(y) - expectedTilt.Transform(y)).Length > 1e-6)
+                throw new Exception("WiWi recentering erased tilt.");
+            // Keep the initial camera fixed while the board turns and rolls.
+            var moving = Matrix3D.Identity;
+            moving.Rotate(WiwiImuPose.CameraFor(WiwiImuPose.BoardRotation(upright)) *
+                WiwiImuPose.BoardRotation(new Quaternion(z, 35) * new Quaternion(y, -25) * upright));
+            var expectedMotion = Matrix3D.Identity;
+            expectedMotion.Rotate(expected * new Quaternion(y, 35) * new Quaternion(z, 25));
+            if ((moving.Transform(y) - expectedMotion.Transform(y)).Length > 1e-6 ||
+                (moving.Transform(x) - expectedMotion.Transform(x)).Length > 1e-6)
+                throw new Exception("WiWi turn or roll direction changed.");
+            var vertical = WiwiImuPose.CameraFor(new Quaternion(z, 90));
+            if (double.IsNaN(vertical.W) || Math.Abs(vertical.W - expected.W) > 1e-6)
+                throw new Exception("WiWi vertical bracket fallback failed.");
+            var live = Matrix3D.Identity;
+            live.Rotate(WiwiImuPose.BoardRotation(
+                new Quaternion(-0.42865, 0.55267, 0.39929, 0.59277)));
+            var up = new Vector3D(-0.61, 9.08, 0.20);
+            if (Vector3D.AngleBetween(up, new Vector3D(live.M12, live.M22, live.M32)) > 0.2)
+                throw new Exception("WiWi sensor pose disagrees with gravity.");
+        }
+
         public static string Run()
         {
+            CheckWiwiPose();
             HealthReport demo = ControlCenterHealth.Evaluate(
                 null, null, null, null, null, false, true);
             if (demo.Overall != HealthSeverity.Healthy || demo.Nodes.Count != 8)
@@ -422,7 +487,7 @@ namespace TimeCardControlCenter
                     restored.LastKnownGoodProfile.Name != roundTrip.Name)
                     throw new Exception("Settings serialization failed.");
             }
-            return "Control Center product tests passed (health graph, spaced SMA topology lane, profiles, FPGA image compatibility metadata/XML round-trip, telemetry retention/export, histogram percentiles, vibration math, automatic sensor acquisition-latency chart, textured Time Card IMU view, no-IMU showcase, IMU zero-sample debounce, ICP-10100 compensation).";
+            return "Control Center product tests passed (health graph, spaced SMA topology lane, profiles, FPGA image compatibility metadata/XML round-trip, telemetry retention/export, histogram percentiles, vibration math, automatic sensor acquisition-latency chart, textured Time Card IMU view, no-IMU showcase, IMU zero-sample debounce, WiWi mounting and recentering, ICP-10100 compensation).";
         }
     }
 }
@@ -438,6 +503,6 @@ $references = @('System.dll', 'System.Core.dll', 'System.Xml.dll',
     [System.Windows.FrameworkElement].Assembly.Location,
     [System.Xaml.XamlReader].Assembly.Location) | Select-Object -Unique
 Add-Type -TypeDefinition ($wpfUsings + $productionSource + "`r`n" + $histogramSource +
-    "`r`n" + $stubs + "`r`n" + $tests) `
+    "`r`n" + $poseSource + "`r`n" + $stubs + "`r`n" + $tests) `
     -ReferencedAssemblies $references -Language CSharp
 [TimeCardControlCenter.ProductTestRunner]::Run()

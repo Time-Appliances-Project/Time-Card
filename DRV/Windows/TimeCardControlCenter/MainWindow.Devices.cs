@@ -384,6 +384,7 @@ namespace TimeCardControlCenter
         {
             lastSnapshot = null;
             lastSensorSnapshot = null;
+            ResetImuPose();
             lastSa53Snapshot = null;
             lastMro50Status = null;
             atomicLoopArt = null;

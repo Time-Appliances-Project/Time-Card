@@ -17,9 +17,11 @@ See [hardware broker and setup](../TimeCardBroker/README.md) for deployment,
 authorization, repair, and removal.
 
 
-## Studio 1.57 development build
+## Studio 1.57.1
 
-The 3D view uses a [two-sided Time Card](../../../README.md#3d-time-card).
+The flying Time Card returns to the sidebar. On WiWi cards with a BNO08x,
+Sensors & IMU accounts for the sensor mounting and shows the
+[two-sided Time Card](../../../README.md#3d-time-card) from the SMA bracket.
 For the integrated timing tools, [stage the Windows runtime](../../../Software/TimingStudio/native/README.md#windows-x64)
 before building. The [clock discipline guide](../README.md#continuous-clock-discipline)
 explains monitoring, the virtual clock and the requirements for steering Windows time.
@@ -869,9 +871,15 @@ the driver configures its SH-2 SHTP acceleration, gyro, magnetic, linear-
 acceleration, rotation-vector, and gravity reports. The workspace reports
 heading, roll, pitch, quaternion, calibration levels, acceleration, linear
 acceleration, gravity, angular velocity, and magnetic field. The sensor quaternion rotates a 3D Time Card with photographic front and rear
-surfaces, a metal bracket and five SMA ports. Drag to orbit the view and
-double-click to reset it. The reference card shows the sensor frame. Component
-layout and mounting orientation can vary by board. Isolated invalid readings
+surfaces, a metal bracket and five SMA ports.
+
+On a WiWi card with a BNO08x, Studio accounts for the sensor mounting and
+shows the board from above the SMA bracket. The first valid heading sets the
+view direction. Drag to orbit or double-click to face the bracket again.
+Recentering preserves live tilt and roll. The numeric readings stay in sensor
+coordinates. Other boards and sensors retain the sensor-frame view.
+
+Isolated invalid readings
 hold the previous pose. Three consecutive valid zero readings accept identity.
 Accelerated local sessions show a labeled rotation when there is no IMU.
 Remote and software sessions redraw the model on demand.

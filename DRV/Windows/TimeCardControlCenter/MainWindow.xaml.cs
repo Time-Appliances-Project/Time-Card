@@ -292,11 +292,11 @@ namespace TimeCardControlCenter
                 WindowsSlewOption.Content = "UTC (admin only)";
                 WindowsSlewOption.ToolTip = "Use an elevated desktop build for Windows frequency control.";
             }
-            // Suppress continuous cosmetic animations on remote and software renderers.
+            // Remote sessions can render an empty Viewport3D. Use the lightweight flying card there.
             if (!use3DPreview)
             {
                 AnimatedTimeCardLogo.Visibility = Visibility.Collapsed;
-                StaticTimeCardLogo.Visibility = Visibility.Visible;
+                RemoteTimeCardLogo.Visibility = Visibility.Visible;
             }
             try { InitializeImuCard(); }
             catch (IOException)
@@ -7426,7 +7426,10 @@ namespace TimeCardControlCenter
             {
                 bool showcase = !imu.IsPresent;
                 if (showcase)
+                {
+                    if (imuOrientationFilter.HasAcceptedSample) ResetImuPose();
                     StartImuCardShowcase();
+                }
                 else
                     StopImuCardShowcase();
                 imuOrientationFilter.ShouldAccept(false, false);
@@ -7547,7 +7550,7 @@ namespace TimeCardControlCenter
             {
                 if (e.ClickCount == 2)
                 {
-                    imuViewRotation.Quaternion = DefaultImuView();
+                    RecenterImuView();
                     return;
                 }
                 imuDrag = e.GetPosition(ImuOrbit);
@@ -7571,6 +7574,30 @@ namespace TimeCardControlCenter
         private SoftwareCard softwareCard;
         private Point imuDrag;
         private readonly QuaternionRotation3D imuViewRotation = new QuaternionRotation3D(DefaultImuView());
+
+        private bool wiwiImuFrame;
+
+        private void RecenterImuView()
+        {
+            imuViewRotation.Quaternion = wiwiImuFrame
+                ? WiwiImuPose.CameraFor(imuCardCurrent) : DefaultImuView();
+            ImuViewHint.Text = wiwiImuFrame
+                ? "WiWi board · Drag to orbit · Double-click to recenter"
+                : "Sensor frame · Drag to orbit · Double-click to reset";
+        }
+
+        private void ResetImuPose()
+        {
+            StopImuCardShowcase();
+            imuOrientationFilter.Reset();
+            wiwiImuFrame = false;
+            imuCardCurrent = Quaternion.Identity;
+            if (imuCardRotation == null) return;
+            imuCardRotation.BeginAnimation(QuaternionRotation3D.QuaternionProperty, null);
+            imuCardRotation.Quaternion = Quaternion.Identity;
+            RecenterImuView();
+            ImuVisualizationStatusText.Text = "WAITING";
+        }
 
         private static Quaternion DefaultImuView()
         {
@@ -7663,6 +7690,15 @@ namespace TimeCardControlCenter
                 return;
             }
 
+            bool mounted = IsWiWi && imu.ChipId == 0x80u;
+            if (mounted) sample = WiwiImuPose.BoardRotation(sample);
+            if (wiwiImuFrame != mounted)
+            {
+                wiwiImuFrame = mounted;
+                // The old pose is in another frame. Do not animate between them.
+                imuCardCurrent = sample;
+                RecenterImuView();
+            }
             UpdateImuCardOrientation(sample, true);
         }
 
