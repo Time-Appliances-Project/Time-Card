@@ -7,7 +7,6 @@ from PIL import Image
 
 
 SIZE = 256
-APP_ICON_INSET = 32
 
 
 def make_icon(source_path: Path) -> Image.Image:
@@ -103,22 +102,6 @@ def save_icon(image: Image.Image, destination: Path) -> None:
     )
 
 
-def make_app_icon(source_path: Path) -> Image.Image:
-    """Fit the complete card artwork inside a taskbar-safe square canvas."""
-    source = Image.open(source_path).convert("RGBA")
-    alpha_bounds = source.getchannel("A").getbbox()
-    if alpha_bounds is None:
-        raise ValueError(f"source has no visible pixels: {source_path}")
-    source = source.crop(alpha_bounds)
-    content_size = SIZE - 2 * APP_ICON_INSET
-    source.thumbnail((content_size, content_size), Image.Resampling.LANCZOS)
-
-    image = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    position = ((SIZE - source.width) // 2, (SIZE - source.height) // 2)
-    image.alpha_composite(source, position)
-    return image
-
-
 def main() -> None:
     windows_dir = Path(__file__).resolve().parents[1]
     assets_dir = windows_dir / "assets"
@@ -144,9 +127,7 @@ def main() -> None:
     )
     save_icon(controller_image, windows_dir / "timecard.ico")
 
-    app_image = make_app_icon(assets_dir / "timecard-logo.png")
-    app_image.save(assets_dir / "timecard-app-icon.png", "PNG", optimize=True)
-    save_icon(app_image, assets_dir / "timecard-app.ico")
+    # The Studio app icon is packaged separately by DRV/BuildStudioIcons.swift.
 
 
 if __name__ == "__main__":

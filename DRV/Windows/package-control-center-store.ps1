@@ -89,6 +89,20 @@ try{
             $bitmap.Save((Join-Path $stage "Assets\Logo$size.png"),[Drawing.Imaging.ImageFormat]::Png)
         }finally{$graphics.Dispose();$bitmap.Dispose()}
     }
+    # Start uses the tile assets. Provide native pixel sizes for taskbar and app-list icons.
+    foreach($size in @(16,20,24,32,40,48,64,96,128,256)){
+        $bitmap=New-Object Drawing.Bitmap $size,$size
+        $graphics=[Drawing.Graphics]::FromImage($bitmap)
+        try{
+            $graphics.Clear([Drawing.Color]::Transparent)
+            $graphics.InterpolationMode=[Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $graphics.PixelOffsetMode=[Drawing.Drawing2D.PixelOffsetMode]::Half
+            $graphics.DrawImage($source,0,0,$size,$size)
+            foreach($iconVariant in @('','_altform-unplated')){
+                $bitmap.Save((Join-Path $stage "Assets\Logo44.targetsize-$size$iconVariant.png"),[Drawing.Imaging.ImageFormat]::Png)
+            }
+        }finally{$graphics.Dispose();$bitmap.Dispose()}
+    }
 }finally{$source.Dispose()}
 $identityXml=[Security.SecurityElement]::Escape($IdentityName)
 $publisherXml=[Security.SecurityElement]::Escape($Publisher)

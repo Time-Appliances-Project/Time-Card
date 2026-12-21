@@ -17,7 +17,7 @@
     00000000000000000000000F = { isa = XCBuildConfiguration; name = Debug; buildSettings = {
                 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 1;
+                CURRENT_PROJECT_VERSION = 2;
                 DEVELOPMENT_TEAM = TWFK4FAG36;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_KEY_CFBundleDisplayName = "Time Card Studio";
@@ -39,7 +39,7 @@
     000000000000000000000010 = { isa = XCBuildConfiguration; name = Release; buildSettings = {
                 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
                 CODE_SIGN_STYLE = Automatic;
-                CURRENT_PROJECT_VERSION = 1;
+                CURRENT_PROJECT_VERSION = 2;
                 DEVELOPMENT_TEAM = TWFK4FAG36;
                 GENERATE_INFOPLIST_FILE = YES;
                 INFOPLIST_KEY_CFBundleDisplayName = "Time Card Studio";

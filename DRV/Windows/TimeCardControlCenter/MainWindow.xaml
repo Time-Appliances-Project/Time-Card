@@ -185,7 +185,7 @@
                                         <Ellipse.Effect><BlurEffect Radius="7" /></Ellipse.Effect>
                                     </Ellipse>
                                     <Image x:Name="StaticTimeCardLogo" Source="Assets/timecard-app-icon.png"
-                                           Stretch="Uniform" Visibility="Collapsed" />
+                                           Stretch="Uniform" Height="54" Visibility="Collapsed" />
                                     <Viewport3D x:Name="AnimatedTimeCardLogo" ClipToBounds="True"
                                                 IsHitTestVisible="False" RenderOptions.EdgeMode="Aliased">
                                         <Viewport3D.Camera>
@@ -199,7 +199,7 @@
                                                     <GeometryModel3D>
                                                         <GeometryModel3D.Geometry>
                                                             <MeshGeometry3D
-                                        Positions="-0.285,-0.19,0  0.285,-0.19,0  0.285,0.19,0  -0.285,0.19,0"
+                                        Positions="-0.40,-0.40,0  0.40,-0.40,0  0.40,0.40,0  -0.40,0.40,0"
                                                                 TextureCoordinates="0,1  1,1  1,0  0,0"
                                                                 TriangleIndices="0,1,2 0,2,3"
                                                                 Normals="0,0,1 0,0,1 0,0,1 0,0,1" />
@@ -207,7 +207,7 @@
                                                         <GeometryModel3D.Material>
                                                             <DiffuseMaterial>
                                                                 <DiffuseMaterial.Brush>
-                                                                    <ImageBrush ImageSource="Assets/timecard-app-icon.png" Viewbox="0,0.18,1,0.64" Stretch="Fill" />
+                                                                    <ImageBrush ImageSource="Assets/timecard-app-icon.png" Stretch="Uniform" />
                                                                 </DiffuseMaterial.Brush>
                                                             </DiffuseMaterial>
                                                         </GeometryModel3D.Material>
