@@ -156,6 +156,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Resource Include="..\assets\timecard-app.ico"><Link>Assets\timecard-app.ico</Link></Resource>
+    <Resource Include="..\assets\timecard-flying.png"><Link>Assets\timecard-flying.png</Link></Resource>
     <Resource Include="..\assets\timecard-app-icon.png"><Link>Assets\timecard-app-icon.png</Link></Resource>
     <Resource Include="..\assets\ocp-timecard-controller-icon.png"><Link>Assets\ocp-timecard-controller.png</Link></Resource>
     <Resource Include="..\assets\subsystem-icons\timecard-atomic.png"><Link>Assets\timecard-atomic.png</Link></Resource>

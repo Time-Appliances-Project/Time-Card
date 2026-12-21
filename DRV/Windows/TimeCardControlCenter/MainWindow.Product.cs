@@ -2106,7 +2106,6 @@ namespace TimeCardControlCenter
             RemoteTimeCardLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             SidebarColumn.Width = new GridLength(compact ? 82 : 240);
             TitleBrandColumn.Width = new GridLength(compact ? 82 : 240);
-            SidebarLogoPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             SidebarWorkspaceLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             SidebarSessionPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             HeaderBrandPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;

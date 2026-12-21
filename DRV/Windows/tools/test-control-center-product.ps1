@@ -47,6 +47,15 @@ if ($windowXaml -notmatch
         'remote \? "REMOTE . " : "LOCAL . "') {
     throw 'Control Center product test failed: explicit local/remote oscillatord transport selection is incomplete.'
 }
+if ($windowXaml -notmatch 'Viewport3D\s+x:Name="AnimatedTimeCardLogo"' -or
+    $windowXaml -notmatch 'x:Name="RemoteTimeCardLogo" Source="Assets/timecard-flying.png"' -or
+    $windowXaml -notmatch 'ImageBrush ImageSource="Assets/timecard-flying.png"' -or
+    $windowXaml -notmatch 'Storyboard.TargetName="LogoGlide"' -or
+    $windowXaml -notmatch 'Storyboard.TargetName="LogoYaw"' -or
+    $projectSource -notmatch 'timecard-flying\.png' -or
+    $projectSource -notmatch 'timecard-app-icon\.png') {
+    throw 'Control Center product test failed: the flying card and launcher artwork must remain separate.'
+}
 if ($windowXaml -notmatch 'Viewport3D\s+x:Name="ImuOrientationViewport"' -or
     $windowXaml -notmatch 'x:Name="ImuVisualizationStatusText"') {
     throw 'Control Center product test failed: live 3D IMU viewport is missing.'

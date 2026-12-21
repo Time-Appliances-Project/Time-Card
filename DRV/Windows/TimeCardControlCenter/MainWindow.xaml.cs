@@ -292,11 +292,11 @@ namespace TimeCardControlCenter
                 WindowsSlewOption.Content = "UTC (admin only)";
                 WindowsSlewOption.ToolTip = "Use an elevated desktop build for Windows frequency control.";
             }
-            // Suppress continuous cosmetic animations on remote and software renderers.
+            // Remote sessions can render an empty Viewport3D. Use the lightweight flying card there.
             if (!use3DPreview)
             {
                 AnimatedTimeCardLogo.Visibility = Visibility.Collapsed;
-                StaticTimeCardLogo.Visibility = Visibility.Visible;
+                RemoteTimeCardLogo.Visibility = Visibility.Visible;
             }
             try { InitializeImuCard(); }
             catch (IOException)
