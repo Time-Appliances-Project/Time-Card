@@ -232,8 +232,8 @@ application:
 ```
 
 `--demo-no-imu` exercises the Sensors workspace exactly as a supported card
-without a fitted IMU: the readouts remain unavailable while the six-face Time
-Card cube runs its multi-axis showcase rotation.
+without a fitted IMU: the readouts remain unavailable while the reference Time
+Card rotates on accelerated local displays.
 
 `--theme=Dark`, `--theme=Midnight-blue`, and `--theme=High-contrast` are
 available for repeatable visual validation. `--compact` forces the responsive
@@ -843,15 +843,14 @@ schematic-permitted BNO080/BNO08x alternative is detected at `0x4a` or `0x4b`;
 the driver configures its SH-2 SHTP acceleration, gyro, magnetic, linear-
 acceleration, rotation-vector, and gravity reports. The workspace reports
 heading, roll, pitch, quaternion, calibration levels, acceleration, linear
-acceleration, gravity, angular velocity, and magnetic field. A native 3D cube
-tracks the normalized quaternion in real time with smoothed shortest-path
-rotation. Its six faces use the black, blue, green, purple, red, and yellow
-Time Card artwork, centered at a consistent scale without stretching or
-clipping. The compact visualization holds its last good pose across isolated
-invalid or identity `0°, 0°, 0°` samples; a real zero orientation is
-accepted after three consecutive valid samples. On cards without an IMU,
-including Orolia ART, the same cube rotates continuously about all three axes
-so every face remains visible. BNO055 also reports
+acceleration, gravity, angular velocity, and magnetic field. The sensor quaternion rotates a 3D Time Card with photographic front and rear
+surfaces, a metal bracket and five SMA ports. Drag to orbit the view and
+double-click to reset it. The reference card shows the sensor frame. Component
+layout and mounting orientation can vary by board. Isolated invalid readings
+hold the previous pose. Three consecutive valid zero readings accept identity.
+Accelerated local sessions show a labeled rotation when there is no IMU.
+Remote and software sessions redraw the model on demand.
+BNO055 also reports
 temperature. Sampling is live at one hertz while the workspace is visible.
 The header's rolling **Sensor read time** graph records the last 60 complete
 driver acquisitions in milliseconds, shows the current and minimum/maximum

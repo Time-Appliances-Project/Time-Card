@@ -297,8 +297,11 @@ Close other oscillator-control applications before applying changes.
 **Sensors and IMU → Start Motion** requires the ABI v11 driver actually bound
 to the PCI card, not merely listed as activated. It enables volatile BNO08x
 reports or BNO055 NDOF fusion on the known Meta/Celestica sensor routes. The
-3D sensor-frame schematic follows valid quaternions; grey geometry means
-orientation is unavailable. Missing or stale axes do not become zero values.
+3D Time Card follows valid sensor quaternions. Drag to orbit the camera and
+double-click to reset the view. The model shows a reference board with
+photographic front and rear surfaces. It does not correct for sensor mounting.
+A badge identifies snapshots and the neutral reference pose when no orientation
+is available. Missing or stale axes do not become zero values.
 The vibration chart shows gravity-compensated acceleration magnitude and
 60-second RMS, with bounded history and CSV/JSON export. Times are host receive
 times. Requested BNO08x report rate is 4 Hz; actual throughput depends on the

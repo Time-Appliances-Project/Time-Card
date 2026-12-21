@@ -836,13 +836,13 @@ specific NACK, BME280,
 BMP280, and INA219 reads are retried as a STOP-terminated register-pointer write
 followed by a bounded read. These devices retain their register pointer across
 STOP; the fallback leaves the existing repeated-START path in place for every
-device that accepts it. The Control Center renders the IMU quaternion as a
-compact, smoothed, color-keyed 3D cube alongside the numeric heading, roll, and
-pitch. Each face carries one of the six color Time Card marks, centered and
-aspect-preserved. It holds the last good pose across isolated invalid or
-identity `0°, 0°, 0°` samples; a real zero orientation is accepted after three
-consecutive valid samples. Cards without an IMU use an automatic three-axis
-showcase rotation so all six faces are presented.
+device that accepts it. The sensor quaternion rotates a 3D Time Card with photographic front and rear
+surfaces, a metal bracket and five SMA ports. Drag to orbit the view and
+double-click to reset it. The reference card shows the sensor frame. Component
+layout and mounting orientation can vary by board. Isolated invalid readings
+hold the previous pose. Three consecutive valid zero readings accept identity.
+Accelerated local sessions show a labeled rotation when there is no IMU.
+Remote and software sessions redraw the model on demand.
 The Sensors workspace samples automatically and replaces its former manual
 refresh control with a rolling 60-second acquisition-latency graph, including
 the current and minimum/maximum sensor-read time.

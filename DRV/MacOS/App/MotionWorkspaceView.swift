@@ -39,7 +39,7 @@ struct MotionWorkspaceView: View {
                                 .font(.caption.bold()).foregroundStyle(fresh ? .green : .orange)
                         }
                         MotionBoardScene(quaternion: rotation).frame(minHeight: 240, idealHeight: 290)
-                        Text("Sensor-frame schematic, not a calibrated chassis mounting model. Drag to orbit the camera; double-click to reset.")
+                        Text("Sensor frame, without mounting correction. Drag to orbit. Double-click to reset.")
                             .font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity)
                     VStack(spacing: 10) {
@@ -111,45 +111,48 @@ struct MotionVibrationPanel: View {
 struct MotionBoardScene: View {
     let quaternion: MotionQuaternion?
     var isSnapshot = false
-    @State private var azimuth = -0.55
-    @State private var elevation = 0.8
+    @State private var azimuth = 0.74
+    @State private var elevation = -0.46
     @GestureState private var drag = CGSize.zero
-    private let corners: [SIMD3<Double>] = [
-        [-1.6,-0.9,-0.08], [1.6,-0.9,-0.08], [1.6,0.9,-0.08], [-1.6,0.9,-0.08],
-        [-1.6,-0.9,0.08], [1.6,-0.9,0.08], [1.6,0.9,0.08], [-1.6,0.9,0.08]
-    ]
     var body: some View {
-        Canvas { context, size in
-            let camera = simd_quatd(angle: elevation + Double(drag.height) * 0.008, axis: [1,0,0]) *
-                simd_quatd(angle: azimuth + Double(drag.width) * 0.008, axis: [0,0,1])
-            let attitude = quaternion?.normalized ?? simd_quatd(angle: 0, axis: [0,0,1])
-            func transform(_ p: SIMD3<Double>) -> SIMD3<Double> { camera.act(attitude.act(p)) }
-            func project(_ p: SIMD3<Double>) -> CGPoint {
-                let scale = min(size.width / 5.4, size.height / 3.8) * 5 / (5 + p.z)
-                return CGPoint(x: size.width / 2 + p.x * scale, y: size.height / 2 - p.y * scale)
+        let camera = simd_quatd(angle: elevation + Double(drag.height) * 0.008, axis: [1,0,0]) *
+            simd_quatd(angle: azimuth + Double(drag.width) * 0.008, axis: [0,1,0])
+        let attitude = quaternion?.normalized
+        let rotation = camera * (attitude ?? simd_quatd(angle: 0, axis: [0,0,1]))
+        ZStack {
+            GeometryReader { geometry in
+                CardViewport(rotation: rotation, aspect: geometry.size.width / max(1, geometry.size.height))
+                    .allowsHitTesting(false)
             }
-            let vertices = corners.map(transform)
-            let faces = [[0,1,2,3], [4,7,6,5], [0,4,5,1], [1,5,6,2], [2,6,7,3], [3,7,4,0]]
-                .sorted { lhs, rhs in lhs.reduce(0.0) { $0 + vertices[$1].z } > rhs.reduce(0.0) { $0 + vertices[$1].z } }
-            for face in faces {
-                var path = Path(); path.move(to: project(vertices[face[0]]))
-                for index in face.dropFirst() { path.addLine(to: project(vertices[index])) }; path.closeSubpath()
-                context.fill(path, with: .color(quaternion == nil ? .gray.opacity(0.15) : .teal.opacity(face.contains(4) ? 0.85 : 0.5)))
-                context.stroke(path, with: .color(quaternion == nil ? .gray : .cyan), lineWidth: 1.5)
+            Canvas { context, size in
+                let origin = CGPoint(x: 35, y: size.height - 36)
+                for (axis, color, label) in [(SIMD3<Double>(1,0,0), Color.red, "X"), (SIMD3<Double>(0,1,0), .green, "Y"), (SIMD3<Double>(0,0,1), .cyan, "Z")] {
+                    let p = rotation.act(axis)
+                    var path = Path()
+                    path.move(to: origin)
+                    path.addLine(to: CGPoint(x: origin.x + p.x*20, y: origin.y - p.y*20))
+                    context.stroke(path, with: .color(color), lineWidth: 2)
+                    context.draw(Text(label).font(.caption.bold()).foregroundColor(color),
+                        at: CGPoint(x: origin.x + p.x*28, y: origin.y - p.y*28))
+                }
             }
-            for (axis, color, label) in [(SIMD3<Double>(2.0,0,0), Color.red, "X"), (SIMD3<Double>(0,1.5,0), .green, "Y"), (SIMD3<Double>(0,0,1.4), .blue, "Z")] {
-                let end = project(transform(axis))
-                var path = Path(); path.move(to: project(transform(.zero))); path.addLine(to: end)
-                context.stroke(path, with: .color(color), lineWidth: 2)
-                context.draw(Text(label).font(.caption.bold()).foregroundColor(color), at: CGPoint(x: end.x + 9, y: end.y - 9))
+            if attitude == nil || isSnapshot {
+                VStack {
+                    HStack {
+                        Spacer()
+                        Text(attitude == nil ? "REFERENCE · NO ORIENTATION" : "IMU SNAPSHOT")
+                            .font(.caption2.bold()).padding(6).background(.regularMaterial, in: Capsule())
+                    }
+                    Spacer()
+                }.padding(8)
             }
-            context.draw(Text(quaternion == nil ? "ORIENTATION UNAVAILABLE" : isSnapshot ? "TIME CARD • IMU SNAPSHOT" : "TIME CARD • IMU").font(.caption.bold()).foregroundColor(.secondary), at: CGPoint(x: size.width / 2, y: size.height - 16))
         }
         .background(.black.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
         .gesture(DragGesture().updating($drag) { value, state, _ in state = value.translation }
             .onEnded { azimuth += Double($0.translation.width) * 0.008; elevation += Double($0.translation.height) * 0.008 })
-        .onTapGesture(count: 2) { azimuth = -0.55; elevation = 0.8 }
-        .accessibilityLabel(quaternion == nil ? "No fresh orientation available" : isSnapshot ? "Snapshot of three dimensional IMU orientation" : "Live three dimensional IMU orientation")
+        .onTapGesture(count: 2) { azimuth = 0.74; elevation = -0.46 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(attitude == nil ? "Reference Time Card. No fresh orientation available" : isSnapshot ? "Time Card orientation snapshot" : "Live Time Card orientation")
     }
 }

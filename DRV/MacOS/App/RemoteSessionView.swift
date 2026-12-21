@@ -141,7 +141,7 @@ struct RemoteSessionWorkspace: View {
                 }
                 }.frame(height: 220).chartYAxisLabel("m/s²")
             }
-            Text("Sensor-frame schematic. Drag to orbit; double-click to reset. Mounting calibration is not implied.").font(.caption).foregroundStyle(.secondary)
+            Text("Sensor frame, without mounting correction. Drag to orbit. Double-click to reset.").font(.caption).foregroundStyle(.secondary)
             Text("Low-rate acceleration-magnitude trend, up to 240 samples. Not a high-rate vibration spectrum, calibrated RMS instrument, or precision sample clock.")
                 .font(.caption).foregroundStyle(.secondary)
             DisclosureGroup("IMU report and calibration flags") { json(session.value["data"]["motion"]) }

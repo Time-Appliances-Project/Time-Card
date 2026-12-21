@@ -169,12 +169,10 @@
     <Resource Include="..\assets\subsystem-icons\timecard-sma.png"><Link>Assets\timecard-sma.png</Link></Resource>
     <Resource Include="..\assets\subsystem-icons\timecard-timing.png"><Link>Assets\timecard-timing.png</Link></Resource>
     <Resource Include="..\assets\subsystem-icons\timecard-tod.png"><Link>Assets\timecard-tod.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_black.png"><Link>Assets\imu-cube\logo_black.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_blue.png"><Link>Assets\imu-cube\logo_blue.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_green.png"><Link>Assets\imu-cube\logo_green.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_purple.png"><Link>Assets\imu-cube\logo_purple.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_yellow.png"><Link>Assets\imu-cube\logo_yellow.png</Link></Resource>
-    <Resource Include="..\assets\imu-cube\logo_red.png"><Link>Assets\imu-cube\logo_red.png</Link></Resource>
+    <Compile Include="TimeCardModel.cs" />
+    <EmbeddedResource Include="..\..\Models\TimeCard.mesh"><LogicalName>TimeCard.Model.TimeCard.mesh</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\Models\TimeCardFront.jpg"><LogicalName>TimeCard.Model.TimeCardFront.jpg</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\Models\TimeCardBack.jpg"><LogicalName>TimeCard.Model.TimeCardBack.jpg</LogicalName></EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

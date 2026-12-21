@@ -73,30 +73,29 @@ if ($topologySource -notmatch
         'dc\.PushClip\(new RectangleGeometry') {
     throw 'Control Center product test failed: compact topology labels can overflow their nodes.'
 }
-if ($windowSource -notmatch 'UpdateImuCubeOrientation' -or
-    $windowSource -notmatch 'UpdateImuCubeFromReading' -or
+if ($windowSource -notmatch 'UpdateImuCardOrientation' -or
+    $windowSource -notmatch 'UpdateImuCardFromReading' -or
     $windowSource -notmatch 'UseShortestPath\s*=\s*true' -or
     $windowSource -notmatch 'target\.Normalize\(\)' -or
-    $windowSource -notmatch 'const double half\s*=\s*0\.48' -or
+    $windowSource -notmatch 'TimeCardModel\.Load\(\)' -or
     $windowSource -notmatch 'HOLD . ZERO SAMPLE') {
-    throw 'Control Center product test failed: quaternion-driven IMU cube is incomplete.'
+    throw 'Control Center product test failed: quaternion-driven Time Card model is incomplete.'
 }
-$cubeFaces = @('black', 'blue', 'green', 'purple', 'red', 'yellow')
-foreach ($cubeFace in $cubeFaces) {
-    if ($windowSource -notmatch ('logo_' + $cubeFace + '\.png') -or
-        $projectSource -notmatch ('logo_' + $cubeFace + '\.png')) {
-        throw "Control Center product test failed: $cubeFace IMU cube face is missing."
+foreach ($asset in @('TimeCard.mesh', 'TimeCardFront.jpg', 'TimeCardBack.jpg')) {
+    $path = Join-Path $PSScriptRoot "..\..\Models\$asset"
+    if (-not $projectSource.Contains("TimeCard.Model.$asset") -or -not (Test-Path $path)) {
+        throw "Missing embedded Time Card model asset $asset"
     }
 }
-if ($windowSource -notmatch 'TextureCoordinates' -or
-    $windowSource -notmatch 'imageWidth\s*=\s*0\.94' -or
-    $windowSource -notmatch 'StartImuCubeShowcase' -or
+if ($windowSource -notmatch 'SoftwareCard' -or
+    $windowSource -notmatch 'FitImuCard' -or
+    $windowSource -notmatch 'StartImuCardShowcase' -or
     $windowSource -notmatch 'seconds \* 29\.0' -or
     $windowSource -notmatch 'seconds \* 17\.0' -or
     $windowSource -notmatch 'seconds \* 11\.0' -or
     $windowSource -notmatch 'bool showcase\s*=\s*!imu\.IsPresent' -or
     $windowSource -notmatch 'ApplyImu\(new ImuSensorReading') {
-    throw 'Control Center product test failed: textured six-face/no-IMU showcase is incomplete.'
+    throw 'Control Center product test failed: Time Card model/no-IMU showcase is incomplete.'
 }
 if ($windowSource -notmatch 'AbiVersion\s*>=\s*10' -or
     $windowSource -notmatch 'driver 1\.37 / ABI 10') {
@@ -423,7 +422,7 @@ namespace TimeCardControlCenter
                     restored.LastKnownGoodProfile.Name != roundTrip.Name)
                     throw new Exception("Settings serialization failed.");
             }
-            return "Control Center product tests passed (health graph, spaced SMA topology lane, profiles, FPGA image compatibility metadata/XML round-trip, telemetry retention/export, histogram percentiles, vibration math, automatic sensor acquisition-latency chart, textured six-face 3D IMU view, no-IMU showcase, IMU zero-sample debounce, ICP-10100 compensation).";
+            return "Control Center product tests passed (health graph, spaced SMA topology lane, profiles, FPGA image compatibility metadata/XML round-trip, telemetry retention/export, histogram percentiles, vibration math, automatic sensor acquisition-latency chart, textured Time Card IMU view, no-IMU showcase, IMU zero-sample debounce, ICP-10100 compensation).";
         }
     }
 }

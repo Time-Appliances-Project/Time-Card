@@ -374,7 +374,7 @@ struct RemoteControlCenterView: View {
                     recordAge(record)
                     let sample = record.value["motion"].decode(MotionSample.self)
                     MotionBoardScene(quaternion: sample?.quaternion?.normalized != nil ? sample?.quaternion : nil, isSnapshot: true).frame(height: 280)
-                    Text("Sensor-frame schematic. Drag to orbit; double-click to reset. No calibration of chassis mounting is implied.").font(.caption).foregroundStyle(.secondary)
+                    Text("Sensor frame, without mounting correction. Drag to orbit. Double-click to reset.").font(.caption).foregroundStyle(.secondary)
                     jsonRows(record.value["motion"])
                 } else { Text("Open this page to start live IMU readings. Snapshot and report controls are available for diagnostics. High-rate vibration spectra are not available from this polling path.").foregroundStyle(.secondary) }
             }
