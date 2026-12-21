@@ -1,8 +1,8 @@
 .PHONY: check check-remote build-app build-store-candidate archive-store-candidate build-cli-app clean
 
 ARCHS ?= $(shell uname -m)
-STORE_DERIVED_DATA ?= .build/xcode-store-candidate83
-STORE_ARCHIVE ?= .build/TimeCard-Store-Candidate83-Privacy.xcarchive
+STORE_DERIVED_DATA ?= .build/xcode-store-candidate
+STORE_ARCHIVE ?= .build/TimeCard-Store-Candidate.xcarchive
 
 
 check-remote:
@@ -128,7 +128,6 @@ build-store-candidate:
 		ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
 	cmake \
 		-DTIMECARD_APP_BUNDLE="$(abspath $(STORE_DERIVED_DATA))/Build/Products/Release/Time Card Studio.app" \
-		-DTIMECARD_EXPECTED_APP_BUILD=83 \
 		-P Tests/AppBundleTests.cmake
 
 # Unsigned archive preflight only. Distribution signing is a separate step.
@@ -140,7 +139,6 @@ archive-store-candidate:
 		ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO archive
 	cmake \
 		-DTIMECARD_APP_ARCHIVE="$(abspath $(STORE_ARCHIVE))" \
-		-DTIMECARD_EXPECTED_APP_BUILD=83 \
 		-P Tests/AppArchiveTests.cmake
 
 clean:

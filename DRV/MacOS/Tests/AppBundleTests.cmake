@@ -94,7 +94,10 @@ execute_process(COMMAND /usr/bin/xcrun assetutil --info
     "${TIMECARD_APP_BUNDLE}/Contents/Resources/Assets.car"
     RESULT_VARIABLE branding_status OUTPUT_VARIABLE branding_assets ERROR_VARIABLE branding_error)
 if(NOT branding_status EQUAL 0 OR NOT branding_assets MATCHES "TimeCardArtwork")
-    message(FATAL_ERROR "Splash artwork is missing: ${branding_error}")
+    message(FATAL_ERROR "About artwork is missing: ${branding_error}")
+endif()
+if(NOT branding_assets MATCHES "FlyingTimeCard")
+    message(FATAL_ERROR "Flying Time Card artwork is missing")
 endif()
 if(NOT branding_assets MATCHES "TimeCardMenuBar")
     message(FATAL_ERROR "Monochrome menu-bar template asset is missing")
