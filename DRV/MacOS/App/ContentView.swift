@@ -75,6 +75,30 @@ enum ControlCenterPage: String, CaseIterable, Identifiable {
     }
 }
 
+struct FlyingTimeCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var airborne = false
+
+    var body: some View {
+        let animate = !reduceMotion && scenePhase == .active
+        Image("FlyingTimeCard")
+            .resizable().interpolation(.high).scaledToFit()
+            .frame(width: 128, height: 128)
+            .rotation3DEffect(.degrees(animate ? (airborne ? 12 : -12) : 0),
+                              axis: (x: 0.3, y: 1, z: 0), perspective: 0.55)
+            .offset(y: animate ? (airborne ? -4 : 4) : 0)
+            .frame(maxWidth: .infinity).frame(height: 80)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onChange(of: animate, initial: true) { _, enabled in
+                withAnimation(enabled ? .easeInOut(duration: 3.2).repeatForever(autoreverses: true) : nil) {
+                    airborne = enabled
+                }
+            }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject private var driverManager: DriverManager
     @EnvironmentObject private var monitor: TimeCardMonitor
@@ -115,6 +139,7 @@ struct ContentView: View {
                     .tag(page)
             }
             .listStyle(.sidebar)
+            .safeAreaInset(edge: .top, spacing: 0) { FlyingTimeCard() }
             .navigationTitle("Time Card")
             .navigationSplitViewColumnWidth(min: 210, ideal: 235)
         } detail: {

@@ -1,8 +1,41 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 import Foundation
+import simd
 
 @main enum MotionStartupTests {
+    static func testMounting() {
+        let frame = MotionFrame(windows: true, profile: 4, chip: "BNO08x")
+        precondition(frame == .wiwi && MotionFrame(windows: false, profile: 6, chip: "BNO08x") == frame)
+        precondition(MotionFrame(windows: true, profile: 6, chip: "BNO08x") == .sensor)
+        precondition(MotionFrame(windows: false, profile: 4, chip: "BNO08x") == .sensor)
+        precondition(MotionFrame(windows: true, profile: 4, chip: "BNO055") == .sensor)
+        precondition(frame.attitude(nil) == nil)
+        precondition(frame.attitude(MotionQuaternion(x: 0, y: 0, z: 0, w: 0)) == nil)
+        let x = SIMD3<Double>(1, 0, 0), y = SIMD3<Double>(0, 1, 0), z = SIMD3<Double>(0, 0, 1)
+        let upright = simd_quatd(ix: 0.5, iy: 0.5, iz: -0.5, r: 0.5)
+        func pose(_ q: simd_quatd) -> simd_quatd {
+            frame.attitude(MotionQuaternion(x: q.imag.x, y: q.imag.y, z: q.imag.z, w: q.real))!
+        }
+        func centered(_ board: simd_quatd) -> simd_quatd {
+            let angles = frame.camera(for: board)
+            return simd_quatd(angle: angles.y, axis: x) * simd_quatd(angle: angles.x, axis: y) * board
+        }
+        let start = centered(pose(upright))
+        precondition(start.act(-x).z > 0.85 && start.act(y).y > 0.90)
+        for heading in [-179.0, -90, 0, 45, 179] {
+            let board = pose(simd_quatd(angle: heading * .pi / 180, axis: z) * upright)
+            precondition(simd_distance(centered(board).act(x), start.act(x)) < 1e-8)
+            precondition(simd_distance(board.act(y), y) < 1e-8)
+        }
+        let pitch = simd_quatd(angle: .pi / 6, axis: x)
+        precondition(simd_distance(centered(pose(pitch * upright)).act(y), (start * pitch).act(y)) < 1e-8)
+        let live = pose(simd_quatd(ix: -0.41119, iy: 0.56586, iz: 0.38043, r: 0.60498))
+        precondition(simd_distance(live.inverse.act(y), simd_normalize(SIMD3(-0.61, 9.05, 0.20))) < 0.005)
+        print("WiWi pose tests passed for both profile schemes, invalid data, headings, tilt and gravity.")
+    }
+
     static func main() {
+        testMounting()
         let suite = "TimeCardMotionStartupTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }

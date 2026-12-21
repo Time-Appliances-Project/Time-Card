@@ -30,5 +30,5 @@ precondition(overlay.contains("CODE_SIGN_ENTITLEMENTS[sdk=macosx*] = App/TimeCar
 precondition(overlay.contains("CODE_SIGN_ENTITLEMENTS[sdk=driverkit*] = Driver/TimeCardAppStoreDriver.entitlements"))
 precondition(overlay.contains("SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*] = $(inherited) APP_STORE"))
 precondition(overlay.contains("ENABLE_APP_SANDBOX[sdk=driverkit*] = YES"))
-precondition(overlay.contains("CURRENT_PROJECT_VERSION[sdk=macosx*] = 97"))
+precondition(overlay.contains("CURRENT_PROJECT_VERSION[sdk=macosx*] = 98"))
 print("Store entitlement tests passed: exact sandbox allowlists, matching driver identities, SDK separation and six exact PCI IDs.")

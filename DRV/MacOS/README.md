@@ -1,6 +1,6 @@
 # Time Card Studio for macOS
 
-**Time Card Studio 0.2.0, build 97** is a universal development build for
+**Time Card Studio 0.2.0, build 98** is a universal development build for
 macOS 14 or later. A fully configured installation uses one app,
 `/Applications/Time Card Studio.app`, for local cards, remote cards and timing
 experiments. Separate Remote and Timing apps are unnecessary in that configuration.
@@ -332,7 +332,11 @@ cards. It requires a driver with ABI v11 or later bound to the card. It enables 
 reports or BNO055 NDOF fusion on the known Meta/Celestica sensor routes. The
 3D Time Card follows valid sensor quaternions. Drag to orbit the camera and
 double-click to reset the view. The model shows a reference board with
-photographic front and rear surfaces. It does not correct for sensor mounting.
+photographic front and rear surfaces. On WiWi cards with a BNO08x, Studio
+corrects the sensor mounting and uses the first valid heading to frame the
+SMA bracket. Double-clicking faces the bracket again and preserves live tilt.
+Numeric values and exports keep the original sensor axes. Other cards use
+the sensor frame for the model.
 A badge identifies snapshots and the neutral reference pose when no orientation
 is available. Missing or stale axes do not become zero values.
 The vibration chart shows gravity-compensated acceleration magnitude and

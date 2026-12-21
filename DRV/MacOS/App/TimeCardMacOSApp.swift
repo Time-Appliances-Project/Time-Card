@@ -265,7 +265,7 @@ private struct TimeCardLaunchSplash: View {
                 center: .center, startRadius: 20, endRadius: 380)
             VStack(spacing: 0) {
                 Spacer()
-                Image("TimeCardArtwork")
+                Image(showsCredits ? "TimeCardArtwork" : "FlyingTimeCard")
                     .resizable().interpolation(.high).scaledToFit()
                     .frame(width: 240, height: 210)
                     .shadow(color: .blue.opacity(0.12), radius: 24, y: 8)
