@@ -42,8 +42,6 @@ Hardware information is processed on your client and the hardware host you selec
 Developed by Ahmad Byagowi. Hardware setup and support: clk@wiwistamp.com.
 
 Release notes
-Time Card Studio 1.57 adds interactive timing tools for clock comparison, servo experiments, signal design, measurement plots and logging. Try them offline or connect to a Linux timing host over SSH.
+Time Card Studio 1.57.1 restores the flying Time Card in the sidebar, including over Remote Desktop.
 
-Atomic Clock now shows a diagram for the Microchip MAC-SA53 or the ART mRO-50 with timestamped readings. Studio checks SA53 telemetry for damaged replies and retries incomplete mRO-50 readings. Sensors & IMU shows a two-sided 3D Time Card.
-
-Compare a local Time Card with Windows or follow it with a virtual clock without changing system time. TGPIO recognizes more ASUS and ASRock motherboards. Hardware features depend on the installed drivers and broker.
+On WiWi cards with a BNO08x sensor, the 3D model in Sensors & IMU now accounts for how the sensor is mounted. Drag to orbit the card. Double-click to bring the SMA connectors back into view while preserving the card's tilt.

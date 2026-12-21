@@ -1,5 +1,5 @@
 TIME CARD STUDIO
-Windows 11 x64  /  Version 1.57.0
+Windows 11 x64  /  Version 1.57.1
 
 Getting started
 

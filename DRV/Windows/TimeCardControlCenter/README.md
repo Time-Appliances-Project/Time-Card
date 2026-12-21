@@ -17,9 +17,11 @@ See [hardware broker and setup](../TimeCardBroker/README.md) for deployment,
 authorization, repair, and removal.
 
 
-## Studio 1.57 development build
+## Studio 1.57.1
 
-The 3D view uses a [two-sided Time Card](../../../README.md#3d-time-card).
+The flying Time Card returns to the sidebar. On WiWi cards with a BNO08x,
+Sensors & IMU accounts for the sensor mounting and shows the
+[two-sided Time Card](../../../README.md#3d-time-card) from the SMA bracket.
 For the integrated timing tools, [stage the Windows runtime](../../../Software/TimingStudio/native/README.md#windows-x64)
 before building. The [clock discipline guide](../README.md#continuous-clock-discipline)
 explains monitoring, the virtual clock and the requirements for steering Windows time.
