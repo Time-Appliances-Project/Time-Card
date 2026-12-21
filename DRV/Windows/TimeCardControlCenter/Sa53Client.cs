@@ -100,7 +100,7 @@ namespace TimeCardControlCenter
                 new Dictionary<string, string>(StringComparer.Ordinal);
             List<string> warnings = new List<string>();
 
-            string device = Query("device?");
+            string device = Unquote(transport.ReadSa53Telemetry("device?"));
             values["device?"] = device;
             if (device.IndexOf("sa5", StringComparison.OrdinalIgnoreCase) < 0 &&
                 device.IndexOf("sa53", StringComparison.OrdinalIgnoreCase) < 0)
@@ -165,7 +165,12 @@ namespace TimeCardControlCenter
         {
             try
             {
-                values[key] = Query(command);
+                values[key] = Unquote(transport.ReadSa53Telemetry(command));
+            }
+            catch (TimeCardClient.Sa53ReadRejected ex) when (key == "TotalLocktime" && ex.Code == "100")
+            {
+                // Some SA5x firmware omits this optional counter. No lock time is inferred.
+                values[key] = "Unsupported";
             }
             catch (Exception ex)
             {

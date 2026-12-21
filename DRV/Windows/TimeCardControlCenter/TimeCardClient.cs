@@ -1181,7 +1181,80 @@ namespace TimeCardControlCenter
                 BitConverter.ToUInt32(output, 4));
         }
 
+        // The C3 sequence is per transport and protected by the same UART gate as the exchange.
+        private byte sa53Sequence;
+
+        private static string Sa53Check(string body)
+        {
+            byte check = 0;
+            foreach (char c in body)
+            {
+                if (c < 0x20 || c > 0x7e)
+                    throw new System.IO.InvalidDataException("Invalid C3 character.");
+                check ^= (byte)c;
+            }
+            return check.ToString("X2", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        internal static string Sa53ReadFrame(string command, string tag)
+        {
+            int comma = command.IndexOf(',');
+            string body = command.Insert(comma < 0 ? command.Length : comma, tag);
+            return "{" + body + "|" + Sa53Check(body) + "}";
+        }
+
+        internal static string ParseSa53ReadFrame(string frame, string tag)
+        {
+            if (!frame.StartsWith(tag, StringComparison.OrdinalIgnoreCase)) return null;
+            int pipe = frame.LastIndexOf('|');
+            if (pipe < 4 || pipe != frame.Length - 3 ||
+                !string.Equals(Sa53Check(frame.Substring(0, pipe)), frame.Substring(pipe + 1),
+                    StringComparison.OrdinalIgnoreCase))
+                throw new System.IO.InvalidDataException("Invalid C3 reply checksum.");
+            string value = frame.Substring(4, pipe - 4);
+            if (frame[3] == '!') throw new Sa53ReadRejected(value);
+            if (frame[3] != '=')
+                throw new System.IO.InvalidDataException("Invalid C3 reply type.");
+            return value.Trim();
+        }
+
+        internal sealed class Sa53ReadRejected : InvalidOperationException
+        {
+            internal readonly string Code;
+            internal Sa53ReadRejected(string code) : base("SA53 rejected the query with C3 error " + code)
+            {
+                Code = code;
+            }
+        }
+
+        internal string ReadSa53Telemetry(string command)
+        {
+            if (string.IsNullOrEmpty(command) ||
+                !(command.StartsWith("get,", StringComparison.Ordinal) ||
+                  (command.EndsWith("?", StringComparison.Ordinal) && !command.Contains(","))) ||
+                command.IndexOfAny(new[] { '#', '|' }) >= 0)
+                throw new ArgumentException("Expected an SA53 read command.", "command");
+            lock (gate)
+            {
+                // Only telemetry reads may be retried. Never replay a steering or storage command.
+                for (int attempt = 0; ; attempt++)
+                {
+                    sa53Sequence = (byte)(sa53Sequence % 255 + 1);
+                    string tag = "#" + sa53Sequence.ToString("X2", System.Globalization.CultureInfo.InvariantCulture);
+                    try { return ExchangeSa53(command, 1200, tag); }
+                    catch (System.IO.InvalidDataException) when (attempt < 3) { }
+                    catch (TimeoutException) when (attempt == 0) { }
+                    System.Threading.Thread.Sleep(30);
+                }
+            }
+        }
+
         internal string ExecuteSa53Command(string command, uint timeoutMilliseconds)
+        {
+            return ExchangeSa53(command, timeoutMilliseconds, null);
+        }
+
+        private string ExchangeSa53(string command, uint timeoutMilliseconds, string tag)
         {
             if (string.IsNullOrWhiteSpace(command))
                 throw new ArgumentException("An SA53 command is required.", "command");
@@ -1208,10 +1281,16 @@ namespace TimeCardControlCenter
                         break;
                 }
 
-                byte[] request = Encoding.ASCII.GetBytes("{" + command + "}");
+                byte[] request = Encoding.ASCII.GetBytes(tag == null ?
+                    "{" + command + "}" : Sa53ReadFrame(command, tag));
                 UartWriteResult written = WriteUart(2, request, timeoutMilliseconds);
                 if (written.BytesTransferred != request.Length)
                     throw new InvalidOperationException("The complete SA53 command was not transmitted.");
+
+                // Give WiWi's interrupt-driven UART time to drain the reply before polling.
+                // Longer identity responses take about 8 ms at 57,600 baud.
+                if (tag != null && devicePath.IndexOf("VEN_2163", StringComparison.OrdinalIgnoreCase) >= 0)
+                    System.Threading.Thread.Sleep(12);
 
                 Stopwatch timer = Stopwatch.StartNew();
                 StringBuilder received = new StringBuilder();
@@ -1223,6 +1302,8 @@ namespace TimeCardControlCenter
                         Math.Min(remaining, 100u));
                     if (result.Data.Length == 0)
                         continue;
+                    if (tag != null && result.Data.Any(b => b > 127))
+                        throw new System.IO.InvalidDataException("Non-ASCII C3 reply.");
                     received.Append(Encoding.ASCII.GetString(result.Data));
 
                     int scan = 0;
@@ -1238,6 +1319,12 @@ namespace TimeCardControlCenter
                         scan = end + 1;
                         if (frame.StartsWith(">", StringComparison.Ordinal))
                             continue;
+                        if (tag != null)
+                        {
+                            string value = ParseSa53ReadFrame(frame, tag);
+                            if (value != null) return value;
+                            continue;
+                        }
                         if (frame.StartsWith("!", StringComparison.Ordinal))
                             throw new InvalidOperationException("The SA53 rejected '" + command +
                                 "': " + StripSa53Checksum(frame.Substring(1)) + ".");
@@ -1664,6 +1751,22 @@ namespace TimeCardControlCenter
         {
             return new Mro50Status(
                 GetOutput<TimeCardMro50StatusRaw>(IoctlMro50Query));
+        }
+
+        // A late fine reply can arrive during the coarse read. Retry a whole
+        // snapshot after a quiet interval. Never repeat an adjustment.
+        internal static Mro50Status ReadMro50Display(Func<Mro50Status> read)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                Mro50Status value = read();
+                if (!value.IsPresent || (value.IsFineValid && value.IsCoarseValid &&
+                    value.FineAdjustment <= 4800u && value.CoarseAdjustment <= 0x003fffffu))
+                    return value;
+                if (attempt == 2)
+                    throw new System.IO.InvalidDataException("Incomplete mRO-50 tuning readback. Refresh to retry.");
+                System.Threading.Thread.Sleep(100);
+            }
         }
 
         public Mro50Status SetMro50FineAdjustment(uint value)

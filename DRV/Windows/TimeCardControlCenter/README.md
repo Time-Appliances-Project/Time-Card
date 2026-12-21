@@ -527,6 +527,13 @@ The general UART monitor is stopped before an SA53 transaction and the complete
 command/response exchange is serialized so monitor reads cannot consume C3
 responses.
 
+The diagram follows the selected card. Expand **How it works** to trace the
+optical signal, feedback path and outputs. The waveform icons are schematic.
+The timestamped status line comes from the latest readback. The SA53 reports
+internal lock, PPS input and external discipline separately. An unsupported
+cumulative lock counter does not invalidate current lock status. Studio checks
+the sequence and checksum of each C3 telemetry reply before displaying it.
+
 On an Orolia/Safran ART card, the workspace changes automatically to the
 mRO-50 direct FPGA bridge. It reports oscillator enable and lock, the raw
 gateware temperature word, fine adjustment, coarse adjustment, bridge control,

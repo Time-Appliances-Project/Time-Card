@@ -2833,8 +2833,10 @@ namespace TimeCardControlCenter
                     (Brush)FindResource("GoldBrush");
                 try
                 {
+                    TimeCardClient active = client;
                     Mro50Status status = await Task.Run(
-                        () => client.GetMro50Status());
+                        () => TimeCardClient.ReadMro50Display(active.GetMro50Status));
+                    if (client != active) return;
                     lastMro50Status = status;
                     lastSa53Snapshot = null;
                     ApplyMro50Status(status);
@@ -2875,8 +2877,10 @@ namespace TimeCardControlCenter
             AtomicConnectionText.Foreground = (Brush)FindResource("GoldBrush");
             try
             {
+                TimeCardClient activeCard = client;
                 Sa53Snapshot snapshot = await Task.Run(
-                    () => new Sa53Client(client).Refresh());
+                    () => new Sa53Client(activeCard).Refresh());
+                if (client != activeCard) return;
                 lastSa53Snapshot = snapshot;
                 UpdateHealthExperience();
                 ApplyAtomicSnapshot(snapshot);
@@ -3043,12 +3047,12 @@ namespace TimeCardControlCenter
                 "0x" + status.FineAdjustment.ToString(
                     "X8", CultureInfo.InvariantCulture) :
                 "FPGA read did not complete";
-            AtomicAlarmText.Text = status.IsCoarseValid ?
+            AtomicAlarmText.Text = status.IsFineValid && status.IsCoarseValid ?
                 status.CoarseAdjustment.ToString(CultureInfo.InvariantCulture) :
                 "NOT VALID";
-            AtomicAlarmText.Foreground = status.IsCoarseValid ?
+            AtomicAlarmText.Foreground = status.IsFineValid && status.IsCoarseValid ?
                 healthy : warning;
-            AtomicAlarmDetailText.Text = status.IsCoarseValid ?
+            AtomicAlarmDetailText.Text = status.IsFineValid && status.IsCoarseValid ?
                 "0x" + status.CoarseAdjustment.ToString(
                     "X8", CultureInfo.InvariantCulture) :
                 "FPGA read did not complete";
@@ -3057,7 +3061,7 @@ namespace TimeCardControlCenter
             AtomicLoopStatus.Text = status.IsPresent ? AtomicReadTime() +
                 (status.IsLocked ? "   ·   Rb Locked" : "   ·   Rb Unlocked") +
                 "   ·   Fine " + (status.IsFineValid ? AtomicSupplyText.Text : "Unavailable") +
-                "   ·   Coarse " + (status.IsCoarseValid ? AtomicAlarmText.Text : "Unavailable") :
+                "   ·   Coarse " + (status.IsFineValid && status.IsCoarseValid ? AtomicAlarmText.Text : "Unavailable") :
                 "Reference diagram · No FPGA bridge reading";
             AtomicDeviceText.Text = "mRO-50";
             AtomicPartText.Text = "Safran / Orolia ART";
@@ -3077,15 +3081,15 @@ namespace TimeCardControlCenter
             AtomicEffectiveTuningText.Text = status.IsFineValid ?
                 status.FineAdjustment.ToString(CultureInfo.InvariantCulture) :
                 "-";
-            AtomicDisciplineTuningText.Text = status.IsCoarseValid ?
+            AtomicDisciplineTuningText.Text = status.IsFineValid && status.IsCoarseValid ?
                 status.CoarseAdjustment.ToString(CultureInfo.InvariantCulture) :
                 "-";
             AtomicLastCorrectionText.Text = "Board config 0x" +
                 status.BoardConfig.ToString("X8", CultureInfo.InvariantCulture);
-            AtomicMroFineTextBox.Text = status.FineAdjustment.ToString(
-                CultureInfo.InvariantCulture);
-            AtomicMroCoarseTextBox.Text = status.CoarseAdjustment.ToString(
-                CultureInfo.InvariantCulture);
+            AtomicMroFineTextBox.Text = status.IsFineValid ?
+                status.FineAdjustment.ToString(CultureInfo.InvariantCulture) : "";
+            AtomicMroCoarseTextBox.Text = status.IsFineValid && status.IsCoarseValid ?
+                status.CoarseAdjustment.ToString(CultureInfo.InvariantCulture) : "";
             AtomicMroSerialRouteText.Text = status.IsSerialRouteEnabled ?
                 "SERIAL ROUTE ENABLED" : "DIRECT BRIDGE ACTIVE";
             AtomicMroSerialRouteText.Foreground = status.IsPresent ?
@@ -3225,7 +3229,7 @@ namespace TimeCardControlCenter
             AtomicRuntimeText.Text = snapshot.TryInt64("TotalRuntime", out seconds) ?
                 FormatDuration(seconds) : "-";
             AtomicLocktimeText.Text = snapshot.TryInt64("TotalLocktime", out seconds) ?
-                FormatDuration(seconds) : "-";
+                FormatDuration(seconds) : snapshot.Value("TotalLocktime") == "Unsupported" ? "Unsupported" : "-";
             bool flag;
             AtomicPpsDetectedText.Text = snapshot.TryBoolean("PpsInDetected", out flag) ?
                 (flag ? "DETECTED" : "NOT DETECTED") : "-";
