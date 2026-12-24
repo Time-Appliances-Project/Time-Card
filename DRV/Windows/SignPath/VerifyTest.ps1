@@ -49,8 +49,8 @@ $signedBroker = "$out\broker-return\$broker"
 Assert-ExactFile "$out\broker-return" $broker
 Assert-SameExecutable "$out\broker-input\$broker" $signedBroker
 $leaf = Get-TestLeaf $signedBroker
-# Scope trust to this disposable runner account, only during verification and packaging.
-$store = [Security.Cryptography.X509Certificates.X509Store]::new('Root','CurrentUser')
+# Use the same leaf-only store as test-external-hardware-signing.ps1 on the disposable VM.
+$store = [Security.Cryptography.X509Certificates.X509Store]::new('TrustedPeople','LocalMachine')
 $store.Open('ReadWrite')
 $added = $false
 try {
@@ -81,5 +81,5 @@ try {
 } finally {
     try { if ($added) { $store.Remove($leaf) } } finally { $store.Close() }
 }
-if (Test-Path "Cert:\CurrentUser\Root\$($leaf.Thumbprint)") { throw 'Test trust cleanup failed' }
+if (Test-Path "Cert:\LocalMachine\TrustedPeople\$($leaf.Thumbprint)") { throw 'Test trust cleanup failed' }
 Write-Host 'Ephemeral test trust removed. These files are for testing only.'
