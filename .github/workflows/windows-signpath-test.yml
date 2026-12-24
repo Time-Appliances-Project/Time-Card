@@ -1,0 +1,168 @@
+name: Test sign TGPIO broker and Hardware Setup
+on:
+  push:
+    branches: [windows/tgpio-test-signing]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: studio-test-signing
+  cancel-in-progress: false
+
+jobs:
+  compile:
+    if: >-
+      github.repository == 'Time-Appliances-Project/Time-Card' &&
+      github.ref == 'refs/heads/windows/tgpio-test-signing' && github.run_attempt == 1
+    runs-on: windows-2022
+    timeout-minutes: 20
+    outputs:
+      artifact: ${{ steps.stage.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build from the requested commit
+        shell: cmd
+        working-directory: DRV/Windows
+        run: build-gui.cmd release
+      - name: Run TGPIO and broker regressions and validate the unsigned file
+        shell: powershell
+        working-directory: DRV/Windows
+        run: |
+          .\tools\test-tgpio.ps1
+          .\tools\test-hardware-broker.ps1
+          .\SignPath\Broker.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: stage
+        with:
+          name: test-only-broker-input
+          path: DRV/Windows/out/broker-input/
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-broker:
+    needs: compile
+    if: github.run_attempt == 1
+    environment: studio-signpath-test
+    runs-on: windows-2022
+    timeout-minutes: 20
+    outputs:
+      artifact: ${{ steps.stage.outputs.artifact-id }}
+    steps:
+      - name: Request test signature on broker ZIP
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb
+        with:
+          api-token: ${{ secrets.SIGNPATH_TEST_API_TOKEN }}
+          organization-id: 67f5bce6-bf79-40a7-afed-f2d02956f868
+          project-slug: Time-Card
+          signing-policy-slug: github-test
+          artifact-configuration-slug: broker-156
+          github-artifact-id: ${{ needs.compile.outputs.artifact }}
+          wait-for-completion: true
+          output-artifact-directory: ${{ runner.temp }}/broker-return
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: stage
+        with:
+          name: test-only-broker-return
+          path: ${{ runner.temp }}/broker-return/
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    needs: [compile, sign-broker]
+    if: github.run_attempt == 1
+    runs-on: windows-2022
+    timeout-minutes: 15
+    outputs:
+      artifact: ${{ steps.stage.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.compile.outputs.artifact }}
+          merge-multiple: true
+          path: DRV/Windows/out/broker-input
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.sign-broker.outputs.artifact }}
+          merge-multiple: true
+          path: DRV/Windows/out/broker-return
+      - name: Check signatures, executable identity and embedded files
+        shell: powershell
+        working-directory: DRV/Windows
+        run: .\SignPath\VerifyTest.ps1 -Step BuildSetup
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: stage
+        with:
+          name: test-only-setup-input
+          path: DRV/Windows/out/setup-input/
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-setup:
+    needs: package
+    if: github.run_attempt == 1
+    environment: studio-signpath-test
+    runs-on: windows-2022
+    timeout-minutes: 20
+    outputs:
+      artifact: ${{ steps.stage.outputs.artifact-id }}
+    steps:
+      - name: Request test signature on setup ZIP
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb
+        with:
+          api-token: ${{ secrets.SIGNPATH_TEST_API_TOKEN }}
+          organization-id: 67f5bce6-bf79-40a7-afed-f2d02956f868
+          project-slug: Time-Card
+          signing-policy-slug: github-test
+          artifact-configuration-slug: setup-156
+          github-artifact-id: ${{ needs.package.outputs.artifact }}
+          wait-for-completion: true
+          output-artifact-directory: ${{ runner.temp }}/setup-return
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: stage
+        with:
+          name: test-only-setup-return
+          path: ${{ runner.temp }}/setup-return/
+          if-no-files-found: error
+          retention-days: 1
+
+  verify:
+    needs: [compile, sign-broker, package, sign-setup]
+    if: github.run_attempt == 1
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.compile.outputs.artifact }}
+          merge-multiple: true
+          path: DRV/Windows/out/broker-input
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.sign-broker.outputs.artifact }}
+          merge-multiple: true
+          path: DRV/Windows/out/broker-return
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+          path: DRV/Windows/out/setup-input
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.sign-setup.outputs.artifact }}
+          merge-multiple: true
+          path: DRV/Windows/out/setup-return
+      - name: Check signatures, executable identity and embedded files
+        shell: powershell
+        working-directory: DRV/Windows
+        run: .\SignPath\VerifyTest.ps1 -Step VerifyBoth

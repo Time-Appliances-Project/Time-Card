@@ -63,44 +63,7 @@ try {
     if (!(Test-Path "$PSScriptRoot\publisher.sha256")) {
         Expect-Rejection 'unapproved certificate' { Get-PublisherPin } 'not been approved'
     }
-    # Verify the embedded payload against the verified broker and both repository manifests.
-    $expected = @{ 'Broker/TimeCardBroker.exe' = (Get-FileHash "$build\TimeCardBroker.exe").Hash }
-    foreach ($name in 'Driver','Tgpio') {
-        foreach ($item in (Get-Content "$build\$name-hashes.json" -Raw | ConvertFrom-Json).Files) {
-            $expected.Add("$name/" + $item.Path.Replace('\','/'), $item.SHA256)
-        }
-    }
-    $expected.Add('install-hardware-broker.ps1', (Get-FileHash "$root\install-hardware-broker.ps1").Hash)
-    $expected.Add('LICENSES.txt', (Get-FileHash "$root\TimeCardHardwareSetup\LICENSES.txt").Hash)
-    Add-Type -AssemblyName System.IO.Compression
-    $asm = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($setup))
-    $zip = [IO.Compression.ZipArchive]::new($asm.GetManifestResourceStream('TimeCardHardwareSetup.Payload'), 'Read')
-    try {
-        $items = @($zip.Entries | Where-Object Name)
-        $count = $expected.Count
-        if ($items.Count -ne $count + 1) { throw 'Unexpected payload size' }
-        $reader = [IO.StreamReader]::new($zip.GetEntry('payload.json').Open())
-        try { $manifest = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
-        if ($manifest.Qualification -ne (!$ForSigning) -or $manifest.Version -ne '1.56.0.0' -or
-            $manifest.Files.Count -ne $count - 2) { throw 'Unexpected payload manifest' }
-        $listed = @{}
-        foreach ($file in $manifest.Files) {
-            $key = $file.Path.Replace('\','/')
-            if ($key -cnotmatch '^(Broker|Driver|Tgpio)/' -or !$expected.ContainsKey($key) -or
-                $expected[$key] -ne $file.SHA256) { throw "Unexpected manifest entry $key" }
-            $listed.Add($key, $file.SHA256)
-        }
-        foreach ($entry in $items) {
-            $name = $entry.FullName.Replace('\','/')
-            if ($name -ceq 'payload.json') { continue }
-            $stream = $entry.Open()
-            try { $hash = (Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
-            if ($expected[$name] -ne $hash) { throw "Unexpected payload file $name" }
-            $expected.Remove($name)
-        }
-        if ($expected.Count) { throw 'Missing payload files' }
-        Write-Output "PASS checked $count embedded files"
-    } finally { $zip.Dispose() }
+    & "$PSScriptRoot\CheckPayload.ps1" -Setup $setup -Broker $broker -Qualification:(!$ForSigning)
 
     Copy-Item "$root\out\offline-signing-input\*" $temp -Force
     Write-StudioArchive -Destination "$temp\check.zip" -Studio $app -Setup $setup -QualifiedDirectory $temp -WindowsRoot $root -Foundation
