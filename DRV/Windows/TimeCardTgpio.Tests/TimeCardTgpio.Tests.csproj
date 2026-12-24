@@ -20,6 +20,7 @@
     <Compile Include="..\TimeCardBroker\TgpioSession.cs"><Link>TgpioSession.cs</Link></Compile>
 
     <Compile Include="..\TimeCardControlCenter\TgpioClock.cs"><Link>TgpioClock.cs</Link></Compile>
+    <Compile Include="..\TimeCardControlCenter\TgpioPair.cs"><Link>TgpioPair.cs</Link></Compile>
     <Compile Include="..\TimeCardControlCenter\TgpioSettingsStore.cs"><Link>TgpioSettingsStore.cs</Link></Compile>
     <Compile Include="..\TimeCardControlCenter\TgpioModels.cs"><Link>TgpioModels.cs</Link></Compile>
     <Compile Include="..\TimeCardControlCenter\TgpioAnalysis.cs"><Link>TgpioAnalysis.cs</Link></Compile>

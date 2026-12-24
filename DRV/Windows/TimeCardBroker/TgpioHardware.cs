@@ -4,6 +4,9 @@ using Microsoft.Win32.SafeHandles;
 using System;
 using System.ComponentModel;
 using System.IO;
+using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
+using System.Xml;
 using System.Management;
 using System.Runtime.InteropServices;
 
@@ -11,7 +14,7 @@ namespace TimeCardControlCenter
 {
     // Only this service assembly opens the fixed TGPIO device. No address,
     // device path, or arbitrary IOCTL is accepted from a pipe client.
-    internal sealed class TgpioHardware : ITgpioHardware
+    internal sealed class TgpioHardware : ITgpioHardware, ITgpioLowStop
     {
         private readonly SafeFileHandle handle;
         public TgpioInformation Information { get; private set; }
@@ -157,6 +160,84 @@ namespace TimeCardControlCenter
             }
             return result;
         }
+        // Optional W890 optimization. The event only schedules an initial
+        // deadline. It can never validate or change the clock itself.
+        internal static byte[] ResumeHint(string xml, uint generation, DateTime entryUtc)
+        {
+            var doc = new XmlDocument { XmlResolver = null };
+            using (var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings {
+                DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 65536 }))
+                doc.Load(reader);
+            var fields = new System.Collections.Generic.Dictionary<string, string>();
+            foreach (XmlElement item in doc.GetElementsByTagName("Data"))
+            {
+                string name = item.GetAttribute("Name");
+                if (fields.ContainsKey(name)) return null;
+                fields.Add(name, item.InnerText);
+            }
+            string state, stamp, bios, wake, read;
+            DateTime utc;
+            uint biosMs, wakeMs, readMs;
+            if (!fields.TryGetValue("EffectiveState", out state) || state != "5" ||
+                !fields.TryGetValue("WakeTime", out stamp) ||
+                !DateTime.TryParse(stamp, CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out utc) ||
+                Math.Abs((utc - entryUtc).TotalSeconds) > 3 ||
+                !fields.TryGetValue("BiosInitDuration", out bios) ||
+                !fields.TryGetValue("WakeDuration", out wake) ||
+                !fields.TryGetValue("HiberReadDuration", out read) ||
+                !uint.TryParse(bios, out biosMs) || !uint.TryParse(wake, out wakeMs) ||
+                !uint.TryParse(read, out readMs)) return null;
+            return TgpioProtocol.Words(generation, biosMs, wakeMs, readMs);
+        }
+
+        public bool TryStopLow(uint block)
+        {
+            if (Information.BlockCount != 2 || block >= 2 ||
+                Information.Addresses[0] != 0xf6801210UL || Information.Addresses[1] != 0xf6801310UL)
+                return false;
+            uint returned;
+            return DeviceIoControl(handle, 0x22a044u, TgpioProtocol.Words(block), 4, null, 0,
+                out returned, IntPtr.Zero);
+        }
+
+        private void TryResumeHint()
+        {
+            if (Information.ArtFrequencyHz != 25000000 || Information.TscNumerator != 216 ||
+                Information.TscDenominator != 2 || Information.BlockCount != 2 ||
+                Information.Addresses[0] != 0xf6801210UL || Information.Addresses[1] != 0xf6801310UL) return;
+            try
+            {
+                byte[] clock = Io(12, null, 40);
+                if (TgpioProtocol.U32(clock, 4) != 5) return; // provisional D0 clock only
+                byte[] cross = Io(1, null, 32);
+                ulong cycles = TgpioProtocol.U64(cross, 24);
+                if (cycles > 25000000UL * 86400 * 30) return;
+                var entry = DateTime.FromFileTimeUtc(checked((long)TgpioProtocol.U64(cross, 16)))
+                    .AddTicks(-(long)(cycles * 2 / 5));
+                var query = new EventLogQuery("System", PathType.LogName,
+                    "*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1]]")
+                    { ReverseDirection = true };
+                using (var reader = new EventLogReader(query))
+                using (var record = reader.ReadEvent(TimeSpan.FromMilliseconds(100)))
+                {
+                    if (record == null) return;
+                    byte[] data = ResumeHint(record.ToXml(), TgpioProtocol.U32(clock, 0), entry);
+                    uint returned;
+                    // CTL_CODE(FILE_DEVICE_UNKNOWN, 0x810, METHOD_BUFFERED, FILE_WRITE_ACCESS).
+                    if (data != null)
+                        DeviceIoControl(handle, 0x22a040u, data, data.Length, null, 0, out returned, IntPtr.Zero);
+                }
+            }
+            catch (Exception ex) when (ex is Win32Exception || ex is EventLogException ||
+                ex is UnauthorizedAccessException || ex is System.Security.SecurityException ||
+                ex is XmlException || ex is InvalidDataException || ex is ArgumentException ||
+                ex is OverflowException || ex is TimeoutException)
+            {
+                // Missing telemetry and older drivers retain the ordinary output path.
+            }
+        }
+
         public void Execute(int operation, byte[] input)
         {
             TgpioProtocol.Validate(operation, input);
@@ -168,6 +249,7 @@ namespace TimeCardControlCenter
                 RequireFeature(TgpioFeatures.PeriodicOutput);
                 ulong high = TgpioProtocol.U64(input, 8), low = TgpioProtocol.U64(input, 16);
                 if (low != 0 && high != low) RequireFeature(TgpioFeatures.AsymmetricDuty);
+                TryResumeHint();
                 Io(4, input, 0);
             }
             else if (operation == TgpioProtocol.Pulse) { RequireFeature(TgpioFeatures.OneShot); Io(9, input, 0); }

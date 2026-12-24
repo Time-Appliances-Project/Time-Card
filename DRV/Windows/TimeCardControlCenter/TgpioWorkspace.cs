@@ -20,7 +20,7 @@ namespace TimeCardControlCenter
 {
     // TGPIO is independent of PCIe card selection. A motherboard can expose
     // these two pins even when no Time Card is installed or ACPI is absent.
-    public sealed class TgpioWorkspace : UserControl, IDisposable
+    public sealed partial class TgpioWorkspace : UserControl, IDisposable
     {
         private sealed class PinEditor
         {
@@ -93,6 +93,7 @@ namespace TimeCardControlCenter
             body.Children.Add(toolbar); body.Children.Add(status); body.Children.Add(information);
             var tabs = new TabControl { Margin = new Thickness(0, 16, 0, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
             tabs.Items.Add(Tab("Pin controls", BuildPins()));
+            tabs.Items.Add(Tab("Paired outputs", BuildPair()));
             tabs.Items.Add(Tab("Timestamp log", BuildTimestamps()));
             tabs.Items.Add(Tab("TDC", BuildTdc()));
             tabs.Items.Add(Tab("Clock & calibration", BuildClock()));
@@ -273,6 +274,7 @@ namespace TimeCardControlCenter
             if (connect != null) connect.IsEnabled = !connected && !busy;
             if (disconnect != null) disconnect.IsEnabled = connected;
             if (stopAll != null) stopAll.IsEnabled = writable;
+            UpdatePair();
             if (armTdc != null) armTdc.IsEnabled = writable && client.Information.BlockCount == 2;
             for (int i = 0; i < pins.Length; i++)
             {
@@ -339,6 +341,7 @@ namespace TimeCardControlCenter
         }
         private void UpdateSnapshot(TgpioSnapshot snapshot)
         {
+            UpdatePairState();
             for (uint i = 0; i < 2; i++)
             {
                 if (i >= client.Information.BlockCount)
@@ -480,7 +483,7 @@ namespace TimeCardControlCenter
             status.Text = string.Format(CultureInfo.InvariantCulture, "Proposed pin {0} phase offset: {1:0.###} ns from {2} loopback samples. Select Apply pin to use it.", output, proposed, phase.Count);
             Log(status.Text); return Task.FromResult(0);
         }
-        private void ReadEditors()
+        private void ReadEditors(bool includePair = false)
         {
             var value = new TgpioSettings { PollMilliseconds = checked((int)Number(poll)), HistoryLimit = checked((int)Number(history)),
                 ExpectedInputPeriodNanoseconds = Number(expected), CableCorrectionNanoseconds = Number(cable), TdcEnabled = tdc.IsChecked == true,
@@ -490,6 +493,8 @@ namespace TimeCardControlCenter
                 Direction = (TgpioDirection)pins[i].Direction.SelectedIndex, Edge = (TgpioEdge)pins[i].Edge.SelectedIndex,
                 PeriodNanoseconds = Number(pins[i].Period), DutyPercent = Number(pins[i].Duty), PhaseNanoseconds = Number(pins[i].Phase),
                 StartDelayNanoseconds = Number(pins[i].Delay), PulseNanoseconds = Number(pins[i].Width), AlignUtc = pins[i].Align.IsChecked == true };
+            value.PairPeriodNanoseconds = includePair ? Number(pairPeriod) : settings.PairPeriodNanoseconds;
+            value.PairPhaseDegrees = includePair ? Number(pairPhase) : settings.PairPhaseDegrees;
             TgpioSettingsStore.Validate(value); settings = value;
         }
         private void LoadEditors()
@@ -500,6 +505,7 @@ namespace TimeCardControlCenter
                 pins[i].Period.Text = Format(p.PeriodNanoseconds); pins[i].Duty.Text = Format(p.DutyPercent); pins[i].Phase.Text = Format(p.PhaseNanoseconds);
                 pins[i].Delay.Text = Format(p.StartDelayNanoseconds); pins[i].Width.Text = Format(p.PulseNanoseconds); pins[i].Align.IsChecked = p.AlignUtc;
             }
+            pairPeriod.Text = Format(settings.PairPeriodNanoseconds); pairPhase.Text = Format(settings.PairPhaseDegrees);
             poll.Text = Format(settings.PollMilliseconds); history.Text = Format(settings.HistoryLimit); expected.Text = Format(settings.ExpectedInputPeriodNanoseconds);
             clockMode.SelectedIndex = (int)settings.ClockMode; clockOffset.Text = Format(settings.ClockOffsetNanoseconds); rateTrim.Text = Format(settings.RateTrimPartsPerBillion);
             cable.Text = Format(settings.CableCorrectionNanoseconds); tdc.IsChecked = settings.TdcEnabled; startPin.SelectedIndex = (int)settings.StartBlock; retain.IsChecked = !settings.StopOnDisconnect;
@@ -514,12 +520,12 @@ namespace TimeCardControlCenter
         }
         private Task SaveAsync()
         {
-            ReadEditors(); ConfigureAnalysis(); timer.Interval = TimeSpan.FromMilliseconds(settings.PollMilliseconds);
+            ReadEditors(true); ConfigureAnalysis(); timer.Interval = TimeSpan.FromMilliseconds(settings.PollMilliseconds);
             TgpioSettingsStore.Save(TgpioSettingsStore.DefaultPath, settings); Log("Settings saved. No pin was armed by saving."); return Task.FromResult(0);
         }
         private Task ExportSettingsAsync()
         {
-            ReadEditors(); var dialog = new SaveFileDialog { Filter = "TGPIO settings (*.json)|*.json", FileName = "TGPIO-settings.json" };
+            ReadEditors(true); var dialog = new SaveFileDialog { Filter = "TGPIO settings (*.json)|*.json", FileName = "TGPIO-settings.json" };
             if (dialog.ShowDialog() == true) TgpioSettingsStore.Save(dialog.FileName, settings); return Task.FromResult(0);
         }
         private Task ImportSettingsAsync()

@@ -122,6 +122,8 @@
     <Compile Include="..\out\SignPathIdentity.cs" Condition="'$(BundleHardwareSetup)' == 'true' and '$(SignPathBuild)' == 'true'" />
     <Compile Include="PortableHardwareSetup.cs" Condition="'$(BundleHardwareSetup)' == 'true'" />
     <Compile Include="TgpioClock.cs" />
+    <Compile Include="TgpioPair.cs" />
+    <Compile Include="TgpioWorkspace.Pair.cs" />
     <Compile Include="TgpioWorkspace.cs" />
     <Compile Include="TgpioSettingsStore.cs" />
     <Compile Include="TgpioWaveform.cs" />

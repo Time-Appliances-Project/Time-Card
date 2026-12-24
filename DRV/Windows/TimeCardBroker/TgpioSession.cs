@@ -41,7 +41,7 @@ namespace TimeCardControlCenter
                 }
                 if (operation == TgpioProtocol.StopAll)
                 {
-                    for (uint i = 0; i < 2; i++) if (coordinator.Owners[i] == this) Stop(i);
+                    StopOwned();
                     return new byte[0];
                 }
                 if (operation == TgpioProtocol.Inputs)
@@ -146,11 +146,140 @@ namespace TimeCardControlCenter
             catch (IOException) { }
             catch (InvalidDataException) { }
         }
+        // The signed driver has no group stop. For short paired square waves
+        // choose the same numbered falling edge for both pins before either
+        // write. A separate clock freshness loop after the first write can
+        // otherwise leave one output running for hundreds of cycles.
+        internal static ulong UntilFall(ulong elapsed, ulong half)
+        {
+            ulong period = 2 * half;
+            ulong phase = elapsed % period;
+            return phase < half ? half - phase : period - (phase - half);
+        }
+
+        private bool TryPlanStop(out ulong first, out ulong second)
+        {
+            first = second = 0;
+            ulong half = halfPeriod[0], hz = hardware.Information.ArtFrequencyHz;
+            if (coordinator.Owners[0] != this || coordinator.Owners[1] != this ||
+                hardware.Information.DriverVersion != "18.0.0.4" ||
+                hz < 10000 || half < hz / 2000 || half > hz / 1000 || halfPeriod[1] != half ||
+                firstRise[0] == 0 || firstRise[1] < firstRise[0] || firstRise[1] - firstRise[0] >= 2 * half)
+                return false;
+            try
+            {
+                var snapshot = hardware.Snapshot();
+                for (int i = 0; i < 2; i++)
+                {
+                    var pin = snapshot.Blocks[i];
+                    if (pin.Direction != TgpioDirection.Output || pin.Interval != half || pin.Compare == 0)
+                        return false;
+                }
+
+                // A single fast read can occur within a burst of slow I/O.
+                // Wait for stable latency while BOTH outputs are still running.
+                // Only use the last, bracketed ART sample for the deadlines.
+                decimal scale = (decimal)Stopwatch.Frequency / hz;
+                long low = (long)(half * scale);
+                long begin = Stopwatch.GetTimestamp();
+                ulong previous = snapshot.CrossTimestamp.ArtCycles;
+                ulong stableSince = previous;
+                do
+                {
+                    long before = Stopwatch.GetTimestamp();
+                    ulong now = hardware.ArtNow();
+                    long after = Stopwatch.GetTimestamp();
+                    long span = after - before;
+                    if (now < firstRise[1] || now < previous) return false;
+                    bool fast = span >= 0 && span <= low / 6 && now > previous && now - previous <= half / 5;
+                    previous = now;
+                    // A brief fast burst is not enough to cover both writes.
+                    // Require stable I/O for the full worst-case interval from
+                    // choosing a cycle through the delayed pin's falling edge.
+                    if (!fast) stableSince = now;
+                    if (now - stableSince < 4 * half) continue;
+
+                    ulong until = UntilFall(now - firstRise[0], half);
+                    ulong lag = firstRise[1] - firstRise[0];
+                    if (ulong.MaxValue - now < until + lag) return false;
+                    first = now + until;
+                    second = first + lag;
+                    return true;
+                } while (Stopwatch.GetTimestamp() - begin < Stopwatch.Frequency / 4);
+            }
+            catch (Win32Exception) { }
+            catch (IOException) { }
+            catch (InvalidDataException) { }
+            return false;
+        }
+
+        // Keep reading the device clock between writes. A user-mode timer
+        // alone cannot tell whether the I/O path has become slow again.
+        private bool InStopWindow(ulong fall, ulong half)
+        {
+            long begin = Stopwatch.GetTimestamp();
+            long low = (long)((decimal)half * Stopwatch.Frequency / hardware.Information.ArtFrequencyHz);
+            try
+            {
+                do
+                {
+                    long before = Stopwatch.GetTimestamp();
+                    ulong now = hardware.ArtNow();
+                    long after = Stopwatch.GetTimestamp();
+                    long span = after - before;
+                    if (now < fall || span < 0 || span > low / 4) continue;
+                    // Budget sample age and phase together. A 110 us read just
+                    // after a fall can be safer than a 20 us read late in low.
+                    // Always reserve at least half of low for the stop write.
+                    ulong phase = (now - fall) % (2 * half);
+                    if (phase < half / 3 && (long)phase * low < (long)half * (low / 2 - span))
+                        return true;
+                } while (Stopwatch.GetTimestamp() - begin < Stopwatch.Frequency / 100);
+            }
+            catch (Win32Exception) { }
+            catch (IOException) { }
+            catch (InvalidDataException) { }
+            return false;
+        }
+
+        private void StopAt(uint block, byte[] request, ulong fall)
+        {
+            if (!InStopWindow(fall, halfPeriod[block]))
+            {
+                Stop(block);
+                return;
+            }
+            hardware.Execute(TgpioProtocol.Stop, request);
+            firstRise[block] = 0;
+            coordinator.Owners[block] = null;
+        }
+
+        private void StopOwned()
+        {
+            ulong first, second;
+            if (TryPlanStop(out first, out second))
+            {
+                byte[] a = TgpioProtocol.Words(0), b = TgpioProtocol.Words(1);
+                try { StopAt(0, a, first); }
+                finally { StopAt(1, b, second); }
+                return;
+            }
+            try { if (coordinator.Owners[0] == this) Stop(0); }
+            finally { if (coordinator.Owners[1] == this) Stop(1); }
+        }
+
         private void Stop(uint block, bool graceful = true)
         {
             byte[] request = TgpioProtocol.Words(block);
-            if (graceful) WaitForLow(block);
-            hardware.Execute(TgpioProtocol.Stop, request);
+            // Use the driver's bounded low-phase stop where available.
+            // The ordinary stop remains mandatory on every fallback path.
+            var native = hardware as ITgpioLowStop;
+            if (!graceful || native == null || halfPeriod[block] < 5000 ||
+                halfPeriod[block] > 25000 || !native.TryStopLow(block))
+            {
+                if (graceful) WaitForLow(block);
+                hardware.Execute(TgpioProtocol.Stop, request);
+            }
             firstRise[block] = 0;
             coordinator.Owners[block] = null;
         }
@@ -162,7 +291,8 @@ namespace TimeCardControlCenter
         private void Close(uint retainMask)
         {
             // Only an explicit graceful close may leave an owned output running.
-            TgpioSnapshot snapshot = retainMask == 0 ? null : hardware.Snapshot();
+            if (retainMask == 0) { StopOwned(); closed = true; return; }
+            TgpioSnapshot snapshot = hardware.Snapshot();
             for (uint i = 0; i < 2; i++)
                 if (coordinator.Owners[i] == this)
                 {
