@@ -92,8 +92,50 @@ Setup. The installer version alone does not identify the embedded broker.
 
 A hypervisor can affect the mapping between processor timestamps, ART and
 Windows time. Verify absolute start times against an external reference.
-To check relative phase, align both outputs to the same raw ART grid and
-compare their rising edges on a logic analyzer.
+
+### Paired square waves
+
+Use **TGPIO Control Panel > Paired outputs** to drive two pins from a shared
+hardware timestamp. Both pins must be off with their latches low, and the
+account must have configuration access. Check the wiring before enabling
+either output. Never drive a pin connected to another output.
+
+1. Select **Connect TGPIO**. Enter a shared period in nanoseconds. For
+   1 kHz, use 1000000. Both outputs have 50% duty.
+2. Choose 0°, 90°, 180° or 270°, or enter a decimal angle from 0° to
+   less than 360°. The angle delays TGPIO 1 relative to TGPIO 0. The
+   preview shows the expected waveform, not measured voltage.
+3. Check the actual period and delay rounded to the hardware tick. Select
+   **Start both outputs**. Studio schedules TGPIO 0 one second ahead
+   in raw ART ticks and adds the delay for TGPIO 1. Pin controls, UTC
+   alignment and adjustable clock trim do not change this schedule.
+4. Select **Stop both outputs** before applying another phase. Editing
+   the preview or saving settings leaves the running signals unchanged.
+   Save settings and JSON export include the period and angle. Older
+   profiles default to a 1 ms period and 0°. Loading never starts output.
+
+At 1 kHz and 25 MHz ART, a 90° delay is 250 µs or 6250 ticks. At 90° and
+270° every transition is a quarter cycle from the nearest edge on the other
+pin. At 180° rising edges alternate but opposite edges still coincide.
+Use 0° when aligned rising edges are required.
+
+The two broker requests share a deadline reference but are separate writes.
+If the second request or the timing check fails, Studio requests a stop for
+the session's pins.
+
+With the updated broker and signed driver 18.0.0.4, **Stop both outputs**
+targets the same final pulse number for both running square waves between
+500 Hz and 1 kHz. The requested phase still separates their falling edges.
+At 1 kHz and 180°, for example, the last TGPIO 1 fall should follow the
+last TGPIO 0 fall by 500 µs. While preparing to stop, Studio may run both
+outputs for additional complete cycles.
+
+Windows issues two separate stop commands. Slow I/O, preemption or a
+fallback to individual stops can still produce unequal pulse counts.
+Verify timing at the pins if the first or last edge matters. Use hardware
+gating when a deterministic cutoff is required.
+This control sets the start phase. It does not change the phase of a running
+waveform. A nonzero setting that rounds to zero or one cycle is rejected.
 
 ### Stopping and restarting periodic outputs
 
@@ -106,7 +148,7 @@ rise, the symmetric period and fresh ART readings to target a low phase.
 It works with periodic outputs scheduled by the current connection.
 
 This is a best-effort check. The signed driver has no atomic stop-on-low
-operation. The broker waits up to about 525 ms per pin, including up to
+operation. Individual stops wait up to about 525 ms per pin, including up to
 250 ms for slower clock reads on short waveforms. Periods over one
 second, an unknown phase, read errors or a timeout can cause a stop at
 any phase. Unexpected disconnects and failed arms skip the wait.

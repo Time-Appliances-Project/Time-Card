@@ -125,3 +125,48 @@ The client verifies the service process before sending a request. Startup
 retries do not repeat a hardware operation. Neither package includes a
 kernel driver. Keep the standard and service packages separate when testing
 or preparing a submission. CI builds the service variant for validation only.
+
+### W890 first output after hibernation
+
+The experimental W890 driver 18.0.0.9 can use a wake-time estimate before
+the first periodic output. For the qualified 25 MHz pair, the broker
+checks the provisional clock status and the most recent local Windows
+Power-Troubleshooter S4 record. It forwards only the generation and three
+bounded duration fields to the driver. A missing event, stale timestamp
+or unsupported driver leaves the standard output path available. No new
+pipe operation, device selection, permission or scheduled task is required.
+
+Only the actual requested waveform can validate the clock. The first start
+can take several seconds and the initial phase is approximate. Stop both
+outputs and retry if the driver stays provisional. Schedule again after
+clock recovery if phase matters. Verify edge-sensitive loads independently.
+
+For short W890 waveforms, a graceful stop asks the driver to disable during
+a natural low. This avoids a scheduling gap between checking the phase in
+the broker and writing the hardware. The optional request uses the same
+owned block index. On an unsupported driver the broker retains the existing
+stop sequence. Emergency cleanup does not wait. Stop both channels before
+starting a new schedule. If a stopped pin retains a tracked high state,
+the new driver can reject a start to avoid an early high.
+
+### Coordinating two periodic stops
+
+For driver 18.0.0.4, StopAll and a graceful close with no retention can
+plan the final low intervals together. Both pins must belong to the same
+session and be running symmetric outputs with an equal 1 to 2 ms period.
+Pin 1 must start within the first period of pin 0. The session verifies
+the running mode and reload intervals before choosing the final cycle.
+
+The broker waits up to 250 ms for stable clock reads while both pins keep
+running. It requires fast ART samples for two periods, then chooses the
+next falling edge of pin 0 and adds the phase lag for pin 1. The Windows
+performance counter bounds the duration of each device read. Before each
+write the broker checks ART again, aiming for the first third of the low
+interval. The sample age and phase together must fit within the first
+half of low, leaving at least half for the stop request.
+A short interruption can defer a write to a later low interval. If the
+timing checks fail, the individual stop path remains available. An error
+stopping the first pin still triggers an attempt to stop the second.
+
+This is best effort. The driver lacks a common hardware stop command.
+The policy does not wait on emergency cleanup or override retention.

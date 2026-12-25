@@ -37,6 +37,7 @@ namespace TimeCardControlCenter
                 settings.ExpectedInputPeriodNanoseconds < 1 || settings.ExpectedInputPeriodNanoseconds > 3600000000000m ||
                 (uint)settings.ClockMode > 2 || Math.Abs(settings.ClockOffsetNanoseconds) > 1000000000000000m || Math.Abs(settings.RateTrimPartsPerBillion) > 500000m)
                 throw new InvalidDataException("Invalid TGPIO settings. Check the capture period, history size, and calibration limits.");
+            TgpioPair.Validate(settings.PairPeriodNanoseconds, settings.PairPhaseDegrees);
             foreach (TgpioPinSettings pin in settings.Pins)
                 if (pin == null || (uint)pin.Direction > 2 || (uint)pin.Edge > 2 || pin.PeriodNanoseconds < 2 ||
                     pin.PeriodNanoseconds > 86400000000000m || pin.DutyPercent <= 0 || pin.DutyPercent >= 100 ||

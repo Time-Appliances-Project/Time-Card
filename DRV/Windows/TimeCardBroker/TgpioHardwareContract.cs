@@ -3,6 +3,11 @@ using System;
 
 namespace TimeCardControlCenter
 {
+    internal interface ITgpioLowStop
+    {
+        bool TryStopLow(uint block);
+    }
+
     internal interface ITgpioHardware : IDisposable
     {
         TgpioInformation Information { get; }

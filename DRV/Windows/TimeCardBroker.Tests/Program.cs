@@ -20,6 +20,22 @@ namespace TimeCardControlCenter
         { try { action(); } catch (InvalidDataException) { count++; return; } throw new Exception("Accepted: " + name); }
         private static void Denied(Action action, string name)
         { try { action(); } catch (Win32Exception ex) { Check(ex.NativeErrorCode == 5, name); return; } throw new Exception("Authorized: " + name); }
+        private static void CheckResumeHint()
+        {
+            var entry = new DateTime(2026, 12, 24, 6, 58, 25, DateTimeKind.Utc);
+            const string xml = "<Event><EventData><Data Name='EffectiveState'>5</Data>" +
+                "<Data Name='WakeTime'>2026-12-24T06:58:25.7021974Z</Data>" +
+                "<Data Name='WakeDuration'>31199</Data><Data Name='HiberReadDuration'>930</Data>" +
+                "<Data Name='BiosInitDuration'>79488</Data></EventData></Event>";
+            Check(TgpioHardware.ResumeHint(xml, 2, entry).SequenceEqual(
+                TgpioProtocol.Words(2, 79488, 31199, 930)), "W890 S4 hint fields");
+            Check(TgpioHardware.ResumeHint(xml, 2, entry.AddSeconds(5)) == null, "old wake event");
+            Check(TgpioHardware.ResumeHint(xml.Replace(">5<", ">4<"), 2, entry) == null, "wrong state");
+            Check(TgpioHardware.ResumeHint(xml.Replace("930", "-1"), 2, entry) == null, "bad duration");
+            Check(TgpioHardware.ResumeHint(xml.Replace("WakeDuration", "BiosInitDuration"), 2, entry) == null,
+                  "ambiguous wake event");
+        }
+
         private static void CheckAtomicTelemetry()
         {
             Check(TimeCardClient.Sa53ReadFrame("device?", "#01") == "{device?#01|05}", "C3 identify");
@@ -48,6 +64,7 @@ namespace TimeCardControlCenter
         private static void Main(string[] args)
         {
             if (args.Length == 2) { Limited(args[0], args[1]); return; }
+            CheckResumeHint();
             Check(BrokerProtocol.Operations.Length == 62, "all ABI operations classified");
             foreach (BrokerOperation operation in BrokerProtocol.Operations)
             {

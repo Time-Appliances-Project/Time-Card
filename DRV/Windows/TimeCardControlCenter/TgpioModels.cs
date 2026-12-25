@@ -136,6 +136,8 @@ namespace TimeCardControlCenter
 
     public sealed class TgpioSettings
     {
+        public decimal PairPeriodNanoseconds { get; set; }
+        public decimal PairPhaseDegrees { get; set; }
         public int SchemaVersion { get; set; }
         public TgpioPinSettings[] Pins { get; set; }
         public int PollMilliseconds { get; set; }
@@ -150,6 +152,7 @@ namespace TimeCardControlCenter
         public bool StopOnDisconnect { get; set; }
         public TgpioSettings()
         {
+            PairPeriodNanoseconds = 1000000m;
             SchemaVersion = 1; Pins = new[] { new TgpioPinSettings(), new TgpioPinSettings() };
             PollMilliseconds = 10; HistoryLimit = 2000;
             ExpectedInputPeriodNanoseconds = 1000000000m;

@@ -24,7 +24,7 @@ internal static class Program
     public static void Main()
     {
         Intervals(); Bipolar(); RepeatedStarts(); CounterBehavior(); ExactArithmetic(); Statistics();
-        Protocol(); HypervisorOutputs(); OutputStop(); Ownership(); ClockMapping(); Settings(); Setup();
+        Protocol(); HypervisorOutputs(); OutputStop(); LowStop(); PairedStop(); Ownership(); ClockMapping(); PairedOutputs(); Settings(); Setup();
         Console.WriteLine("PASS: " + assertions + " TGPIO acquisition and statistics assertions");
     }
     private static void Setup()
@@ -161,10 +161,19 @@ internal static class Program
         data[4] = 4;
         Throws<InvalidDataException>(() => TgpioProtocol.DecodeSnapshot(data), "capture mask range");
     }
-    private sealed class FakeHardware : ITgpioHardware
+    private sealed class FakeHardware : ITgpioHardware, ITgpioLowStop
     {
         internal readonly List<int> Calls = new List<int>();
-        internal bool FailSecondInput;
+        internal bool FailSecondInput, FailFirstStop;
+        internal bool NativeStop;
+        internal int NativeStops;
+        public bool TryStopLow(uint block)
+        {
+            if (!NativeStop) return false;
+            State.Blocks[block].Direction = TgpioDirection.Off;
+            NativeStops++;
+            return true;
+        }
         internal readonly TgpioSnapshot State = CompleteSnapshot();
         private readonly TgpioInformation information = Info();
         public TgpioInformation Information { get { return information; } }
@@ -175,10 +184,106 @@ internal static class Program
         public void Execute(int op, byte[] data)
         {
             Calls.Add(op); uint block = TgpioProtocol.U32(data, 0);
+            if (op == TgpioProtocol.Stop && block == 0 && FailFirstStop) throw new Win32Exception(31);
             if (op == TgpioProtocol.Input && block == 1 && FailSecondInput) throw new Win32Exception(31);
             State.Blocks[block].Direction = op == TgpioProtocol.Input ? TgpioDirection.Input : op == TgpioProtocol.Output ? TgpioDirection.Output : TgpioDirection.Off;
         }
         public void Dispose() { }
+    }
+    private static void PairedStop()
+    {
+        const uint half = 12500, period = 2 * half;
+        Check(TgpioSession.UntilFall(0, half) == half &&
+              TgpioSession.UntilFall(half - 1, half) == 1 &&
+              TgpioSession.UntilFall(half, half) == period &&
+              TgpioSession.UntilFall(period - 1, half) == half + 1, "wrap to the next falling edge");
+        foreach (ulong epoch in new[] { 0UL, 1UL << 54, ulong.MaxValue - 3 * period })
+        {
+            // Work entirely in ART ticks even beyond double's exact range.
+            bool matched = true;
+            for (uint phase = 0; phase < period; phase++)
+            {
+                ulong elapsed = epoch + phase;
+                ulong fall = elapsed + TgpioSession.UntilFall(elapsed, half);
+                matched &= fall > elapsed && fall <= elapsed + period && fall % period == half;
+            }
+            Check(matched, "earliest future falling edge throughout a full period");
+        }
+        foreach (bool close in new[] { false, true })
+        {
+            var hw = new FakeHardware();
+            var gate = new TgpioCoordinator();
+            using (var session = new TgpioSession(gate, hw, BrokerAccess.Read | BrokerAccess.Configure))
+            {
+                for (uint i = 0; i < 2; i++)
+                {
+                    uint rise = 100000 + i * half;
+                    session.Execute(TgpioProtocol.Output, TgpioProtocol.Words(i, 0, half, 0, half, 0, rise, 0));
+                    hw.State.Blocks[i].Interval = half;
+                    hw.State.Blocks[i].Compare = rise + period - 2;
+                }
+                hw.State.CrossTimestamp.ArtCycles = 124000;
+                int snapshots = 0;
+                hw.OnSnapshot = () => snapshots++;
+                ulong now = 124000;
+                int reads = 0;
+                // A slow burst with one deceptively fast sample, then stable reads.
+                hw.Clock = () => now += ++reads <= 12 && reads != 4 ? 11000UL : 625UL;
+                if (close) session.Execute(TgpioProtocol.Close, TgpioProtocol.Words(0));
+                else session.Execute(TgpioProtocol.StopAll, null);
+                Check(snapshots == 1 && reads >= 92 && reads <= 155,
+                    "paired stop plans both writes before disabling either output");
+                Check(hw.Calls.Count == 4 && hw.Calls[2] == TgpioProtocol.Stop && hw.Calls[3] == TgpioProtocol.Stop &&
+                    gate.Owners[0] == null && gate.Owners[1] == null, "graceful stop retires both leases");
+            }
+        }
+        // A different frequency or an owner that requested retention must
+        // preserve the existing per-pin path.
+        foreach (bool retain in new[] { false, true })
+        {
+            var hw = new FakeHardware { NativeStop = true };
+            var gate = new TgpioCoordinator();
+            using (var session = new TgpioSession(gate, hw, BrokerAccess.Read | BrokerAccess.Configure))
+            {
+                for (uint i = 0; i < 2; i++)
+                {
+                    uint width = retain ? half : half + i;
+                    session.Execute(TgpioProtocol.Output, TgpioProtocol.Words(i, 0, width, 0, width, 0, 100000, 0));
+                    hw.State.Blocks[i].Interval = width;
+                    hw.State.Blocks[i].Compare = 100000;
+                }
+                session.Execute(TgpioProtocol.Close, TgpioProtocol.Words(retain ? 2u : 0u));
+                Check(hw.NativeStops == (retain ? 1 : 2) && gate.Owners[0] == null && gate.Owners[1] == null,
+                    "unpaired and retained outputs keep the individual stop policy");
+            }
+        }
+        var failure = new FakeHardware();
+        var coordinator = new TgpioCoordinator();
+        using (var session = new TgpioSession(coordinator, failure, BrokerAccess.Read | BrokerAccess.Configure))
+        {
+            for (uint i = 0; i < 2; i++)
+                session.Execute(TgpioProtocol.Output, TgpioProtocol.Words(i, 0, half, 0, half, 0, 100000, 0));
+            failure.FailFirstStop = true;
+            Throws<Win32Exception>(() => session.Execute(TgpioProtocol.StopAll, null), "propagate first stop failure");
+            Check(coordinator.Owners[0] == session && coordinator.Owners[1] == null, "still stop second pin");
+            failure.FailFirstStop = false;
+        }
+    }
+    private static void LowStop()
+    {
+        var hw = new FakeHardware { NativeStop = true };
+        var input = TgpioProtocol.Words(0, 0, 12500, 0, 12500, 0, 0, 0);
+        using (var session = new TgpioSession(new TgpioCoordinator(), hw, BrokerAccess.Read | BrokerAccess.Configure))
+        {
+            session.Execute(TgpioProtocol.Output, input);
+            session.Execute(TgpioProtocol.StopAll, null);
+            Check(hw.NativeStops == 1 && hw.Calls.Count == 1, "driver stops once on low");
+            hw.NativeStop = false;
+            session.Execute(TgpioProtocol.Output, input);
+            session.Execute(TgpioProtocol.StopAll, null);
+            Check(hw.NativeStops == 1 && hw.Calls.Count == 3 && hw.Calls[2] == TgpioProtocol.Stop,
+                "unsupported low stop uses ordinary stop");
+        }
     }
     private static void HypervisorOutputs()
     {
@@ -310,6 +415,45 @@ internal static class Program
         Check(clock.At(pair.ArtCycles) == (decimal)pair.SystemFileTime * 100, "Windows FILETIME pairing");
         Throws<InvalidOperationException>(() => clock.Adjust(pair.ArtCycles, 0, 1), "UTC pairing does not change Windows clock");
     }
+    private static void PairedOutputs()
+    {
+        const ulong hz = 25000000;
+        foreach (int angle in new[] { 0, 90, 180, 270, 45 })
+        {
+            var pair = new TgpioPair(hz, 1000000, angle);
+            Check(pair.HalfTicks == 12500 && pair.OffsetTicks == (ulong)angle * 25000 / 360, "hardware offset");
+            Check(pair.OffsetNs == 1000000m * angle / 360, "time delay");
+        }
+        var fractional = new TgpioPair(hz, 1000020, 22.5m);
+        Check(fractional.OffsetTicks == 1563 && fractional.PeriodNs == 1000000, "round on realized period");
+        Check(new TgpioPair(24000000, 1000000000, 90).OffsetTicks == 6000000, "24 MHz and PPS");
+        Throws<InvalidDataException>(() => new TgpioPair(hz, 1000, -1), "negative lag");
+        Throws<InvalidDataException>(() => new TgpioPair(hz, 1000, 360), "full cycle");
+        Throws<InvalidDataException>(() => new TgpioPair(hz, 80, 1), "sub-tick phase");
+        Throws<InvalidDataException>(() => new TgpioPair(hz, 80, 359), "rounded full cycle");
+        Throws<ArgumentOutOfRangeException>(() => new TgpioPair(hz, 79, 0), "sub-tick half");
+        var wave = new TgpioPair(hz, 1000000, 90);
+        var s = new TgpioSnapshot { Blocks = new[] { new TgpioBlockStatus(), new TgpioBlockStatus() },
+            CrossTimestamp = new TgpioCrossTimestamp { ArtCycles = (1UL << 55) + 17 } };
+        int starts = 0, stops = 0;
+        Action<uint, ulong, ulong, ulong> arm = (i, h, l, t) => {
+            Check(i == starts++ && h == 12500 && l == h && t == (1UL << 55) + 17 + hz + i * 6250UL, "one shared epoch");
+            s.Blocks[i].Direction = TgpioDirection.Output; s.Blocks[i].Interval = h;
+        };
+        wave.Arm(() => s, arm, () => stops++);
+        Check(starts == 2 && stops == 0, "both armed");
+        Throws<InvalidOperationException>(() => wave.Arm(() => s, arm, () => stops++), "active pins protected");
+        s.Blocks[0].Direction = s.Blocks[1].Direction = TgpioDirection.Off;
+        s.Blocks[1].TrackedHigh = true;
+        Throws<InvalidOperationException>(() => wave.Arm(() => s, arm, () => stops++), "latched pin protected");
+        s.Blocks[1].TrackedHigh = false;
+        Throws<IOException>(() => wave.Arm(() => s, (i,h,l,t) => { if (i == 1) throw new IOException(); }, () => stops++), "second arm failed");
+        Check(stops == 1, "first output retired on partial arm");
+        Throws<InvalidOperationException>(() => wave.Arm(() => s, (i,h,l,t) => {}, () => stops++), "missing readback");
+        Check(stops == 2, "both retired on missing readback");
+        s.CrossTimestamp.ArtCycles = ulong.MaxValue - hz;
+        Throws<OverflowException>(() => wave.Arm(() => s, arm, () => stops++), "second deadline checked before first write");
+    }
     private static void Settings()
     {
         var settings = new TgpioSettings(); TgpioSettingsStore.Validate(settings);
@@ -320,7 +464,12 @@ internal static class Program
         string path = Path.Combine(Path.GetTempPath(), "tgpio-settings-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
+            File.WriteAllText(path, "{\"SchemaVersion\":1}");
+            var legacy = TgpioSettingsStore.Load(path);
+            Check(legacy.PairPeriodNanoseconds == 1000000 && legacy.PairPhaseDegrees == 0, "legacy pair defaults");
+            settings.PairPhaseDegrees = 22.5m; settings.PairPeriodNanoseconds = 800000;
             TgpioSettingsStore.Save(path, settings); TgpioSettings roundTrip = TgpioSettingsStore.Load(path);
+            Check(roundTrip.PairPeriodNanoseconds == 800000 && roundTrip.PairPhaseDegrees == 22.5m, "pair settings round trip");
             Check(roundTrip.Pins[1].Direction == TgpioDirection.Output && roundTrip.StopOnDisconnect, "settings retain intent without automatic arming");
             settings.CableCorrectionNanoseconds = -17; TgpioSettingsStore.Save(path, settings);
             Check(TgpioSettingsStore.Load(path).CableCorrectionNanoseconds == -17, "atomic settings replacement");
