@@ -24,15 +24,4 @@ if ($ForSigning) {
 & "$stage\Complete-Signing.ps1" -QualificationBuild:(!$ForSigning)
 $suffix = if ($ForSigning) { '' } else { '-qualification' }
 $setup = Get-Item "$stage\TimeCardHardwareSetup-1.56.0-x64$suffix.exe"
-$hash = Get-NormalizedPeHash $setup.FullName
-if ($setup.Length % 8 -ne 0) { throw 'Unexpected installer alignment' }
-@"
-namespace TimeCardControlCenter {
-    internal static partial class PortableHardwareSetup {
-        private const string QualifiedHash = "$hash";
-        private const int QualifiedLength = $($setup.Length);
-        private const string Publisher = "$pin";
-    }
-}
-"@ | Set-Content -Encoding ASCII -Path "$out\SignPathIdentity.cs"
-Write-Output "Bound Studio to installer payload $hash"
+& "$PSScriptRoot\WriteIdentity.ps1" -Setup $setup -Pin $pin

@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 # Only for the isolated GitHub-hosted test workflow. Never install this certificate on a lab PC.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateSet('BuildSetup','VerifyBoth')][string]$Step)
+param([Parameter(Mandatory)][ValidateSet('BuildSetup','VerifyBoth','BuildStudio','VerifyStudio')][string]$Step)
 . "$PSScriptRoot\Checks.ps1"
 if ($env:GITHUB_REPOSITORY -cne 'Time-Appliances-Project/Time-Card' -or
     $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_REF -cne 'refs/heads/windows/tgpio-test-signing') {
@@ -38,11 +38,21 @@ function Confirm-Return([string]$Name, [string]$Kind) {
     Assert-SameExecutable $original $signed
     $leaf = Get-TestLeaf $signed
     $sig = Assert-Authenticode $signed
-    if ($sig.SignatureType -ne 'Authenticode' -or $sig.SignerCertificate.Thumbprint -cne $leaf.Thumbprint) {
+    if (!$sig.TimeStamperCertificate -or $sig.SignatureType -ne 'Authenticode' -or $sig.SignerCertificate.Thumbprint -cne $leaf.Thumbprint) {
         throw "Invalid test signature on $Name"
     }
     Write-Host "Verified $Name with pinned test certificate $pin. Timestamp present: $([bool]$sig.TimeStamperCertificate)"
     Get-FileHash $original,$signed | Format-List Hash,Path
+}
+$studio = 'TimeCardStudio.exe'
+if ($Step -in 'BuildStudio','VerifyStudio') {
+    # Bring forward only the four reviewed files from the prior hardware test.
+    foreach ($kind in 'broker-input','broker-return','setup-input','setup-return') {
+        Rename-Item -LiteralPath "$out\test-only-$kind" -NewName $kind
+    }
+    if ((Get-FileHash "$out\setup-return\$setup").Hash -cne $env:TEST_SETUP_SHA256) {
+        throw 'Unexpected Hardware Setup test return'
+    }
 }
 Assert-BrokerArtifact "$out\broker-input"
 $signedBroker = "$out\broker-return\$broker"
@@ -78,8 +88,19 @@ try {
         $file = Get-Item "$out\setup-return\$setup"
     }
     & "$PSScriptRoot\CheckPayload.ps1" -Setup $file.FullName -Broker $signedBroker
+    if ($Step -eq 'VerifyStudio') {
+        Confirm-Return $studio 'studio'
+        & "$PSScriptRoot\CheckStudio.ps1" -Signed -Pin $pin
+    }
 } finally {
     try { if ($added) { $store.Remove($leaf) } } finally { $store.Close() }
 }
 if (Test-Path "Cert:\LocalMachine\TrustedPeople\$($leaf.Thumbprint)") { throw 'Test trust cleanup failed' }
 Write-Host 'Ephemeral test trust removed. These files are for testing only.'
+if ($Step -eq 'BuildStudio') {
+    & "$PSScriptRoot\WriteIdentity.ps1" -Setup (Get-Item "$out\setup-input\$setup") -Pin $pin
+    & "$root\package-studio-offline.ps1" -BuildOnly -SkipBuild -SignPathBuild
+    $null = New-Item -ItemType Directory "$out\studio-input"
+    Copy-Item "$out\offline-signing-input\$studio" "$out\studio-input"
+    & "$PSScriptRoot\CheckStudio.ps1" -Pin $pin
+}
