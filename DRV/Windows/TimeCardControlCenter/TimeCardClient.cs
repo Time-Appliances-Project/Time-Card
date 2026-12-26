@@ -369,6 +369,8 @@ namespace TimeCardControlCenter
                 string flags = (pps.HasSupervisionError ? "  /  supervision flag" : "") +
                     (pps.HasFilterError ? "  /  filter flag" : "") +
                     (core == 1 && pps.HasError ? "  /  generation flag" : "");
+                if (core == 2 && pps.Version == 0x00010000 && pps.Status != 0)
+                    flags = "  /  input status 0x" + pps.Status.ToString("X2");
                 string capture = pps.CaptureEnabled == true ? "  /  PHC events " + pps.EventCount :
                     pps.CaptureEnabled == false ? "  /  PHC capture off" : "";
                 return title + (pps.IsEnabled ? " enabled" : " disabled") + "  /  " + width +

@@ -2410,13 +2410,16 @@ namespace TimeCardControlCenter
                 (int)((info.Satellites >> 8) & 0xff) : 0;
             SatelliteDataValid = GnssTelemetryAvailable &&
                 (info.Satellites & (1u << 16)) != 0;
-            GnssFixOk = GnssTelemetryAvailable &&
-                (info.GnssStatus & (1u << 16)) != 0;
-            GnssFixCode = GnssTelemetryAvailable ?
+            GnssFixValid = GnssTelemetryAvailable &&
+                (!IsAdva || (info.GnssStatus & (1u << 28)) != 0);
+            GnssFixOk = GnssFixValid && (info.GnssStatus & (1u << 16)) != 0;
+            GnssFixCode = GnssFixValid ?
                 (int)((info.GnssStatus >> 17) & 0xff) : -1;
             string[] fixNames = { "No fix", "Dead reckoning", "2-D fix", "3-D fix",
                 "GPS + dead reckoning", "Unknown" };
             GnssFix = !GnssTelemetryAvailable ? "Not available" :
+                !GnssFixValid ? "No fix data" :
+                IsAdva && GnssFixCode == 5 ? "Time only" :
                 GnssFixCode >= 0 && GnssFixCode < fixNames.Length - 1
                     ? fixNames[GnssFixCode] : fixNames[fixNames.Length - 1];
             HierarchyRuntimeEnabled = hierarchy.RuntimeEnabled != 0;
@@ -2466,6 +2469,7 @@ namespace TimeCardControlCenter
         public int SeenSatellites { get; private set; }
         public int LockedSatellites { get; private set; }
         public bool SatelliteDataValid { get; private set; }
+        public bool GnssFixValid { get; private set; }
         public bool GnssFixOk { get; private set; }
         public int GnssFixCode { get; private set; }
         public string GnssFix { get; private set; }

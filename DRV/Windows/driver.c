@@ -427,6 +427,11 @@ TimeCardSelectLayout(PDEVICE_CONTEXT context)
         context->Regs = (volatile OCP_REG *)(context->Bar0Base + context->ClockOffset);
         context->PpsSlave = (volatile TIMECARD_PPS_REG *)(context->Bar0Base + TIMECARD_PPS_SLAVE_OFFSET_MSI);
         context->PpsMaster = x1 ? (volatile TIMECARD_PPS_REG *)(context->Bar0Base + TIMECARD_PPS_MASTER_OFFSET_MSI) : NULL;
+        if (x1 && TimeCardRangeFits(context->Bar0Length, TIMECARD_TOD_OFFSET_MSI,
+                                     sizeof(TIMECARD_TOD_SLAVE_REG))) {
+            context->TodOffset = TIMECARD_TOD_OFFSET_MSI;
+            context->Tod = (volatile TIMECARD_TOD_SLAVE_REG *)(context->Bar0Base + context->TodOffset);
+        }
         return STATUS_SUCCESS;
     }
     if (context->BoardProfile == TIMECARD_BOARD_ART)

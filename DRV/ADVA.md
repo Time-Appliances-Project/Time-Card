@@ -75,9 +75,16 @@ On macOS, inspect PCI under System Information or run
    a live signal. Check whether the sequence advances. Native monitoring
    skips unknown PPS core versions. On ADVA core 0.1.0, the input
    exposes a measured width and the generator uses a fixed width. The
-   supervision and generation flags are sticky. A flag can persist after a
-   fault clears. Internal PHC capture does not verify the external SMA pin.
-5. On X2, compare the displayed network interface with its PCI ancestry
+   generation flag can persist after a fault clears. Record the raw input
+   status before interpreting it. Confirm the meaning and clear behavior
+   of bit 1 with the FPGA image provider. Internal PHC capture does not
+   verify the external SMA pin.
+5. On Windows, X1 with an enabled UBX ToD core 0.2.3 reports receiver
+   validity separately from PHC synchronization. **No fix data** means
+   the fix field is invalid. An invalid satellite field cannot establish
+   how many satellites are visible. Check UTC validity and the selected
+   PPS source before treating the clock as GNSS-disciplined.
+6. On X2, compare the displayed network interface with its PCI ancestry
    before checking `ethtool -T <interface>`. Save the snapshots and any
    driver errors. Leave clock steering, PPS configuration, firmware and
    network settings unchanged during this check.

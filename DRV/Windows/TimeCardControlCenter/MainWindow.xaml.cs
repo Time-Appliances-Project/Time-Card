@@ -696,9 +696,12 @@ namespace TimeCardControlCenter
             ClockChipText.Text = !clockStatusAvailable ? "STATUS UNAVAILABLE" :
                 snapshot.IsClockSynchronized ? "SYNCHRONIZED" : "LIVE · UNLOCKED";
             ClockChipText.Foreground = snapshot.IsClockSynchronized ? healthyBrush : warningBrush;
-            FabricTodText.Text = snapshot.TodTelemetryAvailable || snapshot.GnssTelemetryAvailable ? "LIVE" : "NOT EXPOSED";
+            bool waitingForGnss = snapshot.IsAdva && snapshot.GnssTelemetryAvailable &&
+                !snapshot.GnssFixValid && !snapshot.SatelliteDataValid && (snapshot.UtcStatus & 256u) == 0;
+            FabricTodText.Text = waitingForGnss ? "AWAITING DATA" :
+                snapshot.TodTelemetryAvailable || snapshot.GnssTelemetryAvailable ? "LIVE" : "NOT EXPOSED";
             FabricPhcText.Text = "ACTIVE";
-            FabricTodText.Foreground = snapshot.TodTelemetryAvailable || snapshot.GnssTelemetryAvailable ? healthyBrush : (Brush)FindResource("MutedBrush");
+            FabricTodText.Foreground = waitingForGnss ? warningBrush : snapshot.TodTelemetryAvailable || snapshot.GnssTelemetryAvailable ? healthyBrush : (Brush)FindResource("MutedBrush");
             HierarchyOverviewText.Text = snapshot.HierarchyRuntimeEnabled ? "ENABLED" : "DISABLED";
 
             ClockCardTimeText.Text = cardTime;
@@ -724,11 +727,12 @@ namespace TimeCardControlCenter
             GnssFixText.Foreground = snapshot.GnssFixOk ? healthyBrush : warningBrush;
             GnssFixValidityText.Text = !snapshot.GnssTelemetryAvailable ?
                 "GNSS summary registers are not exposed by this FPGA image" :
+                !snapshot.GnssFixValid ? "No valid GNSS fix report from the receiver" :
                 snapshot.GnssFixOk ? "Receiver reports a valid fix" :
                 "Fix not currently asserted";
-            SatellitesSeenText.Text = snapshot.GnssTelemetryAvailable ?
+            SatellitesSeenText.Text = snapshot.SatelliteDataValid ?
                 snapshot.SeenSatellites.ToString(CultureInfo.InvariantCulture) : "-";
-            SatellitesLockedText.Text = snapshot.GnssTelemetryAvailable ?
+            SatellitesLockedText.Text = snapshot.SatelliteDataValid ?
                 snapshot.LockedSatellites.ToString(CultureInfo.InvariantCulture) : "-";
             SatelliteValidityText.Text = !snapshot.GnssTelemetryAvailable ?
                 "Satellite summary is not available" :
