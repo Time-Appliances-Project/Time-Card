@@ -339,6 +339,9 @@ struct TimeCardPPSState: Equatable, Sendable, Identifiable, Codable {
             if version >= (core == 1 ? 0x01020000 : 0x01030000) { expected |= 2 }
             if core == 2 || version >= 0x01040000 { expected |= 16 }
         }
+        if version == 0x00010000 && validFields != 0 {
+            return validFields == (core == 1 ? 23 : 31) && writableFields == 0 && maximumDelay == 0xffff
+        }
         let writable = expected & ~(core == 1 ? UInt32(2) : 10)
         return validFields == expected && (writableFields == writable || writableFields == 0) &&
             maximumDelay == (expected == 0 ? 0 : (version >= 0x01060000 ? 0x3fffffff : 0xffff))

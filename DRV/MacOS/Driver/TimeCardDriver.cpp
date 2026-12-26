@@ -698,7 +698,8 @@ TimeCardDriver::GetInfo(TimeCardInfo *info)
     if (TimeCardPPSOffset(&ivars->registers, ivars->barSize, 2) != 0)
         info->capabilities |= kTimeCardCapabilityPPS;
 
-    if (info->clockVersion >= kTimeCardClockVersionStatus &&
+    if ((info->clockVersion >= kTimeCardClockVersionStatus ||
+         (TimeCardAdvaTiming(ivars->registers.boardProfile) && info->clockVersion == 0x00010000u)) &&
         ReadRegister32(
             ivars->pciDevice, ivars->memoryIndex,
             ivars->registers.clockOffset + kTimeCardClockStatus,

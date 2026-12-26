@@ -344,7 +344,7 @@ namespace TimeCardControlCenter
             if (adva)
             {
                 snapshot.AdvaPps = PpsSummary(2);
-                if (info.Layout == 4) snapshot.AdvaPps += "   /   " + PpsSummary(1);
+                if (info.Layout == 4) snapshot.AdvaPps += "\nPPS   " + PpsSummary(1);
                 try
                 {
                     var pair = ReadPtm();
@@ -363,9 +363,16 @@ namespace TimeCardControlCenter
             try
             {
                 var pps = GetPpsEngine(core);
-                return title + (pps.IsEnabled ? " enabled" : " disabled") +
-                    "   " + pps.PulseWidthMilliseconds + " ms   /   core 0x" + pps.Version.ToString("X8") +
-                    (pps.HasError || pps.HasSupervisionError || pps.HasFilterError ? "   ERROR" : "");
+                string width = core == 1 && pps.Version == 0x00010000 ? "fixed width" :
+                    pps.PulseWidthMilliseconds > 0 && pps.PulseWidthMilliseconds < 1000 ?
+                        pps.PulseWidthMilliseconds + " ms" : "width unavailable";
+                string flags = (pps.HasSupervisionError ? "  /  supervision flag" : "") +
+                    (pps.HasFilterError ? "  /  filter flag" : "") +
+                    (core == 1 && pps.HasError ? "  /  generation flag" : "");
+                string capture = pps.CaptureEnabled == true ? "  /  PHC events " + pps.EventCount :
+                    pps.CaptureEnabled == false ? "  /  PHC capture off" : "";
+                return title + (pps.IsEnabled ? " enabled" : " disabled") + "  /  " + width +
+                    flags + capture;
             }
             catch (Exception ex) { return title + " unavailable (" + ex.Message + ")"; }
         }

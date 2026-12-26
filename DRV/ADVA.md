@@ -1,7 +1,7 @@
 # ADVA X1 and X2 in Time Card Studio
 
-This development branch adds monitoring for two PCIe cards. Physical timing
-validation is pending. PCI identification works independently of clock access.
+This development branch adds monitoring for two PCIe cards. An X1 revision 00 has passed Windows PHC and PTM readback with a test-signed
+driver. X2 hardware validation and external PPS testing are pending. PCI identification works independently of clock access.
 
 | Card | PCI vendor and device | Monitoring scope |
 | --- | --- | --- |
@@ -73,7 +73,10 @@ On macOS, inspect PCI under System Information or run
 4. Inspect PPS status. Linux reads the last recorded PPS assert and sequence
    without enabling events. A single historical timestamp does not establish
    a live signal. Check whether the sequence advances. Native monitoring
-   skips unknown PPS core versions.
+   skips unknown PPS core versions. On ADVA core 0.1.0, the input
+   exposes a measured width and the generator uses a fixed width. The
+   supervision and generation flags are sticky. A flag can persist after a
+   fault clears. Internal PHC capture does not verify the external SMA pin.
 5. On X2, compare the displayed network interface with its PCI ancestry
    before checking `ethtool -T <interface>`. Save the snapshots and any
    driver errors. Leave clock steering, PPS configuration, firmware and

@@ -585,6 +585,9 @@ typedef struct _TIMECARD_PTM {
 #define TIMECARD_PPS_FLAG_FILTER_ERROR         (1u << 3)
 #define TIMECARD_PPS_FLAG_SUPERVISION_ERROR    (1u << 4)
 #define TIMECARD_PPS_FLAG_PULSE_WIDTH_WRITABLE (1u << 5)
+/* Read-only ADVA TS5 snapshot in Reserved[0..4]: enable, event count,
+ * capture count, seconds and nanoseconds. Valid only with this flag. */
+#define TIMECARD_PPS_FLAG_PHC_CAPTURE          (1u << 6)
 #define TIMECARD_PPS_FLAG_CLEAR_ERRORS         (1u << 31)
 
 #define TIMECARD_TIMECODE_FORMAT_IRIG 1u

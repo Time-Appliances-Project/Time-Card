@@ -2008,6 +2008,14 @@ namespace TimeCardControlCenter
             HasFilterError = (value.Flags & 8u) != 0;
             HasSupervisionError = (value.Flags & 16u) != 0;
             IsPulseWidthWritable = (value.Flags & 32u) != 0;
+            if ((value.Flags & 64u) != 0)
+            {
+                CaptureEnabled = value.Reserved0 != 0;
+                EventCount = value.Reserved1;
+                CaptureCount = value.Reserved2;
+                CaptureSeconds = value.Reserved3;
+                CaptureNanoseconds = value.Reserved4;
+            }
             Control = value.Control;
             Status = value.Status;
             Version = value.Version;
@@ -2023,6 +2031,11 @@ namespace TimeCardControlCenter
         public bool HasFilterError { get; private set; }
         public bool HasSupervisionError { get; private set; }
         public bool IsPulseWidthWritable { get; private set; }
+        public bool? CaptureEnabled { get; private set; }
+        public uint EventCount { get; private set; }
+        public uint CaptureCount { get; private set; }
+        public uint CaptureSeconds { get; private set; }
+        public uint CaptureNanoseconds { get; private set; }
         public uint Control { get; private set; }
         public uint Status { get; private set; }
         public uint Version { get; private set; }

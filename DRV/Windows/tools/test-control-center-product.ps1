@@ -53,8 +53,10 @@ if ($windowXaml -notmatch
 if ($windowXaml -notmatch 'Viewport3D\s+x:Name="AnimatedTimeCardLogo"' -or
     $windowXaml -notmatch 'x:Name="RemoteTimeCardLogo" Source="Assets/timecard-flying.png"' -or
     $windowXaml -notmatch 'ImageBrush ImageSource="Assets/timecard-flying.png"' -or
-    $windowXaml -notmatch 'Storyboard.TargetName="LogoGlide"' -or
-    $windowXaml -notmatch 'Storyboard.TargetName="LogoYaw"' -or
+    $windowSource -notmatch 'track\(nameof\(LogoGlide\), TranslateTransform.XProperty' -or
+    $windowSource -notmatch 'track\(nameof\(LogoYaw\), AxisAngleRotation3D.AngleProperty' -or
+    $windowSource -notmatch 'track\(nameof\(LogoFloat\), TranslateTransform3D.OffsetZProperty' -or
+    $windowSource -notmatch 'SystemParameters.ClientAreaAnimation' -or
     $projectSource -notmatch 'timecard-flying\.png' -or
     $projectSource -notmatch 'timecard-app-icon\.png') {
     throw 'Control Center product test failed: the flying card and launcher artwork must remain separate.'

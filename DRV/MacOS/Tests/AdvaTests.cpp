@@ -9,7 +9,7 @@
 struct Fixture {
     unsigned state = 0, dialog = 0, writes = 0, waits = 0;
     bool path = true, timeout = false, stale = false;
-    uint32_t turnaround = 80;
+    uint32_t turnaround = 80, ppsVersion = 0x01040000;
     uint32_t config(uint32_t addr) {
         if (addr == 0x100) return 0x12000001;
         if (addr == 0x120) return 0x1f;
@@ -24,7 +24,7 @@ struct Fixture {
     }
     bool read(uint64_t addr, uint32_t *out) {
         if (addr >= 0x01030000) {
-            *out = (addr & 0xff) == 12 ? 0x01040000 : 1;
+            *out = (addr & 0xff) == 12 ? ppsVersion : 1;
             return true;
         }
         const unsigned word = (addr - 0x30000) / 4;
@@ -60,6 +60,10 @@ int main() {
         Fixture io;
         TimeCardPPSState pps{};
         assert(TimeCardQueryPPS(io, map, size, 2, pps) == R::success && pps.validFields && !pps.writableFields);
+        io.ppsVersion = 0x00010000;
+        assert(TimeCardQueryPPS(io, map, size, 2, pps) == R::success && pps.validFields == 31 && !pps.writableFields);
+        if (!x2)
+            assert(TimeCardQueryPPS(io, map, size, 1, pps) == R::success && pps.validFields == 23 && !pps.writableFields);
         TimeCardPTMSample pair{};
         io.path = false;
         assert(TimeCardReadAdvaPTM(io, map, size, pair) == R::unsupported && !io.writes);

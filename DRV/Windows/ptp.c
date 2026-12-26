@@ -201,7 +201,8 @@ TimeCardGetInfo(PDEVICE_CONTEXT context, TIMECARD_INFO *info)
     WdfWaitLockAcquire(context->RegisterLock, NULL);
     info->ClockVersion = READ_REGISTER_ULONG((PULONG)&context->Regs->Version);
     info->ClockStatus = MAXULONG;
-    if (TimeCardCoreVersionAtLeast(info->ClockVersion, 1u, 2u)) {
+    if (TimeCardCoreVersionAtLeast(info->ClockVersion, 1u, 2u) ||
+        (TIMECARD_IS_ADVA(context) && info->ClockVersion == 0x00010000u)) {
         info->ClockStatus = READ_REGISTER_ULONG(
             (PULONG)&context->Regs->Status);
     }

@@ -283,6 +283,62 @@ namespace TimeCardControlCenter
             new SmaFunctionChoice("10 MHz reference", 0x0010)
         };
 
+        private readonly Storyboard logoFlight = new Storyboard();
+
+        // Keyframes run on the WPF animation clock, independently of hardware polling.
+        private void ConfigureLogoFlight()
+        {
+            if (!SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast) return;
+            const int steps = 128;
+            var period = TimeSpan.FromSeconds(16);
+            logoFlight.Duration = period;
+            logoFlight.RepeatBehavior = RepeatBehavior.Forever;
+            Timeline.SetDesiredFrameRate(logoFlight, use3DPreview ? 30 : 24);
+            Action<string, DependencyProperty, Func<double, double>> track =
+                (target, property, sample) =>
+                {
+                    var motion = new DoubleAnimationUsingKeyFrames { Duration = period };
+                    for (int i = 0; i <= steps; i++)
+                    {
+                        double fraction = (double)i / steps;
+                        motion.KeyFrames.Add(new LinearDoubleKeyFrame(sample(fraction * 2 * Math.PI),
+                            KeyTime.FromTimeSpan(TimeSpan.FromSeconds(period.TotalSeconds * fraction))));
+                    }
+                    Storyboard.SetTargetName(motion, target);
+                    Storyboard.SetTargetProperty(motion, new PropertyPath(property));
+                    logoFlight.Children.Add(motion);
+                };
+            Func<double, double> x = t => 19 * Math.Sin(t) + 3 * Math.Sin(3 * t);
+            Func<double, double> lift = t => 5 * Math.Sin(2 * t) + 1.4 * Math.Sin(5 * t);
+            Func<double, double> depth = t => 0.10 * Math.Sin(3 * t) - 0.04 * Math.Sin(t);
+            Func<double, double> yaw = t => 26 * Math.Sin(2 * t) - 8 * Math.Sin(t);
+            Func<double, double> pitch = t => 12 * Math.Sin(3 * t) + 4 * Math.Sin(5 * t);
+            Func<double, double> bank = t => 7 * Math.Sin(t) - 3 * Math.Sin(3 * t);
+            if (use3DPreview)
+            {
+                track(nameof(LogoYaw), AxisAngleRotation3D.AngleProperty, yaw);
+                track(nameof(LogoPitch), AxisAngleRotation3D.AngleProperty, pitch);
+                track(nameof(LogoRoll), AxisAngleRotation3D.AngleProperty, bank);
+                track(nameof(LogoFloat), TranslateTransform3D.OffsetXProperty, t => x(t) / 116);
+                track(nameof(LogoFloat), TranslateTransform3D.OffsetYProperty, t => lift(t) / 135);
+                track(nameof(LogoFloat), TranslateTransform3D.OffsetZProperty, t => depth(t) * 1.2);
+            }
+            else
+            {
+                track(nameof(LogoGlide), TranslateTransform.XProperty, x);
+                track(nameof(LogoGlide), TranslateTransform.YProperty, t => -lift(t));
+                track(nameof(LogoRoll2D), RotateTransform.AngleProperty, t => -bank(t));
+                track(nameof(LogoBank), SkewTransform.AngleXProperty, t => pitch(t) * 0.45);
+                track(nameof(LogoGlideScale), ScaleTransform.ScaleXProperty,
+                    t => (1 + depth(t)) * Math.Cos(yaw(t) * Math.PI / 180));
+                track(nameof(LogoGlideScale), ScaleTransform.ScaleYProperty, t => 1 + depth(t));
+            }
+            track(nameof(LogoShadowTrack), TranslateTransform.XProperty, t => x(t) * 0.8);
+            track(nameof(LogoShadowScale), ScaleTransform.ScaleXProperty, t => 1 - lift(t) * 0.03);
+            track(nameof(LogoDepthShadow), UIElement.OpacityProperty, t => 0.28 - lift(t) * 0.023);
+            logoFlight.Begin(this, true);
+        }
+
         public MainWindow()
         {
             InitializeComponent();
@@ -298,6 +354,7 @@ namespace TimeCardControlCenter
                 AnimatedTimeCardLogo.Visibility = Visibility.Collapsed;
                 RemoteTimeCardLogo.Visibility = Visibility.Visible;
             }
+            ConfigureLogoFlight();
             try { InitializeImuCard(); }
             catch (IOException)
             {
@@ -588,9 +645,14 @@ namespace TimeCardControlCenter
         private void ApplySnapshot(TimeCardSnapshot snapshot)
         {
             ShowAdva(snapshot);
-            string cardTime = FormatUtc(snapshot.CardTimeUtc);
+            string cardTime = snapshot.IsAdva ?
+                snapshot.RawCardSeconds + "." + snapshot.RawCardNanoseconds.ToString("D9") + " s" :
+                FormatUtc(snapshot.CardTimeUtc);
+            ClockEpochLabel.Text = snapshot.IsAdva ? "RAW PHC" : "CARD UTC";
+            OverviewSetCard.Visibility = OverviewSetHost.Visibility = ClockSetCard.Visibility =
+                snapshot.IsAdva ? Visibility.Collapsed : Visibility.Visible;
             string systemTime = FormatUtc(snapshot.SystemTimeUtc);
-            string offset = FormatNanoseconds(snapshot.OffsetNanoseconds);
+            string offset = snapshot.IsAdva ? "Epoch unknown" : FormatNanoseconds(snapshot.OffsetNanoseconds);
             string sampleWindow = FormatNanoseconds(snapshot.SamplingWindowNanoseconds);
             Brush healthyBrush = (Brush)FindResource("AccentBrush");
             Brush warningBrush = (Brush)FindResource("GoldBrush");
@@ -653,7 +715,7 @@ namespace TimeCardControlCenter
             ClockSourceDetailText.Text = ClockSourceName(snapshot.ClockSource);
             ClockOffsetAddressText.Text = string.Format("0x{0:X8}", snapshot.ClockOffset);
             SelectComboTag(ClockSourceCombo, snapshot.ClockSource);
-            ClockSourceApplyButton.IsEnabled = snapshot.AbiVersion >= 4;
+            ClockSourceApplyButton.IsEnabled = !snapshot.IsAdva && snapshot.AbiVersion >= 4;
             ClockSourceApplyStatusText.Text = snapshot.AbiVersion >= 4 ?
                 "Active selector 0x" + snapshot.ClockSource.ToString("X2", CultureInfo.InvariantCulture) :
                 "Install driver 1.9 / ABI 4 to change source";
@@ -706,9 +768,9 @@ namespace TimeCardControlCenter
         private void UpdateClockHistory(TimeCardSnapshot snapshot, string offset,
                                         string sampleWindow)
         {
-            OffsetHistoryChart.AddSample(snapshot.OffsetNanoseconds);
+            if (!snapshot.IsAdva) OffsetHistoryChart.AddSample(snapshot.OffsetNanoseconds);
             SamplingHistoryChart.AddSample(snapshot.SamplingWindowNanoseconds);
-            ClockOffsetHistoryChart.AddSample(snapshot.OffsetNanoseconds);
+            if (!snapshot.IsAdva) ClockOffsetHistoryChart.AddSample(snapshot.OffsetNanoseconds);
             ClockSamplingHistoryChart.AddSample(
                 snapshot.SamplingWindowNanoseconds);
             OffsetHistoryValueText.Text = offset;
@@ -716,7 +778,9 @@ namespace TimeCardControlCenter
             ClockOffsetHistoryValueText.Text = offset;
             ClockSamplingHistoryValueText.Text = sampleWindow;
 
-            if (OffsetHistoryChart.SampleCount < 2)
+            if (snapshot.IsAdva)
+                OffsetHistoryScaleText.Text = "RAW PHC";
+            else if (OffsetHistoryChart.SampleCount < 2)
             {
                 OffsetHistoryScaleText.Text = string.Format(CultureInfo.InvariantCulture,
                     "COLLECTING · {0}/{1}", OffsetHistoryChart.SampleCount,
@@ -7908,6 +7972,11 @@ namespace TimeCardControlCenter
 
         private void Window_StateChanged(object sender, EventArgs e)
         {
+            if (logoFlight.Children.Count != 0)
+            {
+                if (WindowState == WindowState.Minimized) logoFlight.Pause(this);
+                else logoFlight.Resume(this);
+            }
             RootBorder.CornerRadius = WindowState == WindowState.Maximized ? new CornerRadius(0) : new CornerRadius(16);
         }
 
