@@ -188,6 +188,8 @@ final class TimeCardMonitor: ObservableObject {
     @Published private(set) var windowsProfileReviews: [WindowsProfileReview] = []
     @Published private(set) var clockControl: TimeCardClockControlState?
     @Published private(set) var frequencyStates: [TimeCardFrequencyState] = []
+    @Published private(set) var ptmSample: TimeCardPTMSample?
+    @Published private(set) var ptmError = ""
     @Published private(set) var ppsStates: [TimeCardPPSState] = []
     @Published private(set) var ppsErrors: [String] = []
     @Published private(set) var timingRefreshInProgress = false
@@ -992,7 +994,7 @@ final class TimeCardMonitor: ObservableObject {
         profileState = nil
         clockControl = nil
         frequencyStates = []
-        ppsStates = []; ppsErrors = []
+        ppsStates = []; ppsErrors = []; ptmSample = nil; ptmError = ""
         clockControlError = ""
         frequencyError = ""
         timingMessage = ""
@@ -1011,8 +1013,10 @@ final class TimeCardMonitor: ObservableObject {
                 let frequencies: Result<[TimeCardFrequencyState], Error>? = current.supportsFrequency
                     ? Result { try TimeCardClient.queryFrequencies(for: descriptor) } : nil
                 let pps: [Result<TimeCardPPSState, Error>] = current.supportsPPS
-                    ? (1...2).map { core in Result { try TimeCardClient.queryPPS(for: descriptor, core: UInt32(core)) } } : []
-                return (clock, frequencies, pps)
+                    ? current.ppsCores.map { core in Result { try TimeCardClient.queryPPS(for: descriptor, core: core) } } : []
+                let ptm: Result<TimeCardPTMSample, Error>? = current.supportsPTMQuery
+                    ? Result { try TimeCardClient.queryPTM(for: descriptor) } : nil
+                return (clock, frequencies, pps, ptm)
             }.value
             guard let self else { return }
             self.timingRefreshInProgress = false
@@ -1028,11 +1032,18 @@ final class TimeCardMonitor: ObservableObject {
             case .failure(let error): self.frequencyStates = []; self.frequencyError = error.localizedDescription
             case nil: self.frequencyStates = []; self.frequencyError = ""
             }
+            self.ptmSample = nil
+            self.ptmError = ""
+            switch result.3 {
+            case .success(let value): self.ptmSample = value
+            case .failure(let error): self.ptmError = error.localizedDescription
+            case nil: break
+            }
             self.ppsStates = []; self.ppsErrors = []
             for (index, entry) in result.2.enumerated() {
                 switch entry {
                 case .success(let value): self.ppsStates.append(value)
-                case .failure(let error): self.ppsErrors.append("PPS \(index + 1): " + error.localizedDescription)
+                case .failure(let error): self.ppsErrors.append("PPS \(current.ppsCores[index]): " + error.localizedDescription)
                 }
             }
         }
@@ -1767,8 +1778,15 @@ final class TimeCardMonitor: ObservableObject {
                         timingChecks.append(.init("Frequency-counter API", severity: .gated,
                             detail: "Counter presence is not verified for this image. No optional timing addresses were probed."))
                     }
+                    if currentSnapshot.supportsPTMQuery {
+                        do {
+                            let pair = try TimeCardClient.queryPTM(for: descriptor)
+                            timingChecks.append(.init("PCIe PTM", severity: .pass,
+                                detail: "Round trip \(pair.roundTripNS) ns, responder \(pair.responderNS) ns. Root time is unqualified."))
+                        } catch { timingChecks.append(.init("PCIe PTM", severity: .gated, detail: error.localizedDescription)) }
+                    }
                     if currentSnapshot.supportsPPS {
-                        for core in UInt32(1)...2 {
+                        for core in currentSnapshot.ppsCores {
                             do {
                                 let engine = try TimeCardClient.queryPPS(for: descriptor, core: core)
                                 timingChecks.append(.init(engine.title,
@@ -1779,7 +1797,7 @@ final class TimeCardMonitor: ObservableObject {
                             } catch { timingChecks.append(.init("PPS engine \(core)", severity: .fail, detail: error.localizedDescription)) }
                         }
                     } else {
-                        timingChecks.append(.init("PPS engines", severity: .gated, detail: "Requires ABI v12 and a supported Meta, Celestica or WiWi register map."))
+                        timingChecks.append(.init("PPS engines", severity: .gated, detail: "Requires ABI v12 and a supported Meta, Celestica, WiWi or ADVA X1/X2 register map."))
                     }
                     let report = TimeCardSelfTestReport(runAt: baseReport.runAt, items: baseReport.items + timingChecks)
                     return .success(

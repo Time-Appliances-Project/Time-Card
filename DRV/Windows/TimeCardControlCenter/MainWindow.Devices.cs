@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -25,6 +26,43 @@ namespace TimeCardControlCenter
         private bool criticalConfigurationWrite;
         private bool deviceSelectionClosed;
         private Task uartMonitorTask;
+
+        // PnP sees an unbound PCI function even when the signed driver predates it.
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint CM_Get_Device_ID_List_SizeW(out uint length, string filter, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint CM_Get_Device_ID_ListW(string filter, [Out] char[] ids, uint length, uint flags);
+
+        internal static string AdvaPciName(string id)
+        {
+            if (id.StartsWith(@"PCI\VEN_AD5A&DEV_0410&", StringComparison.OrdinalIgnoreCase)) return "ADVA X1";
+            if (id.StartsWith(@"PCI\VEN_AD5A&DEV_0420&", StringComparison.OrdinalIgnoreCase)) return "ADVA X2";
+            return null;
+        }
+
+        private static string ScanAdva()
+        {
+            const uint presentPci = 0x101; // PRESENT | FILTER_ENUMERATOR
+            uint length;
+            if (CM_Get_Device_ID_List_SizeW(out length, "PCI", presentPci) != 0 ||
+                length == 0 || length > 1048576) return "";
+            var ids = new char[length];
+            if (CM_Get_Device_ID_ListW("PCI", ids, length, presentPci) != 0) return "";
+            return String.Join(", ", new string(ids).Split('\0').Select(AdvaPciName).Where(n => n != null));
+        }
+
+        private string advaInventory = "";
+        private void ShowAdva(TimeCardSnapshot live)
+        {
+            bool monitoring = live != null && live.IsAdva;
+            AdvaPanel.Visibility = monitoring || advaInventory.Length != 0 ? Visibility.Visible : Visibility.Collapsed;
+            AdvaTitle.Text = monitoring ? live.Layout + "   /   TIMING MONITOR" : advaInventory + "   /   PCI DETECTED";
+            AdvaDetail.Text = monitoring ?
+                "Raw PHC   " + live.RawCardSeconds + "." + live.RawCardNanoseconds.ToString("D9") +
+                " s   /   clock core " + live.ClockVersion + "\nPCIe PTM   " + live.AdvaPtm +
+                "\nPPS   " + live.AdvaPps + "\nMonitoring only. Root time is not UTC." :
+                "Select the card to view timing. If unavailable, check the ADVA driver and broker access. Driver 1.52 cannot bind to these boards.";
+        }
 
         private async Task ConnectSelectedDeviceAsync()
         {
@@ -78,7 +116,7 @@ namespace TimeCardControlCenter
                 }
 
                 await RefreshSnapshotAsync(true);
-                if (client != null)
+                if (client != null && lastSnapshot != null && !lastSnapshot.IsAdva)
                 {
                     await RefreshIdentityAsync();
                     if (lastSnapshot != null && lastSnapshot.AbiVersion >= 10 &&
@@ -122,6 +160,9 @@ namespace TimeCardControlCenter
                 CardSelector.Text = "Scanning Time Cards...";
             try
             {
+                advaInventory = await Task.Run(() => ScanAdva());
+                if (deviceSelectionClosed) return;
+                ShowAdva(client != null ? lastSnapshot : null);
                 IList<TimeCardDeviceDescriptor> discovered = await Task.Run(
                     () => TimeCardClient.EnumerateDevices());
                 if (deviceSelectionClosed)

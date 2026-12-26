@@ -21,6 +21,7 @@ public:
 
     bool AllowsMethod(uint64_t selector) LOCALONLY;
     kern_return_t GetInfo(TimeCardInfo *info) LOCALONLY;
+    kern_return_t QueryPTM(TimeCardPTMSample *response) LOCALONLY;
     kern_return_t GetTime(TimeCardTime *time) LOCALONLY;
     kern_return_t SetTime(const TimeCardTime *time) LOCALONLY;
     kern_return_t GetCrossTimestamp(TimeCardCrossTimestamp *timestamp)

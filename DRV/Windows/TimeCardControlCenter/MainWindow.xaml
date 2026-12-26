@@ -428,6 +428,13 @@
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                 <StackPanel>
+                                    <Border x:Name="AdvaPanel" Visibility="Collapsed" Padding="14,10" Margin="0,0,0,12"
+                                            BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,0,0,0">
+                                        <StackPanel MaxWidth="630" HorizontalAlignment="Left">
+                                            <TextBlock x:Name="AdvaTitle" Style="{StaticResource Eyebrow}" />
+                                            <TextBlock x:Name="AdvaDetail" Margin="0,5,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
                                     <TextBlock Text="LIVE HARDWARE OVERVIEW" Style="{StaticResource Eyebrow}" />
                                     <TextBlock Text="Precision time, at a glance." Style="{StaticResource PageTitle}" Margin="0,5,0,4" />
                                     <TextBlock Text="A unified view of the PHC, GNSS timing engine, PCIe transport, and exposed subsystems."

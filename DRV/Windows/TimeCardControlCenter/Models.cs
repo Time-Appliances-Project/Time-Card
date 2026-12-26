@@ -2282,6 +2282,8 @@ namespace TimeCardControlCenter
                 return BoardProfile == 2u ? "Orolia/Safran ART" :
                     BoardProfile == 3u ? "Celestica Time Card" :
                     BoardProfile == 4u ? "WiWi Time Card" :
+                    BoardProfile == 5u ? "ADVA Time Card X1" :
+                    BoardProfile == 6u ? "ADVA Time Card X2" :
                     BoardProfile == 1u ? "OCP Time Card" : "Unknown Time Card";
             }
         }
@@ -2363,7 +2365,9 @@ namespace TimeCardControlCenter
         {
             AbiVersion = info.AbiVersion;
             DriverVersion = string.Format("{0}.{1}", info.DriverVersion >> 16, info.DriverVersion & 0xffff);
-            Layout = info.Layout == 3 ? "Orolia ART" :
+            Layout = info.Layout == 4 ? "ADVA X1" :
+                info.Layout == 5 ? "ADVA X2" :
+                info.Layout == 3 ? "Orolia ART" :
                 info.Layout == 2 ? "MSI-X" :
                 info.Layout == 1 ? "MSI" : "Unknown";
             InterruptMessages = info.InterruptMessages;
@@ -2423,6 +2427,9 @@ namespace TimeCardControlCenter
         public uint AbiVersion { get; private set; }
         public string DriverVersion { get; private set; }
         public string Layout { get; private set; }
+        public bool IsAdva { get { return Layout == "ADVA X1" || Layout == "ADVA X2"; } }
+        public string AdvaPtm { get; internal set; }
+        public string AdvaPps { get; internal set; }
         public uint InterruptMessages { get; private set; }
         public uint BarLength { get; private set; }
         public uint ClockOffset { get; private set; }

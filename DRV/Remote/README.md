@@ -15,6 +15,9 @@ Choose a different connection when the data source changes.
   [mobile gateway](../iOS/README.md#connect-a-real-host).
   SSH credentials stay on the gateway computer.
 
+See [ADVA X1 and X2 monitoring](../ADVA.md) for driver requirements,
+read-only Linux snapshots and PCI identification before driver installation.
+
 ## Hardware hosts
 
 Install the native Time Card driver on the host first. Set up SSH key

@@ -587,6 +587,7 @@ namespace TimeCardControlCenter
 
         private void ApplySnapshot(TimeCardSnapshot snapshot)
         {
+            ShowAdva(snapshot);
             string cardTime = FormatUtc(snapshot.CardTimeUtc);
             string systemTime = FormatUtc(snapshot.SystemTimeUtc);
             string offset = FormatNanoseconds(snapshot.OffsetNanoseconds);
@@ -783,6 +784,7 @@ namespace TimeCardControlCenter
                 Visibility.Visible : Visibility.Collapsed;
             if (!connected)
             {
+                ShowAdva(null);
                 ResetClockHistory();
                 ClockChipText.Text = "WAITING";
                 FabricPhcText.Text = "NOT CONNECTED";

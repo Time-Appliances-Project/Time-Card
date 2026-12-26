@@ -100,6 +100,8 @@ extern const GUID GUID_DEVINTERFACE_TIMECARD;
 #define TIMECARD_PCI_REVISION_UNKNOWN   0xffu
 #define TIMECARD_OFFSET_NONE            MAXULONG
 
+#define TIMECARD_IS_ADVA(c) ((c)->BoardProfile == TIMECARD_BOARD_PROFILE_ADVA_X1 || \
+                             (c)->BoardProfile == TIMECARD_BOARD_PROFILE_ADVA_X2)
 #define TIMECARD_BOARD_FB                1u
 #define TIMECARD_BOARD_ART               2u
 #define TIMECARD_BOARD_CELESTICA         3u

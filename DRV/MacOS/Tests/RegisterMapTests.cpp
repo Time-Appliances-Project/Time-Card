@@ -60,7 +60,7 @@ int main()
     assert(TimeCardMSIXVectorCount(0xffff) == 2048);
     assert(std::strcmp(TIMECARD_PCI_MATCH_STRING,
                        "0x04001d9b 0x100818d4 0xa0001ad7 "
-                       "0x0400ad5a 0x0410ad5a 0x10082163") == 0);
+                       "0x0400ad5a 0x0410ad5a 0x0420ad5a 0x10082163") == 0);
     assert(TimeCardPCIPrimaryMatch(0x1d9b, 0x0400) ==
            kTimeCardPCIMatchFacebook);
     assert(TimeCardPCIPrimaryMatch(0x18d4, 0x1008) ==

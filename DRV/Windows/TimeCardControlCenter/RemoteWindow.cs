@@ -34,7 +34,7 @@ namespace TimeCardControlCenter
         private static readonly string[] Helpers = {
             "C:/Users/USERNAME/AppData/Local/Microsoft/WindowsApps/TimeCardRemoteBridge.exe",
             "/Applications/TimeCardTerminalBridge.app/Contents/MacOS/timecard-terminal-bridge",
-            "/usr/local/bin/timecard-remote-bridge" };
+            "/usr/local/bin/timecard-remote-bridge", "/usr/local/bin/timecard-remote-bridge" };
         public RemoteWindow() : this((host, helper, control) => new RemoteSSH(host, helper, control)) { }
         internal RemoteWindow(Func<string, string, bool, IRemoteTransport> factory)
         {
@@ -46,8 +46,13 @@ namespace TimeCardControlCenter
             var top = new StackPanel(); root.Children.Add(top);
             top.Children.Add(new TextBlock { Text = "Remote Time Card", FontSize = 27, FontWeight = FontWeights.SemiBold });
             top.Children.Add(new TextBlock { Text = "Connect to a Windows, macOS or Linux hardware host using its trusted SSH identity.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 14) });
-            platform.ItemsSource = new[] { "Windows host", "macOS host", "Linux host" }; platform.SelectedIndex = 0;
-            platform.SelectionChanged += (s, e) => helper.Text = Helpers[platform.SelectedIndex]; helper.Text = Helpers[0];
+            platform.ItemsSource = new[] { "Windows host", "macOS host", "Linux host", "Linux ADVA monitor (read-only snapshots)" }; platform.SelectedIndex = 0;
+            platform.SelectionChanged += (s, e) => {
+                helper.Text = Helpers[platform.SelectedIndex];
+                if (platform.SelectedIndex == 3) control.IsChecked = false;
+                UpdateControls();
+            };
+            helper.Text = Helpers[0];
             Row(top, "Hardware host (SSH alias or user@address)", host);
             Row(top, "Host operating system", platform); Row(top, "Absolute helper path on the hardware host", helper);
             top.Children.Add(control);
@@ -86,7 +91,8 @@ namespace TimeCardControlCenter
         }
         private void UpdateControls()
         {
-            bool connected = transport != null; host.IsEnabled = helper.IsEnabled = platform.IsEnabled = control.IsEnabled = !connected && !busy;
+            bool connected = transport != null; host.IsEnabled = helper.IsEnabled = platform.IsEnabled = !connected && !busy;
+            control.IsEnabled = platform.IsEnabled && platform.SelectedIndex != 3;
             connect.IsEnabled = !connected && !busy; cards.IsEnabled = connected && !busy && token == null;
             bool liveCard = snapshot != null && Json.Value(snapshot, "connected") is bool && (bool)Json.Value(snapshot, "connected");
             prepare.IsEnabled = connected && liveCard && !busy && selected != null && control.IsChecked == true && action.SelectedItem != null;
@@ -108,7 +114,10 @@ namespace TimeCardControlCenter
             try
             {
                 string targetHost = host.Text.Trim(), targetHelper = helper.Text; bool allowControl = control.IsChecked == true;
-                var started = await Task.Run(() => factory(targetHost, targetHelper, allowControl));
+                bool monitorLinux = platform.SelectedIndex == 3;
+                var started = await Task.Run(() => monitorLinux ?
+                    (IRemoteTransport)new LinuxSnapshotSSH(targetHost, targetHelper) :
+                    factory(targetHost, targetHelper, allowControl));
                 if (current != generation) { started.Dispose(); return; }
                 transport = started; busy = false; await Refresh(); if (transport != null) timer.Start();
             }
@@ -132,7 +141,14 @@ namespace TimeCardControlCenter
                 else inventory = previous;
                 if ((bool)Json.Value(data, "connected")) selected = Json.Text(data, "service");
                 cards.SelectedItem = inventory.FirstOrDefault(c => c.Id == selected); updating = false;
-                if (!(bool)Json.Value(data, "connected")) { clock.Text = "Select an available card"; detail.Text = ""; status.Text = "SSH connected. No card is selected or the selected card disappeared. No fallback was selected."; return; }
+                if (!(bool)Json.Value(data, "connected"))
+                {
+                    clock.Text = inventory.Count == 0 ? "No active Time Card" : "Select an available card";
+                    detail.Text = Json.Clean(string.Join(Environment.NewLine, Json.Array(Json.Value(data, "errors")).OfType<string>()));
+                    action.ItemsSource = null;
+                    status.Text = "SSH connected. No card is selected or the selected card disappeared. No fallback was selected.";
+                    return;
+                }
                 clock.Text = Json.Text(data, "phc_seconds") + "." + Convert.ToUInt32(Json.Value(data, "phc_nanoseconds"), CultureInfo.InvariantCulture).ToString("D9", CultureInfo.InvariantCulture) + " (raw PHC)";
                 status.Text = "Received " + DateTime.Now.ToString("T", CultureInfo.CurrentCulture) + " from " + host.Text + ". Raw PHC epoch is unqualified; SSH delay is not timing accuracy.";
                 detail.Text = Describe(data);
@@ -187,12 +203,36 @@ namespace TimeCardControlCenter
             foreach (var field in new[] { "board", "serial", "platform", "driver", "layout", "clock_sync", "gnss_fix", "satellites_seen", "satellites_locked", "sample_window_ns" })
                 lines.Add(field.Replace('_', ' ') + ": " + Convert.ToString(Json.Value(data, field) ?? "Unavailable", CultureInfo.InvariantCulture));
             lines.Add("Clock source: " + (Json.Text(Json.Map(Json.Value(data, "clock")), "name") ?? "Unavailable"));
-            lines.Add("\nSMA routing");
+            var adva = Json.Map(Json.Value(data, "adva"));
+            if (adva.Count != 0)
+            {
+                var ptm = Json.Map(Json.Value(adva, "ptm"));
+                var pps = Json.Map(Json.Value(adva, "pps"));
+                lines.Add("\nADVA   /   " + Json.Text(adva, "pci_id") + "   " + Json.Text(adva, "address") + "   " + Json.Text(adva, "phc"));
+                lines.Add("PCIe PTM   " + Json.Text(ptm, "state"));
+                if (ptm.ContainsKey("errno")) lines.Add("Linux errno " + ptm["errno"]);
+                if (ptm.ContainsKey("phc_ns"))
+                {
+                    lines.Add("PHC   " + ptm["phc_ns"] + " ns   /   host realtime   " + Json.Value(ptm, "realtime_ns") + " ns");
+                    lines.Add("Raw PHC minus host   " + Json.Value(ptm, "phc_minus_realtime_ns") + " ns   (epoch unqualified)");
+                }
+                lines.Add("PPS   " + Json.Text(pps, "state") + "   " + Json.Text(pps, "device"));
+                if (pps.ContainsKey("timestamp")) lines.Add("Last assert   " + pps["timestamp"] + "   /   sequence " + Json.Value(pps, "sequence"));
+                if (adva.ContainsKey("vectors")) lines.Add("PCI vectors   " + adva["vectors"] + "   /   CPLD   " + (Json.Text(adva, "cpld") ?? "Unavailable"));
+                if (adva.ContainsKey("ethernet")) lines.Add("Ethernet   " + adva["ethernet"]);
+                foreach (var item in Json.Array(Json.Value(adva, "interfaces")))
+                {
+                    var n = Json.Map(item);
+                    lines.Add(Json.Text(n, "name") + "   " + Json.Text(n, "state") + "   RX/TX errors   " +
+                        Json.Value(n, "rx_errors") + " / " + Json.Value(n, "tx_errors"));
+                }
+            }
+            if (adva.Count == 0 || Json.Array(Json.Value(data, "sma")).Length > 0) lines.Add("\nSMA routing");
             foreach (var route in Json.Array(Json.Value(data, "sma")))
             {
                 var r = Json.Map(route); lines.Add("SMA " + Json.Value(r, "connector") + ": " + Json.Text(r, "direction") + " / " + Json.Text(r, "function_name"));
             }
-            lines.Add("\nFrequency counters");
+            if (adva.Count == 0 || Json.Array(Json.Value(data, "frequency")).Length > 0) lines.Add("\nFrequency counters");
             foreach (var counter in Json.Array(Json.Value(data, "frequency")))
             {
                 var f = Json.Map(counter); lines.Add("Counter " + Json.Value(f, "counter") + ": " + (Json.Value(f, "measurement_hz") ?? "Unavailable") + " Hz (" + Json.Text(f, "state") + ")");

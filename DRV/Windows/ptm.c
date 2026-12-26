@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
-/* WiWi Rev02 PCIe PTM requester. See ptp_ocp_syncdevicetime in DRV/Linux. */
+/* ADVA and WiWi Rev02 PCIe PTM requester. See ptp_ocp_syncdevicetime in DRV/Linux. */
 #ifndef TIMECARD_PTM_TEST
 #include "timecard.h"
 #include <wdmguid.h>
@@ -7,7 +7,7 @@
 
 /* The WiWi image tested in the lab did not deliver a validated exchange.
    Leave the requester dormant until that gateware is qualified. */
-#if defined(TIMECARD_WIWI_PTM_QUALIFICATION) || defined(TIMECARD_PTM_TEST)
+#define ADVA_PTM_BASE 0x30000u
 #define WIWI_PTM_BASE 0x3000u
 #define PTM_VALID 1u
 #define PTM_BUSY 2u
@@ -62,15 +62,15 @@ PtmPrime(PULONG csr)
 {
     ULONG i, state;
     WRITE_REGISTER_ULONG(csr, 0);
-    for (i = 0; i < 100; ++i) {
+    for (i = 0; i < 1000; ++i) {
         if (!READ_REGISTER_ULONG(csr + 1))
             break;
         KeStallExecutionProcessor(1);
     }
-    if (i == 100)
+    if (i == 1000)
         return STATUS_DEVICE_BUSY;
     WRITE_REGISTER_ULONG(csr, 3u);
-    for (i = 0; i < 100; ++i) {
+    for (i = 0; i < 1000; ++i) {
         state = READ_REGISTER_ULONG(csr + 1);
         if (!(state & PTM_BUSY))
             return STATUS_SUCCESS;
@@ -87,7 +87,7 @@ PtmDialog(PULONG csr, TIMECARD_PTM *sample)
     KeQuerySystemTimePrecise(&now);
     sample->RequestStart100ns = now.QuadPart;
     WRITE_REGISTER_ULONG(csr, 3u); /* enable + trigger */
-    for (i = 0; i < 100; ++i) {
+    for (i = 0; i < 1000; ++i) {
         state = READ_REGISTER_ULONG(csr + 1);
         if (state == 0xffffffffu)
             return STATUS_DEVICE_NOT_READY;
@@ -119,8 +119,14 @@ TimeCardGetPtm(WDFDEVICE device, PDEVICE_CONTEXT context, TIMECARD_PTM *output)
     ULONG oldControl;
     ULONGLONG propagation;
 
-    /* PrepareHardware also checks PCI revision, subsystem and BAR geometry. */
-    if (context->BoardProfile != TIMECARD_BOARD_WIWI)
+    ULONG base;
+    if (TIMECARD_IS_ADVA(context))
+        base = ADVA_PTM_BASE;
+#if defined(TIMECARD_WIWI_PTM_QUALIFICATION) || defined(TIMECARD_PTM_TEST)
+    else if (context->BoardProfile == TIMECARD_BOARD_WIWI)
+        base = WIWI_PTM_BASE;
+#endif
+    else
         return STATUS_NOT_SUPPORTED;
     status = PtmCheckPath(device);
     if (!NT_SUCCESS(status))
@@ -129,9 +135,9 @@ TimeCardGetPtm(WDFDEVICE device, PDEVICE_CONTEXT context, TIMECARD_PTM *output)
     WdfWaitLockAcquire(context->RegisterLock, NULL);
     status = STATUS_DEVICE_NOT_READY;
     if (!context->HardwareReady || !context->Bar0Base ||
-        context->Bar0Length < WIWI_PTM_BASE + 0x2cu)
+        context->Bar0Length < base + 0x2cu)
         goto done;
-    csr = (PULONG)(context->Bar0Base + WIWI_PTM_BASE);
+    csr = (PULONG)(context->Bar0Base + base);
     oldControl = READ_REGISTER_ULONG(csr);
     if ((oldControl & ~1u) || (READ_REGISTER_ULONG(csr + 1) & PTM_BUSY)) {
         status = STATUS_DEVICE_BUSY;
@@ -163,13 +169,3 @@ done:
     WdfWaitLockRelease(context->RegisterLock);
     return status;
 }
-#else
-NTSTATUS
-TimeCardGetPtm(WDFDEVICE device, PDEVICE_CONTEXT context, TIMECARD_PTM *output)
-{
-    UNREFERENCED_PARAMETER(device);
-    UNREFERENCED_PARAMETER(context);
-    UNREFERENCED_PARAMETER(output);
-    return STATUS_NOT_SUPPORTED;
-}
-#endif

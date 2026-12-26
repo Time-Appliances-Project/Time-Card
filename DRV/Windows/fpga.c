@@ -1492,7 +1492,7 @@ done:
 static volatile TIMECARD_PPS_REG *
 TimeCardPpsRegister(PDEVICE_CONTEXT context, ULONG core)
 {
-    if (!TimeCardStandardFpga(context))
+    if (!TimeCardStandardFpga(context) && !TIMECARD_IS_ADVA(context))
         return NULL;
     if (core == TIMECARD_PPS_CORE_MASTER)
         return context->PpsMaster;
@@ -1513,7 +1513,8 @@ TimeCardPpsQueryLocked(PDEVICE_CONTEXT context, ULONG core,
     if (reg == NULL)
         return STATUS_NOT_SUPPORTED;
     version = READ_REGISTER_ULONG((PULONG)&reg->Version);
-    if (!TimeCardVersionPresent(version))
+    if (!TimeCardVersionPresent(version) ||
+        (TIMECARD_IS_ADVA(context) && (version < 0x01000000u || version >= 0x01070000u)))
         return STATUS_NOT_SUPPORTED;
     RtlZeroMemory(control, sizeof(*control));
     control->Size = sizeof(*control);
@@ -1530,7 +1531,8 @@ TimeCardPpsQueryLocked(PDEVICE_CONTEXT context, ULONG core,
         TIMECARD_PPS_DELAY_MAGNITUDE :
         TIMECARD_PPS_DELAY_LEGACY_MAGNITUDE;
     if (core == TIMECARD_PPS_CORE_MASTER) {
-        control->Flags |= TIMECARD_PPS_FLAG_PULSE_WIDTH_WRITABLE;
+        if (!TIMECARD_IS_ADVA(context))
+            control->Flags |= TIMECARD_PPS_FLAG_PULSE_WIDTH_WRITABLE;
         if (TimeCardVersionAtLeast(version, 1u, 1u)) {
             control->Polarity = READ_REGISTER_ULONG(
                 (PULONG)&reg->Polarity) & 1u;

@@ -21,6 +21,7 @@ CARDS = {
     0xA0001AD7: "Orolia/Safran ART",
     0x0400AD5A: "ADVA",
     0x0410AD5A: "ADVA X1",
+    0x0420AD5A: "ADVA X2",
     0x10082163: "WiWi Rev 02",
 }
 

@@ -42,6 +42,12 @@ internal sealed class RemoteTests
             snapshot["phc_nanoseconds"] = 1000000000; Reject(() => Json.ValidateSnapshot(snapshot, "42"), "invalid nanoseconds");
             Assert(RemoteSSH.Command("/tmp/a'b", false) == "'/tmp/a'\\''b'", "Unix quoting");
             Assert(RemoteSSH.Command("C:/Program Files/Time Card/a'b.exe", false).Contains("-EncodedCommand"), "Windows helper command");
+            using (var monitor = new LinuxSnapshotSSH("unused", "/bridge"))
+            {
+                Reject(() => monitor.Request(Json.Object("op", "apply")), "monitor writes");
+                Reject(() => monitor.Request(Json.Object("op", "snapshot", "service", "42'")), "monitor malformed service");
+                Reject(() => monitor.Request(Json.Object("op", "snapshot", "service", "42\n")), "monitor multiline service");
+            }
             Reject(() => RemoteSSH.Command("relative/path", false), "relative helper");
             Reject(() => RemoteSSH.Command("/tmp/helper\nother", false), "helper injection");
             {

@@ -7712,7 +7712,15 @@ private struct TimeCardBoardVariantCompatibility: Identifiable {
                 pciIdentity: "ad5a:0410",
                 registerMap: "Fixed common clock and ToD map",
                 liveCoverage: "PHC, ToD, SMA, I2C, LEDs, sensors",
-                note: "Uses the upstream Linux ADVA X1 PCI identity and fixed map."
+                note: "X1 adds PPS input and output monitoring and conditional PCIe PTM."
+            ),
+            row(
+                id: 7,
+                name: "ADVA Time Card X2",
+                pciIdentity: "ad5a:0420",
+                registerMap: "Fixed PHC and PPS input",
+                liveCoverage: "PHC, PPS input, conditional PTM",
+                note: "Timing monitor only. Ethernet traffic diagnostics require the Linux host."
             ),
             row(
                 id: 6,
@@ -7828,6 +7836,7 @@ private struct HardwareView: View {
                         InfoRow(label: "Orolia/Safran ART", value: "1ad7:a000")
                         InfoRow(label: "ADVA Time Card", value: "ad5a:0400")
                         InfoRow(label: "ADVA Time Card X1", value: "ad5a:0410")
+                        InfoRow(label: "ADVA Time Card X2", value: "ad5a:0420")
                         InfoRow(label: "WiWi Time Card (Rev 02)", value: "2163:1008")
                     }
 
@@ -8598,7 +8607,7 @@ struct ControlCenterPanel<Content: View>: View {
     }
 }
 
-private struct InfoRow: View {
+struct InfoRow: View {
     let label: String
     let value: String
     var valueColor: Color = .primary

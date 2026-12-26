@@ -35,7 +35,7 @@ int main() {
     constexpr uint64_t bar = 0x02000000, base = 0x01030000;
     TimeCardPPSState out = {};
     PPSIO untouched;
-    for (auto identity : {0xa0001ad7u, 0x0400ad5au, 0x0410ad5au, 0xffffffffu}) {
+    for (auto identity : {0xa0001ad7u, 0x0400ad5au, 0x0420ad5au, 0xffffffffu}) {
         auto unsupported = TimeCardRegisterMapForDevice(identity & 0xffff, identity >> 16, 0, 0);
         assert(TimeCardQueryPPS(untouched, unsupported, bar, 1, out) == R::unsupported);
     }

@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Linux Time Card JSON-lines bridge. Run through an authenticated SSH channel."""
 import argparse
+import fcntl
+import struct
 import hashlib
 import json
 import os
@@ -35,6 +37,76 @@ def identifier(path):
     return str(int.from_bytes(hashlib.sha256(str(path.resolve()).encode()).digest()[:8], 'little'))
 
 
+ADVA = {'0x0410': 'ADVA Time Card X1', '0x0420': 'ADVA Time Card X2'}
+
+
+def adva_parent(card):
+    # Class links can point through one or more virtual directories.
+    for node in card.resolve().parents:
+        if re.fullmatch(r'[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]', node.name):
+            if text(node / 'vendor') == '0xad5a' and text(node / 'device') in ADVA:
+                return node
+            break
+    return None
+
+
+def precise_pair(fd):
+    # Linux PTP_SYS_OFFSET_PRECISE, x86_64 asm-generic ioctl encoding.
+    # Store 64-bit nanoseconds as strings through all JSON consumers.
+    if sys.platform != 'linux' or os.uname().machine != 'x86_64':
+        return {'state': 'Precise PTM sampling requires Linux x86-64'}
+    buf = bytearray(64)
+    try:
+        fcntl.ioctl(fd, 0xc0403d08, buf)
+    except OSError as error:
+        return {'state': 'Precise cross timestamp unavailable', 'errno': error.errno}
+    stamps = []
+    for offset in (0, 16, 32):
+        sec, ns = struct.unpack_from('=qI', buf, offset)
+        if sec < 0 or ns >= 1000000000 or (offset < 32 and sec == ns == 0):
+            return {'state': 'Invalid precise cross timestamp'}
+        stamps.append(sec * 1000000000 + ns)
+    phc, host, mono = stamps
+    return {'state': 'Precise pair captured', 'phc_ns': str(phc), 'realtime_ns': str(host),
+            'monoraw_ns': str(mono), 'phc_minus_realtime_ns': str(phc - host)}
+
+
+def read_pps(card):
+    # Passive only. Do not take ownership of PPS output or IRQ configuration.
+    node = card / 'pps'
+    if not re.fullmatch(r'pps[0-9]+', node.resolve().name):
+        return {'state': 'No associated PPS device'}
+    result = {'device': node.resolve().name, 'state': 'No readable assert event'}
+    event = re.fullmatch(r'(\d+)\.(\d{9})#(\d+)', text(node / 'assert') or '')
+    if event and int(event[3]):
+        result.update(state='Last recorded assert', timestamp=event[1] + '.' + event[2],
+                      sequence=int(event[3]))
+    return result
+
+
+def adva_diagnostics(card, pci, clock, ptm):
+    device = text(pci / 'device')
+    pps = read_pps(card)
+    diag = {'model': ADVA[device], 'pci_id': 'ad5a:' + device[2:], 'address': pci.name,
+            'phc': clock, 'ptm': ptm, 'pps': pps, 'cpld': text(card / 'cpld_status'),
+            'vectors': len(list((pci / 'msi_irqs').glob('[0-9]*'))),
+            'ethernet': 'No Ethernet block', 'interfaces': []}
+    if device == '0x0420':
+        for nic in sorted(pci.glob('xilinx_axienet.*/net/*')):
+            diag['interfaces'].append({'name': nic.name, 'state': text(nic / 'operstate'),
+                                       'rx_errors': integer(nic / 'statistics/rx_errors'),
+                                       'tx_errors': integer(nic / 'statistics/tx_errors')})
+        diag['ethernet'] = ('Internal traffic interface' if diag['interfaces'] else
+                            'No interface detected. Check MSI-X vectors 17, 18, 21 and xilinx_emac.')
+    return diag
+
+
+def card_name(card):
+    pci = adva_parent(card)
+    label = ADVA.get(text(pci / 'device'), 'Time Card') if pci else 'Time Card'
+    return label + ' ' + card.name + ' ' + (text(card / 'serialnum') or '')
+
+
 class LinuxHardware:
     def __init__(self, root=Path('/sys/class/timecard')):
         self.root = root
@@ -42,8 +114,24 @@ class LinuxHardware:
     def paths(self):
         return sorted(p for p in self.root.glob('ocp*') if re.fullmatch(r'ocp[0-9]+', p.name) and p.is_dir())
 
+    def unbound_adva(self):
+        # Keep bare PCI functions out of the selectable clock inventory.
+        devices = self.root.parent.parent / 'bus/pci/devices'
+        attached = {adva_parent(p) for p in self.paths()}
+        notices = []
+        for node in sorted(devices.glob('*:*:*.*')):
+            if text(node / 'vendor') != '0xad5a':
+                continue
+            device = text(node / 'device')
+            if device not in ADVA or node.resolve() in attached:
+                continue
+            driver = (node / 'driver').resolve().name if (node / 'driver').exists() else 'unbound'
+            notices.append(f"{ADVA[device]} (ad5a:{device[2:]}) at {node.name}, {driver}. "
+                           "No Time Card interface. Check the ptp_ocp driver and kernel log.")
+        return notices
+
     def cards(self):
-        cards = [{'id': identifier(p), 'name': 'Time Card ' + p.name + ' ' + (text(p / 'serialnum') or ''),
+        cards = [{'id': identifier(p), 'name': card_name(p),
                   'serial': text(p / 'serialnum')} for p in self.paths()]
         if len(cards) > 128 or len({c['id'] for c in cards}) != len(cards):
             raise ValueError('Ambiguous or excessive card inventory')
@@ -56,31 +144,41 @@ class LinuxHardware:
         return matches[0]
 
     @staticmethod
-    def sample(card):
+    def sample(card, pci=None):
         name = (card / 'ptp').resolve(strict=True).name
         if not re.fullmatch(r'ptp[0-9]+', name):
             raise ValueError('No validated PTP device for the selected card')
+        if pci and pci not in (card / 'ptp').resolve().parents:
+            raise ValueError('PHC does not belong to the selected PCI function')
         fd = os.open('/dev/' + name, os.O_RDONLY | os.O_CLOEXEC)
         try:
+            if pci:
+                dev = os.fstat(fd).st_rdev
+                if text(card / 'ptp/dev') != f'{os.major(dev)}:{os.minor(dev)}':
+                    raise ValueError('PHC device changed during discovery')
             before = time.time_ns()
             raw = time.clock_gettime_ns((~fd << 3) | 3)
             after = time.time_ns()
+            ptm = precise_pair(fd) if pci else None
         finally:
             os.close(fd)
         if before > after or raw < 0:
             raise ValueError('Invalid or changing host-clock bracket')
-        return raw, before, after
+        return raw, before, after, name, ptm
 
     def snapshot(self, service):
         p = self.find(service)
-        raw, before, after = self.sample(p)
+        pci = adva_parent(p)
+        raw, before, after, clock, ptm = self.sample(p, pci)
+        diag = adva_diagnostics(p, pci, clock, ptm) if pci else None
         source = text(p / 'clock_source')
         available = (text(p / 'available_clock_sources') or '').split()
         sources = [{'id': i, 'name': name} for i, name in enumerate(SOURCES) if name in available]
         sma, frequency, actions = [], [], []
         if sources:
             actions.append('source')
-        for i in range(1, 5):
+        channels = 0 if diag and diag['pci_id'] == 'ad5a:0420' else 4
+        for i in range(1, channels + 1):
             route = text(p / f'sma{i}')
             if route is not None:
                 direction, _, function = route.partition(':')
@@ -94,13 +192,22 @@ class LinuxHardware:
         if frequency:
             actions.append('frequency')
         sync = text(p / 'gnss_sync')
-        return {'platform': 'linux', 'bridge_build': 1, 'features': ['cross-platform-v1'],
-                'board': 'Linux Time Card', 'pci': str(p.resolve()), 'serial': text(p / 'serialnum'),
+        sync_state = False if (sync or '').startswith('LOST') else {'1': True, '0': False, 'SYNC': True}.get(sync)
+        caps = ['clock-read', 'cross-timestamp'] + (['SMA'] if sma else [])
+        if diag:
+            actions = []
+            if 'phc_ns' in ptm:
+                caps.append('PTM')
+            if 'device' in diag['pps']:
+                caps.append('PPS')
+        return {'platform': 'linux', 'bridge_build': 2, 'features': ['cross-platform-v1'],
+                'board': diag['model'] if diag else 'Linux Time Card', 'adva': diag,
+                'pci': pci.name if pci else str(p.resolve()), 'serial': text(p / 'serialnum'),
                 'abi': None, 'driver': 'ptp_ocp', 'layout': 'Linux PHC/sysfs',
-                'capabilities': ['clock-read', 'cross-timestamp'] + (['SMA'] if sma else []), 'actions': actions,
+                'capabilities': caps, 'actions': actions,
                 'phc_seconds': str(raw // 1000000000), 'phc_nanoseconds': raw % 1000000000,
                 'system_before_ns': str(before), 'system_after_ns': str(after), 'sample_window_ns': after - before,
-                'clock_sync': {'1': True, '0': False}.get(sync), 'clock_version': None, 'tod_version': None,
+                'clock_sync': sync_state, 'clock_version': None, 'tod_version': None,
                 'clock': {'source': SOURCES.index(source) if source in SOURCES else None, 'name': source, 'active': source, 'sources': sources},
                 'utc_offset': None, 'utc_offset_valid': None, 'leap_valid': None,
                 'gnss_fix': sync, 'gnss_telemetry': False, 'satellites_seen': None, 'satellites_locked': None,
@@ -109,6 +216,8 @@ class LinuxHardware:
 
     def prepare(self, service, action, args):
         card = self.find(service)
+        if adva_parent(card):
+            raise ValueError('ADVA monitoring is read-only')
         if action == 'source' and len(args) == 1 and args[0].isdigit() and 0 <= int(args[0]) <= 6:
             value = SOURCES[int(args[0])]
             if value not in (text(card / 'available_clock_sources') or '').split():
@@ -152,6 +261,7 @@ class Session:
         if op not in ('snapshot', 'prepare', 'apply'):
             raise ValueError('Unknown operation')
         cards = self.hardware.cards()
+        notices = self.hardware.unbound_adva() if op == 'snapshot' and hasattr(self.hardware, 'unbound_adva') else []
         explicit = request.get('service')
         if explicit is not None and (not isinstance(explicit, str) or not re.fullmatch(r'0|[1-9][0-9]{0,19}', explicit) or int(explicit) > 2**64 - 1):
             raise ValueError('Invalid card identity')
@@ -163,9 +273,14 @@ class Session:
             self.pending = None
             if op != 'snapshot':
                 raise ValueError('Select an active, unambiguous card first')
-            return {'cards': cards, 'connected': False, 'errors': ['Select a card explicitly. No fallback was selected.']}
+            if cards:
+                notices.append('Select a card explicitly. No fallback was selected.')
+            return {'cards': cards, 'connected': False, 'errors': notices or ['No Time Card interface found.']}
         if op == 'snapshot':
-            return dict(self.hardware.snapshot(self.selected), cards=cards, service=self.selected, connected=True)
+            result = dict(self.hardware.snapshot(self.selected), cards=cards, service=self.selected, connected=True)
+            if notices:
+                result.setdefault('errors', []).extend(notices)
+            return result
         if not self.control:
             self.pending = None
             raise ValueError('Control mode is disabled on this SSH session')

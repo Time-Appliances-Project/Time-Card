@@ -65,7 +65,7 @@ namespace TimeCardControlCenter
                 bool standard = c.BoardProfile == 1 || c.BoardProfile == 3 || c.BoardProfile == 4;
                 var capabilities = new List<string> { "clock-read", "cross-timestamp" };
                 var actions = new List<string>();
-                for (uint i = 1; i <= 4; i++)
+                for (uint i = 1; !s.IsAdva && i <= 4; i++)
                 {
                     try { var route = card.GetSmaConnector(i); if (route.IsPresent) { sma.Add(Sma(route)); editableSma |= !route.IsDirectionFixed; } }
                     catch (Exception ex) { errors.Add("SMA " + i + ": " + ex.Message); }
@@ -78,6 +78,9 @@ namespace TimeCardControlCenter
                 if (counters.Count > 0) { capabilities.Add("Frequency"); actions.Add("frequency"); }
                 if (standard) { capabilities.Add("clock-source"); actions.Add("source"); }
                 return Json.Object("platform", "windows", "bridge_build", 1, "features", new[] { "cross-platform-v1" },
+                    "adva", s.IsAdva ? Json.Object("model", c.BoardName,
+                        "pci_id", c.BoardProfile == 5 ? "ad5a:0410" : "ad5a:0420",
+                        "ptm", Json.Object("state", s.AdvaPtm), "pps", Json.Object("state", s.AdvaPps)) : null,
                     "board", c.BoardName, "board_profile", c.BoardProfile, "pci", descriptor.DevicePath,
                     "serial", descriptor.SerialNumber, "abi", s.AbiVersion, "driver", s.DriverVersion,
                     "layout", s.Layout, "capabilities", capabilities, "actions", actions,
@@ -87,7 +90,7 @@ namespace TimeCardControlCenter
                     "clock_version", s.ClockVersion, "tod_version", "0x" + s.TodVersion.ToString("x8", CultureInfo.InvariantCulture),
                     "clock", Json.Object("source", s.ClockSource, "name", s.ClockSource < Sources.Length ? Sources[s.ClockSource] : "Optional source",
                         "active", s.ClockSource < Sources.Length ? Sources[s.ClockSource] : "Optional source",
-                        "sources", c.BoardProfile == 2 ? new object[0] : Sources.Select((name, i) => Json.Object("id", i, "name", name)).ToArray()),
+                        "sources", !standard ? new object[0] : Sources.Select((name, i) => Json.Object("id", i, "name", name)).ToArray()),
                     "utc_offset", s.TodTelemetryAvailable ? (object)(s.UtcStatus & 255) : null,
                     "utc_offset_valid", s.TodTelemetryAvailable ? (object)((s.UtcStatus & 256) != 0) : null,
                     "leap_valid", s.TodTelemetryAvailable ? (object)((s.UtcStatus & 65536) != 0) : null,
@@ -129,6 +132,7 @@ namespace TimeCardControlCenter
             string baseline; var prepared = new TimeCardClient(descriptor.DevicePath);
             try
             {
+                if (prepared.GetCapabilities().BoardProfile >= 5) throw new ArgumentException("ADVA monitoring is read-only.");
                 if (action == "source" && prepared.GetCapabilities().BoardProfile == 2) throw new ArgumentException("Clock-source configuration is unavailable on ART.");
                 baseline = Baseline(prepared, action, channel);
                 if (action == "sma" && prepared.GetSmaConnector(channel).IsDirectionFixed) throw new ArgumentException("This SMA route has a fixed direction.");

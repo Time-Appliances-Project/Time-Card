@@ -33,6 +33,7 @@ TimeCardTimingResult TimeCardQueryPPS(IO &io, const TimeCardRegisterMap &map,
     out.maximumDelay = out.version >= 0x01060000u ? 0x3fffffffu : 0xffffu;
     out.writableFields = out.validFields & ~kTimeCardPPSStatus;
     if (core == 2) out.writableFields &= ~kTimeCardPPSWidth;
+    if (TimeCardAdvaTiming(map.boardProfile)) out.writableFields = 0;
     return TimeCardTimingResult::success;
 }
 

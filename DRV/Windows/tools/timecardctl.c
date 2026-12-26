@@ -890,6 +890,8 @@ static const char *
 board_profile_name(unsigned long profile)
 {
     switch (profile) {
+    case TIMECARD_BOARD_PROFILE_ADVA_X1: return "ADVA Time Card X1";
+    case TIMECARD_BOARD_PROFILE_ADVA_X2: return "ADVA Time Card X2";
     case TIMECARD_BOARD_PROFILE_FB: return "OCP/FPGA";
     case TIMECARD_BOARD_PROFILE_ART: return "Orolia/Safran ART";
     case TIMECARD_BOARD_PROFILE_WIWI: return "WiWi";

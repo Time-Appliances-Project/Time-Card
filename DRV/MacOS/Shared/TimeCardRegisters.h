@@ -9,13 +9,14 @@
 #include "TimeCardABI.h"
 
 #define TIMECARD_PCI_MATCH_STRING \
-    "0x04001d9b 0x100818d4 0xa0001ad7 0x0400ad5a 0x0410ad5a 0x10082163"
+    "0x04001d9b 0x100818d4 0xa0001ad7 0x0400ad5a 0x0410ad5a 0x0420ad5a 0x10082163"
 
 enum {
     kTimeCardPCIMatchFacebook = 0x04001d9b,
     kTimeCardPCIMatchCelestica = 0x100818d4,
     kTimeCardPCIMatchOroliaART = 0xa0001ad7,
     kTimeCardPCIMatchADVA = 0x0400ad5a,
+    kTimeCardPCIMatchADVAX2 = 0x0420ad5a,
     kTimeCardPCIMatchADVAX1 = 0x0410ad5a,
     kTimeCardPCIMatchWiWi = 0x10082163
 };
@@ -111,6 +112,8 @@ TimeCardBoardProfileForDevice(uint16_t vendorID, uint16_t deviceID)
         return kTimeCardBoardADVA;
     case kTimeCardPCIMatchADVAX1:
         return kTimeCardBoardADVAX1;
+    case kTimeCardPCIMatchADVAX2:
+        return kTimeCardBoardADVAX2;
     case kTimeCardPCIMatchWiWi:
         return kTimeCardBoardWiWi;
     default:
@@ -132,6 +135,8 @@ TimeCardBoardProfileName(uint32_t profile)
         return "ADVA Time Card";
     case kTimeCardBoardADVAX1:
         return "ADVA Time Card X1";
+    case kTimeCardBoardADVAX2:
+        return "ADVA Time Card X2";
     case kTimeCardBoardWiWi:
         return "WiWi Time Card (Rev 02)";
     default:
@@ -307,6 +312,14 @@ TimeCardRegisterMapForDevice(uint16_t vendorID, uint16_t deviceID,
         return map;
     }
 
+    if (profile == kTimeCardBoardADVAX2) {
+        map.layout = kTimeCardLayoutClassic;
+        map.capabilities = kTimeCardCapabilityReadClock | kTimeCardCapabilityCrossTimestamp;
+        map.clockOffset = 0x01000000u;
+        TimeCardRequireRange(&map, map.clockOffset, kTimeCardClockAdjustSeconds + 4u);
+        return map;
+    }
+
     if (profile == kTimeCardBoardADVA ||
         profile == kTimeCardBoardADVAX1) {
         /* ADVA uses the original common clock/ToD map even with MSI-X. */
@@ -396,11 +409,22 @@ TimeCardRegisterMapHasTOD(const TimeCardRegisterMap *map)
     return map != NULL && map->todOffset != 0;
 }
 
+static inline bool TimeCardAdvaTiming(uint32_t board)
+{
+    return board == kTimeCardBoardADVAX1 || board == kTimeCardBoardADVAX2;
+}
+
 static inline uint64_t
 TimeCardPPSOffset(const TimeCardRegisterMap *map, uint64_t barSize, uint32_t core)
 {
+    if (map && TimeCardAdvaTiming(map->boardProfile)) {
+        if (map->layout != kTimeCardLayoutClassic ||
+            (core != 2 && !(core == 1 && map->boardProfile == kTimeCardBoardADVAX1))) return 0;
+        const uint64_t offset = core == 1 ? 0x01030000u : 0x01040000u;
+        return TimeCardRangeFits(barSize, offset, 0x24) ? offset : 0;
+    }
     /* PPS is a versioned core at these addresses in both published Meta/
-     * R4006 block designs. ART and ADVA contracts remain unverified.
+     * R4006 block designs. ART and original ADVA contracts remain unverified.
      * This permits a version query, not unconditional field reads or writes.
      */
     if (!map || core < 1 || core > 2 ||
@@ -439,7 +463,8 @@ TimeCardClockSourceBit(uint32_t source)
 static inline uint32_t
 TimeCardClockSourceMask(const TimeCardRegisterMap *map, uint32_t version)
 {
-    if (map == NULL || map->layout == kTimeCardLayoutUnknown ||
+    if (map == NULL || map->boardProfile == kTimeCardBoardADVAX2 ||
+        map->layout == kTimeCardLayoutUnknown ||
         version < 0x01020000u || (version >> 24) > 2u)
         return 0;
     uint32_t mask = 0x3fu | (1u << 30) | (1u << 31);
