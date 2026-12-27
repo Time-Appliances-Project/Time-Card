@@ -1,0 +1,19 @@
+#!/bin/bash
+set -eu
+mode=$1
+shift
+export STUDIO_SSH="$SNAP/bin/ssh"
+export STUDIO_ICON="$SNAP/meta/gui/icon.png"
+export STUDIO_TOOLS="$SNAP/bin/instrument"
+export STUDIO_APP="$SNAP/bin/timecard-control-center"
+export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
+export PYTHONHOME="$SNAP_DESKTOP_RUNTIME/usr"
+export PATH="$SNAP/bin:$PATH"
+case "$mode" in
+  clocks) exec "$SNAP_DESKTOP_RUNTIME/usr/bin/python3.12" "$SNAP/studio/probe.py" "$@" ;;
+  tui) exec "$SNAP/bin/timecard-control-center-tui" "$@" ;;
+  desktop) set -- "$STUDIO_APP" "$@" ;;
+  timing|hardware|calibration) set -- "$STUDIO_TOOLS" "$mode" "$@" ;;
+  *) exit 2 ;;
+esac
+exec "$SNAP/gpu-2404/bin/gpu-2404-provider-wrapper" "$SNAP_DESKTOP_RUNTIME/command-chain/desktop-launch" "$@"

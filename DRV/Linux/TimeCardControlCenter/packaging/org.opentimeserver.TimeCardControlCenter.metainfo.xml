@@ -3,11 +3,11 @@
   <id>org.opentimeserver.TimeCardControlCenter</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>Time Card Control Center</name>
+  <name>Time Card Studio</name>
   <summary>Inspect OCP Time Card precision timing hardware</summary>
   <description>
     <p>
-      Time Card Control Center discovers Linux ptp_ocp devices and presents
+      Time Card Studio discovers Linux ptp_ocp devices and presents
       TAI-aware precision-clock, GNSS, timing I/O, FPGA, sensor, LED, and
       oscillator-discipline telemetry.
     </p>
@@ -25,6 +25,11 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.4.0" date="2026-12-27">
+      <description>
+        <p>Time Card Studio adds a Snap with timing analysis and desktop instruments.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-08-03">
       <description>
         <p>Initial native Rust, Relm4, GTK4, and libadwaita release.</p>

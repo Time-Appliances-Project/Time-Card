@@ -1,11 +1,12 @@
-# Time Card Control Center for Linux
+# Time Card Studio for Linux
 
-Time Card Control Center is a native Rust application for the OCP Time Card. It
-provides a Relm4, GTK4, and libadwaita desktop interface plus a Ratatui terminal
-interface for headless Linux systems. It has no Qt, QML, C++, or .NET runtime
-dependency.
+Use the [Linux Snap guide](packaging/snap/README.md) for installation,
+clock comparisons, SSH, GNSS calibration, the 3D card and timing experiments.
+The Snap combines a Rust GTK4 dashboard, a Ratatui terminal interface and
+desktop instruments. The following instructions cover the standalone Rust
+dashboard and terminal builds.
 
-The current Linux hardware surface is intentionally read-only. The application
+The dashboard defaults to read-only telemetry. It
 discovers `ptp_ocp` cards, samples their precision hardware clocks, inventories
 timing and FPGA resources, reads standard sensor and LED classes, and monitors
 an `oscillatord` protocol v1 endpoint.
@@ -144,7 +145,7 @@ produce a false leap-second-sized offset.
 
 ## Safety boundary
 
-The desktop process does not open serial ports automatically, write sysfs,
+The standalone dashboard does not open serial ports automatically, write sysfs,
 change the system clock, consume timestamp events, access debugfs, or issue
 oscillatord control requests. Future writes should use a narrow D-Bus service
 with polkit authorization, typed operations, selected-card scoping, readback

@@ -5,6 +5,7 @@ import contextlib
 import http.server
 import json
 import mimetypes
+import os
 import re
 import secrets
 import shlex
@@ -110,7 +111,7 @@ class Connection:
     def open(self):
         opt = self.opt
         command = [
-            "/usr/bin/python3",
+            "/usr/bin/python3" if opt.ssh or not os.environ.get("SNAP") else sys.executable,
             "-I",
             "-u",
             "-c",

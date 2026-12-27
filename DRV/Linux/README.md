@@ -100,7 +100,9 @@ The [`R4006`](R4006) directory provides the PCA9546 mux, standard hwmon and
 IIO sensor enumeration, IS32FL3207 multicolor LED support, the automatic GNSS
 and SMA LED policy, CentOS Stream 10 backports, and the USB-C EEPROM utility.
 
-## Rust Control Center
+## Time Card Studio for Linux
+
+See the [Snap guide](TimeCardControlCenter/packaging/snap/README.md) for the Linux desktop instruments and installation steps.
 
 [`TimeCardControlCenter`](TimeCardControlCenter) provides a native Rust Linux
 dashboard built with Relm4, GTK4, and libadwaita. It shows PHC telemetry,
@@ -297,9 +299,9 @@ journalctl -u oscillatord.service -f
 Monitoring binds to `127.0.0.1:2958` by default. State-changing requests are
 disabled unless `monitoring-allow-control=true`; a long
 `monitoring-control-token` is strongly recommended before exposing the endpoint
-to the Control Center on another host. The protocol itself is not encrypted;
+to Time Card Studio on another host. The protocol itself is not encrypted;
 prefer an SSH tunnel such as `ssh -L 2958:127.0.0.1:2958 timecard-host` and keep
-the Control Center endpoint at `127.0.0.1:2958`. Otherwise, restrict TCP/2958
+Time Card Studio endpoint at `127.0.0.1:2958`. Otherwise, restrict TCP/2958
 to the management network with the host firewall.
 
 ## Upstream kernel support

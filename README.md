@@ -190,6 +190,7 @@ where the hardware is installed.
 | --- | --- |
 | Use a local card on Windows 11 x64 | Install [Time Card Studio](https://apps.microsoft.com/detail/9NQJ789T89VQ) and follow the [hardware setup guide](DRV/Windows/README.md#download-and-install). Demo mode works without a card. |
 | Measure motherboard timing on Windows | Open **TGPIO Control Panel**. Check [board and installer support](DRV/Windows/TimeCardControlCenter/TGPIO.md) first. No PCIe Time Card is required. |
+| Use a Linux desktop or terminal | See the [Linux Snap preview](DRV/Linux/TimeCardControlCenter/packaging/snap/README.md) for local and remote cards, PTP, clock comparisons and timing analysis. |
 | Use a Mac | See the [macOS guide](DRV/MacOS/README.md) for local DriverKit access, remote cards and timing experiments in one app. |
 | Connect to a card on another computer | Choose [Remote Time Card](DRV/Remote/README.md) and use the host’s SSH helper. Start with read-only access. |
 | Monitor from an iPhone or iPad | Build the [SwiftUI companion](DRV/iOS/README.md) for iOS or iPadOS 17 or later. Try Demo or pair a read-only gateway to view live clocks and GNSS data. |

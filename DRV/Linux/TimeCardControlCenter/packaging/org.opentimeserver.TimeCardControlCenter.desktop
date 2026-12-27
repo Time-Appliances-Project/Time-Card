@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Time Card Control Center
+Name=Time Card Studio
 Comment=Monitor the OCP Time Card precision clock and timing subsystems
 Exec=timecard-control-center
 Icon=org.opentimeserver.TimeCardControlCenter
