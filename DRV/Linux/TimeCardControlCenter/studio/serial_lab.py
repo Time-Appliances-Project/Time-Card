@@ -8,6 +8,7 @@ import json
 import os
 import stat
 import termios
+import time
 import tty
 from pathlib import Path
 
@@ -16,11 +17,12 @@ from gi.repository import GLib, Gtk
 from hardware import draw_sky, row
 from main import button, choose, message
 from receiver import RATES, Decoder, read_rate, sample, ubx, write_rate
+from serial_options import configuration, selection
 
 LIMIT = 4 * 1024 * 1024
 
 
-def serial_lab(panel, window, options):
+def serial_lab(panel, window, options, satellites=None):
     if options.ssh:
         panel.add(
             Gtk.Label(
@@ -55,6 +57,7 @@ def serial_lab(panel, window, options):
     current = Gtk.Label(xalign=0)
     commands = Gtk.ComboBoxText()
     requests = {
+        "RF and antenna": ubx(10, 0x38, b""),
         "u-blox identity": ubx(10, 4, b""),
         "u-blox fix": ubx(1, 7, b""),
         "u-blox satellites": ubx(1, 0x35, b""),
@@ -63,11 +66,13 @@ def serial_lab(panel, window, options):
         "u-blox leap seconds": ubx(1, 0x26, b""),
         "Survey status": ubx(1, 0x3B, b""),
     }
-    for name in [*IDENTITY, *PARAMETERS]:
+    for name in [*IDENTITY, *PARAMETERS, "sync", "store", "load", "ackalm"]:
         requests["SA.53 " + name] = None
     for cmd in requests:
         commands.append_text(cmd)
     commands.set_active(0)
+    framing = selection(["8N1", "8N2", "8E1", "8O1", "7E1", "7O1", "7E2", "7O2"])
+    flow = selection(["No flow", "RTS/CTS", "XON/XOFF"])
     state = {
         "fd": None,
         "decoder": Decoder(),
@@ -140,7 +145,18 @@ def serial_lab(panel, window, options):
         state["rx"] += len(data)
         state["bytes"].extend(data)
         del state["bytes"][:-LIMIT]
-        state["lines"].extend(state["decoder"].feed(data))
+        messages = state["decoder"].feed(data)
+        state["lines"].extend(messages)
+        if satellites is not None and any(
+            line.startswith("NAV-SAT") for line in messages
+        ):
+            stars = state["decoder"].stars
+            if state["fd"] is not None or options.demo:
+                satellites.update(
+                    at=time.monotonic(),
+                    visible=len(stars),
+                    used=sum(int(star[-1]) for star in stars),
+                )
         reading = state["decoder"].rate
         pending = state.get("pending")
         if pending and reading and pending[0] == reading[0]:
@@ -156,6 +172,8 @@ def serial_lab(panel, window, options):
         if fd is None:
             return
         state["fd"] = None
+        if satellites is not None:
+            satellites.clear()
         state["pending"] = None
         state["decoder"].rate = None
         try:
@@ -195,7 +213,7 @@ def serial_lab(panel, window, options):
             )
         if not message(
             window,
-            f"Open {path} at {rate.get_active_text()} baud, 8N1? Close other readers first. Opening may change modem lines.",
+            f"Open {path} at {rate.get_active_text()} baud, {framing.get_active_text()}, {flow.get_active_text()}? Close other readers first. Opening may change modem lines.",
             True,
         ):
             return
@@ -209,7 +227,26 @@ def serial_lab(panel, window, options):
             state.update(fd=fd, old=old, watch=None, source=path)
             tty.setraw(fd, termios.TCSANOW)
             attrs = termios.tcgetattr(fd)
-            attrs[2] &= ~(termios.CSTOPB | termios.CRTSCTS)
+            bits, parity, stop = framing.get_active_text()
+            attrs[2] &= ~(
+                termios.CSTOPB
+                | termios.CRTSCTS
+                | termios.PARENB
+                | termios.PARODD
+                | termios.CSIZE
+            )
+            attrs[0] &= ~(termios.IXON | termios.IXOFF | termios.IXANY)
+            attrs[2] |= termios.CS8 if bits == "8" else termios.CS7
+            if stop == "2":
+                attrs[2] |= termios.CSTOPB
+            if parity != "N":
+                attrs[2] |= termios.PARENB
+            if parity == "O":
+                attrs[2] |= termios.PARODD
+            if flow.get_active() == 1:
+                attrs[2] |= termios.CRTSCTS
+            if flow.get_active() == 2:
+                attrs[0] |= termios.IXON | termios.IXOFF
             attrs[4] = attrs[5] = getattr(termios, "B" + rate.get_active_text())
             termios.tcsetattr(fd, termios.TCSANOW, attrs)
             reset()
@@ -258,7 +295,12 @@ def serial_lab(panel, window, options):
                 and state["fd"] is not None
             ):
                 try:
-                    transmit(state["decoder"].clock.read(cmd[6:]))
+                    key = cmd[6:]
+                    if key in ("sync", "store", "load", "ackalm"):
+                        return message(
+                            window, "Choose Review clock change to issue this command."
+                        )
+                    transmit(state["decoder"].clock.read(key))
                 except (ValueError, OSError) as exc:
                     message(window, str(exc))
             return
@@ -268,6 +310,29 @@ def serial_lab(panel, window, options):
 
     def tune():
         key = commands.get_active_text().removeprefix("SA.53 ")
+        if key in ("sync", "store", "load", "ackalm") and state["fd"] is not None:
+            try:
+                mask = int(atomic_value.get_text(), 0) if key == "ackalm" else 0
+                clock = state["decoder"].clock
+                action = {
+                    "sync": "Jam synchronize now. PPS can step.",
+                    "store": "Store settings in nonvolatile memory.",
+                    "load": "Replace live settings from nonvolatile memory.",
+                    "ackalm": f"Acknowledge alarm mask {mask:#x}.",
+                }[key]
+                if (
+                    message(
+                        window,
+                        f"{state['source']}   •   {action}\nIssue this command once? Inspect the SA.53 response and query device? again.",
+                        True,
+                    )
+                    and state["fd"] is not None
+                    and state["decoder"].clock is clock
+                ):
+                    transmit(clock.command(key, mask))
+            except (ValueError, OSError) as exc:
+                message(window, str(exc))
+            return
         if key not in LIMITS or state["fd"] is None:
             return message(
                 window,
@@ -398,6 +463,8 @@ def serial_lab(panel, window, options):
         row(
             ports,
             rate,
+            framing,
+            flow,
             button("Scan", scan),
             button("Open", connect),
             button("Close", close),
@@ -426,6 +493,9 @@ def serial_lab(panel, window, options):
             current,
             target,
             button("Review change", change),
+            button(
+                "Receiver setup", lambda: configuration(window, state, transmit, render)
+            ),
         )
     )
     panel.add(

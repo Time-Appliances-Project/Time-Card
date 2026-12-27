@@ -1,6 +1,6 @@
 name: time-card-studio
 title: Time Card Studio
-version: '0.5.0'
+version: '0.6.0'
 base: core24
 architectures: [amd64]
 summary: Monitor Time Cards and analyze precision clocks, GNSS and PTP
@@ -16,7 +16,7 @@ confinement: strict
 apps:
   time-card-studio:
     command: bin/launch desktop
-    plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, network-bind, home, hardware-observe, ptp, ssh-keys, serial-port]
+    plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, network-bind, home, hardware-observe, ptp, ssh-keys, serial-port, alsa]
   console:
     command: bin/launch console
     plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, home, hardware-observe, ptp, ssh-keys, serial-port]
@@ -28,7 +28,7 @@ apps:
     plugs: [network, home, hardware-observe, ptp, ssh-keys]
   timing:
     command: bin/launch timing
-    plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, network-bind, home, hardware-observe, ptp, ssh-keys]
+    plugs: [alsa, desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, network-bind, home, hardware-observe, ptp, ssh-keys]
   calibration:
     command: bin/launch calibration
     plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, home, hardware-observe, ptp, ssh-keys]

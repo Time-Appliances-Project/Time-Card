@@ -17,6 +17,17 @@ cp ../../Remote/timecard-remote-bridge "$out/studio/linux_bridge.py"
 cp -r ../../../Software/TimingStudio/{web,*.py} "$out/TimingStudio/"
 rm -f "$out/TimingStudio/prepare.py"
 mkdir -p "$out/TimingStudio/vendor"
+# Private test builds can supply an already prepared, licensed instrument bundle.
+if [[ -d /instruments ]]; then
+    for name in stick firmware.mjs ptpbox research.py observer PTPBox-LICENSE; do
+        if [[ -e "/instruments/$name" ]]; then
+            cp -r "/instruments/$name" "$out/TimingStudio/vendor/"
+        fi
+    done
+    if [[ -d /instruments/ptpbox || -d /instruments/observer || -f /instruments/research.py ]]; then
+        test -s /instruments/PTPBox-LICENSE
+    fi
+fi
 cp studio/cross.py "$out/TimingStudio/vendor/"
 cp ../../../LICENSE.md "$out/licenses/"
 for pkg in openssh-client linuxptp ethtool; do

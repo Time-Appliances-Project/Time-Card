@@ -60,6 +60,18 @@ def run_observer(modules, tool_dir=None):
 
         if not shutil.which("ptp4l"):
             lab.linuxptp_version = lambda: "unavailable"
+        if tool_dir:
+            # The confined app cannot run host iproute2 or enumerate other
+            # users' jobs. Keep live PHCs available even without that inventory.
+            def namespaces():
+                try:
+                    return sorted(p.name for p in Path("/run/netns").iterdir())
+                except OSError:
+                    return []
+
+            lab.namespaces = namespaces
+            if not shutil.which("ps"):
+                lab.running_processes = lambda: []
         lab.PHC_FDS.update(handles)
         rows = []
         nodes = []

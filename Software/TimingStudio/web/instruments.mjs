@@ -152,7 +152,7 @@ async function stream(signal) {
 }
 export function instruments(f) {
   $("#stickpage").innerHTML =
-    `<h1>Time Stick</h1><p>Connect over local USB MIDI in Chrome or Edge. Stop the active session before changing tools.</p><div class="split">
+    `<h1>Time Stick</h1><p>Connect over local USB MIDI. Stop the active session before changing tools.</p><div class="split">
  <div><div id="connection" class="card"></div><div id="updates" class="card">Prepare the ISPCS firmware verifier for updates.</div></div>
  <div class="card" id="controlStick">Prepare the Time Stick SDK to enable device control.</div></div><div id="dash"></div>`;
   if (f.firmware) firmware();
@@ -272,7 +272,7 @@ export function instruments(f) {
     $("#agent").readOnly = true;
     $("#boxpage .bar").insertAdjacentHTML(
       "afterbegin",
-      '<span class="tag">SSH observer · Read only</span>',
+      '<span class="tag">Hardware observer · Read only</span>',
     );
     $("#boxInfo").innerHTML =
       "<h2>Hardware clock observer</h2><p>Open the console to inspect Linux host telemetry. Choose Stream PHCs to use these measurements in Designer and Analyzer.</p><p>BC1 is the first PHC. Subsequent labels follow device order. The labels describe the comparison order. No boundary clocks or grandmaster are configured by the observer.</p>";

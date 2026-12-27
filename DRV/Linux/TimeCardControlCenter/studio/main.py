@@ -72,6 +72,8 @@ def timing(window, options):
         command.extend(["--ssh", options.ssh])
     elif os.getenv("SNAP"):
         command.extend(["--tool-dir", str(ROOT / "bin")])
+    if options.observe:
+        command.append("--observe")
     if options.control:
         command.append("--control")
     if options.offline:
@@ -91,6 +93,7 @@ def timing(window, options):
     if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+/start/[a-f0-9]{64}", url):
         raise RuntimeError("Could not open the protected timing session.")
     origin = urlsplit(url).netloc
+    box_origin = "127.0.0.1:" + str(urlsplit(url).port + 1)
     context = Web.WebContext.new_ephemeral()
     context.get_website_data_manager().set_network_proxy_settings(
         Web.NetworkProxyMode.NO_PROXY, None
@@ -104,6 +107,13 @@ def timing(window, options):
             Web.PolicyDecisionType.NEW_WINDOW_ACTION,
         ):
             uri = urlsplit(decision.get_navigation_action().get_request().get_uri())
+            if (
+                kind == Web.PolicyDecisionType.NAVIGATION_ACTION
+                and uri.scheme == "http"
+                and uri.netloc == box_origin
+                and uri.path == "/standalone/index.html"
+            ):
+                return False
             if kind == Web.PolicyDecisionType.NEW_WINDOW_ACTION or (
                 uri.scheme != "blob" and (uri.scheme != "http" or uri.netloc != origin)
             ):
@@ -134,8 +144,6 @@ def timing(window, options):
         view.evaluate_javascript(script, -1, None, None, None, None)
 
     for page, title in PAGES.items():
-        if page in ("stickpage", "boxpage"):
-            continue
         bar.pack_start(
             button(title, lambda p=page: run(f"window.studio?.select('{p}')")),
             False,
@@ -178,7 +186,10 @@ def timing(window, options):
             draft.parent.mkdir(parents=True, exist_ok=True)
             draft.write_text(item["text"])
 
+    from instrument_io import install
+
     manager = view.get_user_content_manager()
+    install(window, manager, run, choose, message)
     manager.connect("script-message-received::timing", receive)
     manager.register_script_message_handler("timing")
     if draft.is_file() and draft.stat().st_size < 4000000:
@@ -281,6 +292,11 @@ def main():
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--page", choices=list(PAGES), default="design")
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument(
+        "--observe",
+        action="store_true",
+        help="Enable the optional read-only PTPBox observer",
+    )
     parser.add_argument("--control", action="store_true")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()

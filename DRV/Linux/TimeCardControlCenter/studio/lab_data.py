@@ -58,6 +58,8 @@ def channels(data):
         if match:
             device, kind, index = match.groups()
             sample[f"{device} {kind}{index} ({units[kind]})"] = int(text)
+        elif name.startswith("iio/") and name.endswith("/vibration"):
+            sample[name.split("/")[1] + " vibration (mm/s²)"] = int(text)
         elif re.fullmatch(r"freq[1-4]/frequency", name):
             sample[name[:5] + " (Hz)"] = int(text)
     return sample
@@ -245,7 +247,15 @@ def replay(path):
 
 class Simulator:
     def __init__(self):
+        self.osc = {"fine": 2410, "coarse": 15100, "temperature_raw": 294, "control": 1}
         self.values = {
+            "irig_output_mode": "1",
+            "irig_input_mode": "1",
+            "irig_input_code": "0",
+            "irig_b_mode": "1",
+            "LED/gnss1/open": "0",
+            "LED/gnss1/short": "0",
+            "i2c/2-0050/name": "24c08",
             "clock_source": "TOD",
             "gnss_sync": "SYNC",
             "utc_tai_offset": "37",
@@ -299,6 +309,46 @@ class Simulator:
             return ["Simulation"]
         if service != "Simulation" and op != "cancel":
             raise ValueError("Invalid simulated device.")
+        if op == "motion":
+            from sensor_hub import simulation
+
+            return simulation()
+        if op == "bus_read":
+            if (
+                args["node"] != "2-0050"
+                or not 0 <= args["offset"] < 1024
+                or not 1 <= args["length"] <= 256
+                or args["offset"] + args["length"] > 1024
+            ):
+                raise ValueError("Choose the simulated 24c08 and an in-range window.")
+            return (b"STUDIO DEMO 24C08" + bytes(range(256)) * 4)[
+                args["offset"] : args["offset"] + args["length"]
+            ].hex()
+        if op == "indicator":
+            from device_ops import led_test
+
+            return led_test(self, service, args["channel"])
+        if op == "art_eeprom":
+            if args["size"] not in (256, 512):
+                raise ValueError("Invalid size.")
+            return (bytes(range(256)) * 2)[: args["size"]].hex()
+        if op == "save_coarse":
+            if args["before"] != self.osc["coarse"]:
+                raise ValueError("Stale oscillator adjustment.")
+            self.saved = self.osc["coarse"]
+            return {"simulation": True, "requested": self.saved}
+        if op == "adjust":
+            from device_ops import BOUNDS as limits
+
+            field = args["field"]
+            if (
+                self.osc[field] != args["before"]
+                or not 0 <= args["value"] <= limits[field]
+            ):
+                raise ValueError("Stale or invalid oscillator adjustment.")
+            self.osc[field] = args["value"]
+        if op in ("oscillator", "adjust"):
+            return self.osc.copy()
         if op == "prepare":
             key = args["field"]
             val = safe_value(key, args["value"], self.settings[key])
@@ -319,6 +369,7 @@ class Simulator:
         if op == "cancel":
             self.pending = None
         self.i += 1
+        self.values["iio/demo/vibration"] = str(round(6 + 4 * math.sin(self.i / 5)))
         return {
             "values": self.values.copy(),
             "settings": self.settings,

@@ -3,6 +3,15 @@ const bridge = window.webkit?.messageHandlers?.instrument;
 if (bridge) {
   const call = (op, data = {}) => bridge.postMessage({ op, ...data });
   const ports = new Map();
+  window.studioMidiLost = (id) => {
+    const port = ports.get(id);
+    if (port) {
+      port.state = "disconnected";
+      port.connection = "closed";
+      port.dispatchEvent(new Event("statechange"));
+    }
+    if (self === top) document.querySelector("#console")?.contentWindow?.studioMidiLost?.(id);
+  };
   window.studioMidiReceive = (id, bytes) => {
     const p = ports.get(id);
     if (p && p.connection === "open")

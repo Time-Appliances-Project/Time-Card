@@ -1,29 +1,28 @@
 # Linux and Windows feature coverage
 
-This comparison covers Linux development build 0.5.0. Check the installed version before following the [Snap guide](README.md).
-The desktop includes local tools, remote connections and an embedded timing workspace.
-The Linux driver and the permissions of the account running each tool determine which operations are available.
+These notes apply to the Linux 0.6.0 development build. The [Snap guide](README.md) describes device access. A feature can be implemented in Studio and still require a specific driver, interface or host permission.
 
-| Windows workspace | Linux implementation | Remaining work or validation |
+| Workspace | Linux implementation | Boundaries and hardware checks |
 | --- | --- | --- |
-| Dashboard and subsystem map | GTK overview, selectable devices, rolling timing plots, live subsystem buttons, reports and session log | Test PCIe hot-plug, physical card layouts and extended diagnostics |
-| Precision clock and calibration | Local PHC sampling, raw-clock drift, imported fits, Windows WiWi GNSS bridge and Linux timing jobs | Validate card PTM, GNSS reference and steering with a hardware timing host |
-| SMA, generators, frequency and FPGA | Reviewed driver attributes, output phase and polarity, repeat count, gate interval, PPS and selected ToD, NMEA, IRIG and DCF fields | Hardware pulse tests, optional core contracts, exact start and remaining FPGA controls |
-| GNSS and serial | gpsd, UBX sky map, fix, time, survey and leap data, checked NMEA, UART1 message rates, navigation rate, capture and replay | Physical serial access, constellation, RF, time pulse and position configuration, alternate line formats |
-| Atomic clocks | SA.53 and mRO-50 diagrams with oscillatord status, tagged SA.53 queries and selected PPS, loop, tuning and metering controls | Physical UART validation, direct mRO-50 bridge control, SA.53 discipline, jam and persistence operations |
-| Sensors and I2C | 3D card, IIO tilt, kernel device inventory, hwmon channels and multicolor LED controls | Fused IMU, low-level I2C and mux operations, LED electrical tests. Automatic indicator policy depends on the Linux driver |
-| Profiles and support | Versioned JSON settings, individual reviewed changes, self-test and ZIP report | Windows XML interoperability, transactional restore and full hardware self-test |
-| Telemetry | Sensor and frequency traces, timing histograms, zoom, freeze, hover and CSV or JSON export | Vibration and satellite history, longer recording sessions |
-| Firmware | OCPC header, PCI ID, size and CRC validation | Flash programming and post-write verification |
-| PTP, servo lab, designer and measurements | Embedded timing workspace, LinuxPTP jobs and analysis tools | Physical network timing, privileged steering and optional private components |
-| TGPIO and NIC PPS | PHC input capture, period, phase, width and signed interval analysis | Physical pins, pin routing, suspend and resume, driver-specific calibration |
-| Platform setup | Access diagnostics, terminal interface, themes, demo and SSH | Separate Linux kernel setup. No Windows broker or Device Manager. Time Stick firmware integration remains unavailable |
+| Dashboard and diagnostics | Device selection, live subsystem map, plots, self-test, session log and diagnostic ZIP | Check physical card discovery, hot-plug and vendor-specific FPGA cores |
+| Precision clock | PHC samples, raw-clock drift, Windows WiWi GNSS bridge, imported calibration fits, bounded one-shot alignment and continuous discipline | Verify PTM, GNSS traceability and actual clock adjustments on a dedicated host |
+| SMA, generators and timecodes | Reviewed routing, phase, polarity, repetition, gate interval, PPS, ToD, NMEA, DCF and additional IRIG modes | Only attributes exported by the driver are offered. PHC scheduling is separate from FPGA generators |
+| GNSS and UART | gpsd, sky map, UBX navigation, RF and antenna reports, survey, fixed coordinates, time pulse, constellations, NMEA, message rates, line settings, recording and replay | Check receiver model, supported keys, time pulse output and persistent storage |
+| Atomic clocks | SA.53 and mRO-50 diagrams, oscillatord status, SA.53 tagged commands, disciplining, jam and save, ART bridge reads, fine and coarse tuning, coarse save and EEPROM export | Test the UART and ART ioctl ABI on hardware. Driver acceptance cannot establish persistence after a power cycle |
+| Sensors | 3D card, IIO gravity and fused quaternion sources, WiWi orientation, BNO08x capture and replay, vibration and motion export | Requires a supported sensor, mounting and mux path. Check orientation against a physical card |
+| I2C and LEDs | Kernel child bus selection, bounded EEPROM or register reads, RGB cycle with restoration and driver-reported fault flags | No arbitrary raw writes. GNSS and SMA automation uses the separate [Linux LED policy](../../../R4006/README.md#led-policy) |
+| Profiles | Versioned Linux JSON, Windows XML clock source export and selected clock and NMEA imports, reviewed changes with readback and guarded rollback | Windows FPGA identity and unportable routes are excluded. Review skipped fields. Recheck hardware after interrupted writes |
+| Telemetry | Satellite, vibration, frequency and sensor plots, histograms, zoom, freeze, hover, CSV, JSON and continuous JSONL | Independently validate sensor units and long-duration capture |
+| Firmware | OCPC header, PCI ID, bounds, CRC, SHA-256, simulated erase and verify, staged host programming through ptp_ocp and full payload comparison | Requires supported card, host access to devlink and read access to the matching MTD. No physical flash validation or automatic recovery |
+| PTP and measurements | Designer, LinuxPTP, servo comparison, analysis, time transfer, logging and isolated PTP tests | Accuracy and steering require a physical network. Optional PTPBox console and research servos need a separately supplied bundle |
+| TGPIO and NIC PPS | PHC capture, periodic output with phase or absolute start, pulse width and signed interval analysis | Requires a configured PHC channel. Check physical pins, polarity, suspend and resume on a supported host |
+| Time Stick | Optional embedded controls, Linux MIDI transport, recording, firmware catalog and verified download | Requires the separate SDK and verifier. Test device update and recovery on a physical stick |
+| Platform setup | Access diagnostics, themes, terminal, desktop simulation and SSH | Linux uses kernel modules and device permissions. Windows driver installation and broker operations are platform-specific |
 
-## Test boundaries
+## Interpreting the tests
 
-The validation host has two NIC PHCs, no PCIe Time Card, no IIO sensor
-and no programmable PPS channels. A virtual Ethernet pair can test PTP
-messages without steering a live clock. Pseudoterminals and simulated sysfs
-can test protocol handling and settings review. Neither can establish
-physical PPS accuracy, electrical behavior, lock, drift against GNSS or
-firmware recovery. These remain release checks on suitable hardware.
+A two-NIC test host can measure both PHCs relative to its raw monotonic clock.
+This does not establish GNSS accuracy. A virtual network exercises PTP messages
+without changing any live clock. Pseudoterminals, simulated sysfs, mock ioctls
+and memory-backed flash exercise protocols and error handling. They cannot
+verify electrical timing, actual GNSS lock or firmware recovery.

@@ -14,8 +14,7 @@ sudo snap install time-card-studio --channel=latest/beta
 snap list time-card-studio
 ```
 
-Revision 1 is version 0.4.0. The device console and additional periodic output
-settings described below require the 0.5.0 development build.
+Check the version before testing. The new instruments below require 0.6.0.
 See [Windows feature coverage](COVERAGE.md) for the test scope.
 
 For a locally built, unsigned Snap, verify its checksum and install the supplied
@@ -24,7 +23,7 @@ Strict Snap confinement still applies.
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo snap install --dangerous ./time-card-studio_0.5.0_amd64.snap
+sudo snap install --dangerous ./time-card-studio_0.6.0_amd64.snap
 time-card-studio --mock
 time-card-studio.tui --mock --plain --page timing-io
 time-card-studio.timing --offline
@@ -86,12 +85,12 @@ For privileged timing work, select a dedicated Linux host over SSH.
   and counter interval where permitted. Compatible Windows bridges also offer
   SMA routing. ADVA monitoring is read-only.
 
-This preview excludes the optional private PTPBox console, research servos and
+The standard build excludes the optional private PTPBox console, research servos and
 Time Stick SDK or firmware updater. Linux PHC and PPS operations use the standard
 kernel interfaces. Windows-specific TGPIO setup and driver installation are
 outside the package. A supported TGPIO driver must already provide a PHC.
 
-## Device console in 0.5.0
+## Device console in 0.6.0
 
 Open **Device console** in the desktop sidebar, or try the following commands.
 
@@ -101,11 +100,12 @@ time-card-studio.console
 time-card-studio.console --ssh operator@timing-host
 ```
 
-For SSH, install the reviewed Python file on the Linux timing host from
+For SSH, install the matching Python files on the Linux timing host from
 the Linux dashboard source directory. Use Python 3.10 or newer.
 
 ```sh
 sudo install -Dm0755 studio/card_agent.py /usr/local/lib/time-card-studio/card_agent.py
+sudo install -m0644 studio/{device_ops,lab_data,pose,sensor_hub}.py /usr/local/lib/time-card-studio/
 ```
 
 The client launches a new agent over SSH using the logged-in account.
@@ -123,15 +123,18 @@ connection and Unix device permissions.
 2. Double-click a configurable field, review the target and values, and
    confirm only after checking cabling and clock ownership. Review expires
    after 90 seconds on the host. A readback mismatch requires inspection.
-   Profiles compare compatible fields one at a time. Outputs, routes and
-   indicators require separate review. There is no automatic rollback.
+   Compare settings before applying a profile. The batch option verifies
+   each change and attempts to restore prior values if an operation fails.
+   Check any reported conflicts manually. Outputs, routes and indicators
+   require separate review. Windows XML imports cover the clock source and
+   selected NMEA settings. XML export includes only the clock source.
 3. **Serial & GNSS** accepts a local serial port or a capture up to 4 MiB.
-   Select the correct 8N1 baud rate. UBX NAV-SAT drives the local sky map.
+   Match baud rate, parity, word length, stop bits and flow control. UBX NAV-SAT drives the local sky map.
    Query the desired u-blox RAM setting before editing. Message rates use
    navigation cycles. Zero disables the message. The SA.53 normally uses
    57600 baud. Query `device?`, then a specific parameter. Query it again
-   if a change does not return a tagged, verified response. No persistent
-   receiver or oscillator store operation is issued.
+   if a change does not return a tagged, verified response. Review any request to persist settings separately.
+   Confirm antenna status and time pulse wiring before enabling outputs.
 4. **TGPIO & firmware** accepts an increasing `timestamp_ns` column or
    paired `start_ns,stop_ns` columns in a common clock domain, one cycle
    per row. Positive cable delay is subtracted from stop minus start.
@@ -139,7 +142,39 @@ connection and Unix device permissions.
    open **Clocks & ports** in the timing workspace. For two outputs use the
    same PHC and period, with independent phase values below that period.
    An image check validates the wrapper and CRC. It cannot authenticate
-   firmware, determine bitstream compatibility or program the board.
+   firmware or determine bitstream compatibility.
+5. **Service lab** reads device windows on the selected card, tests LEDs
+   and accesses the ART mRO-50. Pause competing controllers before use.
+   Save a coarse setting only after calibration. **Rehearse only** uses
+   memory and never touches physical flash. For host programming, stage a
+   trusted OCPC image in a root-owned directory under
+   `/lib/firmware/time-card-studio`. Use a root-owned file such as
+   `timecard.bin` with no group or other write access. Review board, slot
+   and hash against the expected image. The host requires devlink and
+   access to the matching MTD. Keep power and SSH connected until full
+   readback succeeds. On any error inspect the card before rebooting.
+6. **3D & vibration** replays a three-second BNO08x capture on the
+   textured card. Choose the dedicated idle sensor on mux channel 3.
+   Capture temporarily enables the rotation and acceleration reports.
+   Use **Export motion** for JSON, or **Record** in Telemetry for a
+   continuing JSONL stream of the console metrics.
+7. In **Clocks & ports**, specify either a phase or an absolute future
+   PHC start second and nanoseconds. **Align once** changes a single
+   clock after checking the configured UTC offset, measured uncertainty
+   and maximum step. Use an isolated host with no other clock controller.
+
+## Optional instruments
+
+The standard package builds without external instrument assets. For private
+testing with authorized components, set `STUDIO_INSTRUMENTS` to a prepared
+directory containing `stick/`, `firmware.mjs`, `ptpbox/`, `observer/`,
+`research.py` and `PTPBox-LICENSE` as applicable. The build copies only
+those components. Check redistribution rights before sharing any such build.
+For a connected MIDI stick check `snap connections time-card-studio` and
+the user permissions on the raw MIDI device. Connect the `alsa` interface
+only when needed. Downloading a verified image does not program a device.
+Use `time-card-studio.timing --page boxpage --observe` for read-only
+PTPBox monitoring. Use `--page stickpage` for Time Stick.
 
 ## Build
 
@@ -152,4 +187,4 @@ the standalone dashboard and terminal UI.
 
 Run `python3 -B -m unittest discover -s tests` and
 `cargo test --locked --all-features`. Check the final package with
-`review-tools.snap-review ./time-card-studio_0.5.0_amd64.snap` before upload.
+`review-tools.snap-review ./time-card-studio_0.6.0_amd64.snap` before upload.
