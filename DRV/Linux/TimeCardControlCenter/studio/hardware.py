@@ -6,9 +6,11 @@ import math
 import socket
 import struct
 import threading
+import time
 from pathlib import Path
 
 import cairo
+import pose
 from clocks import Bridge
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 from main import ROOT, button, message
@@ -216,7 +218,7 @@ def oscillator():
     return panel
 
 
-def board():
+def board(replay=None):
     panel = page()
     label = Gtk.Label(
         label="Manual view   •   Rotate with the sliders or select an IIO accelerometer"
@@ -231,15 +233,39 @@ def board():
         control.connect("value-changed", lambda *_: area.queue_draw())
     source = Gtk.ComboBoxText()
     source.append("manual", "Manual")
+    source.append("demo", "Simulated WiWi")
+    if replay is not None:
+        source.append("recording", "Captured orientation")
+    orientation = {}
+
+    def center(*_):
+        orientation.clear()
+        area.queue_draw()
+
+    source.connect("changed", center)
     for path in sorted(Path("/sys/bus/iio/devices").glob("iio:device*")):
+        if (path / "in_rot_quaternion_raw").exists():
+            source.append("fused:" + str(path), path.name + " WiWi WXYZ")
         if all((path / ("in_accel_" + a + "_raw")).exists() for a in "xyz"):
             source.append(str(path), path.name)
-    source.set_active(0)
-    panel.add(row(source, Gtk.Label(label="Pitch"), tilt, Gtk.Label(label="Yaw"), turn))
+    source.set_active(2 if replay is not None else 0)
+    panel.add(
+        row(
+            source,
+            Gtk.Label(label="Pitch"),
+            tilt,
+            Gtk.Label(label="Yaw"),
+            turn,
+            button("Recenter", center),
+        )
+    )
     panel.pack_start(area, True, True, 0)
     panel.add(label)
     triangles = []
-    with (ROOT / "Models/TimeCard.mesh").open("rb") as stream:
+    models = ROOT / "Models"
+    if not models.is_dir():
+        models = Path(__file__).resolve().parents[3] / "Models"
+    with (models / "TimeCard.mesh").open("rb") as stream:
         magic, n = struct.unpack("<4sI", stream.read(8))
         if magic != b"TCM1":
             raise ValueError("Unsupported Time Card mesh")
@@ -252,7 +278,7 @@ def board():
     textures = []
     for face in ("Front", "Back"):
         pixbuf = GdkPixbuf.Pixbuf.new_from_file(
-            str(ROOT / "Models" / ("TimeCard" + face + ".jpg"))
+            str(models / ("TimeCard" + face + ".jpg"))
         )
         textures.append(Gdk.cairo_surface_create_from_pixbuf(pixbuf, 1, None))
 
@@ -263,6 +289,9 @@ def board():
         scale = min(w / 2.32, h / 1.45)
 
         def rotate(x, y, z):
+            if "rotation" in orientation:
+                x, y, z = pose.transform(orientation["rotation"], (x, y, z))
+                return w / 2 + scale * x, h / 2 - scale * y, z
             q = ca * z + sa * y
             return (
                 w / 2 + scale * (cb * x + sb * q),
@@ -318,6 +347,44 @@ def board():
             label.set_text("Manual view   •   Time Card sensor frame")
             return True
         try:
+            if active in ("demo", "recording") or active.startswith("fused:"):
+                if active == "recording":
+                    if not replay.get("frames"):
+                        label.set_text("Capture orientation to start playback.")
+                        orientation.clear()
+                        area.queue_draw()
+                        return True
+                    frames = replay["frames"]
+                    idx = int(
+                        (
+                            (time.monotonic() - replay["started"])
+                            % (frames[-1]["seconds"] + 0.05)
+                        )
+                        * 1000
+                    )
+                    frame = next(
+                        (r for r in reversed(frames) if r["seconds"] * 1000 <= idx),
+                        frames[0],
+                    )
+                    q = frame["quaternion"]
+                    title = f"{replay['source']} replay   •   {frame['seconds']:.2f} s   •   accuracy {frame['accuracy']}"
+                elif active == "demo":
+                    t = time.monotonic()
+                    q = pose.product(
+                        pose.axis(2, 25 * math.sin(t / 3)),
+                        pose.axis(0, 30 * math.sin(t)),
+                    )
+                    title = "Simulation"
+                else:
+                    q = pose.quaternion(Path(active[6:]))
+                    title = "WiWi   •   Fused WXYZ"
+                frame = pose.board(q)
+                if "camera" not in orientation:
+                    orientation["camera"] = pose.camera(frame)
+                orientation["rotation"] = pose.product(orientation["camera"], frame)
+                label.set_text(title + "   •   " + "   ".join(f"{x:+.3f}" for x in q))
+                area.queue_draw()
+                return True
             x, y, z = [
                 float((Path(active) / f"in_accel_{a}_raw").read_text()) for a in "xyz"
             ]
@@ -332,7 +399,8 @@ def board():
             label.set_text(str(exc))
         return True
 
-    GLib.timeout_add(160, update)
+    timer = GLib.timeout_add(90, update)
+    panel.connect("destroy", lambda *_: GLib.source_remove(timer))
     return panel
 
 

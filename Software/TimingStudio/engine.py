@@ -44,6 +44,7 @@ ROLES = [
     "Boundary",
     "PPS input",
     "PPS output",
+    "Align once",
 ]
 NET = ROLES[2:6]
 SYSTEM = "CLOCK_REALTIME"
@@ -218,6 +219,13 @@ def validate(job, inv):
         num("asymmetry", 0, -100000000, 100000000, True)
         pick("servo", ["PI", "LinReg", "Null frequency", "Monitor"], "PI")
         require(inv["tools"]["ptp4l"], "Install LinuxPTP on the host first")
+    elif role == "Align once":
+        source = pick("source", [SYSTEM, *clocks])
+        target = pick("target", [SYSTEM, *clocks])
+        require((source == SYSTEM) != (target == SYSTEM), "Choose the system and one PHC")
+        num("tai", 37, 0, 100, True)
+        num("maxStep", 1000000, 1, 1000000000, True)
+        args.update(offset=args["tai"] if source == SYSTEM else -args["tai"], servo="One shot")
     elif role.startswith("PPS"):
         c = clocks[pick("target", clocks)]
         channels = c["inputs" if role == "PPS input" else "outputs"]
@@ -231,6 +239,10 @@ def validate(job, inv):
             num("period", 1000000000, 1000, 10000000000, True)
             num("phase", 0, 0, args["period"] - 1, True)
             num("width", 0, 0, args["period"] - 1, True)
+            num("startSecond", 0, 0, 9223372035, True)
+            num("startNsec", 0, 0, 999999999, True)
+            require(args["startSecond"] or not args["startNsec"], "Set the PHC start second")
+            require(not args["startSecond"] or not args["phase"], "Use exact start or relative phase")
     else:
         options = [SYSTEM, *clocks]
         source = pick("source", options)
@@ -381,12 +393,14 @@ def claims(a):
 
 
 def writes(a):
-    return a["role"] == "Discipline" or (
+    return a["role"] in ("Discipline", "Align once") or (
         a["role"] in NET and a["role"] != "Grandmaster" and a["servo"] != "Monitor"
     )
 
 
 def check_conflicts(all_jobs):
+    if any(a["role"] == "Align once" for a in all_jobs):
+        require(len(all_jobs) == 1, "Run one-shot alignment by itself")
     used = set()
     upstream = {}
     for a in all_jobs:
@@ -452,6 +466,23 @@ def measure(source, target, reads, offset):
     width, delta = min(once() for _ in range(reads))
     require(0 <= width < 10000000, "Unreliable clock read bracket")
     return delta, width
+
+
+def align_once(source, target, args, stop):
+    delta, span = measure(source, target, 9, args["offset"])
+    bound = args["maxStep"]
+    require(abs(delta) + span // 2 <= bound, "Offset exceeds the one-shot limit")
+    # A second bounded read rejects a clock that moved during review.
+    before = source.now()
+    current = target.now()
+    reference = source.now()
+    requested = reference + args["offset"] * 10**9
+    require(0 <= reference - before < 1000000 and abs(requested - current) <= bound,
+            "Clock changed before alignment")
+    require(not stop.is_set(), "Alignment cancelled")
+    time.clock_settime_ns(target.id, requested)
+    after, width = measure(source, target, 9, args["offset"])
+    return dict(state="Aligned", before=delta, offset=after, bracket=width)
 
 
 class CrossReader:
@@ -676,6 +707,9 @@ def pin_session(job):
             # Both channels share a PHC epoch grid, even if armed on different cycles.
             ready = clk.now() + 10**9
             first = ((ready + period - 1) // period) * period + a["phase"]
+            if a.get("startSecond"):
+                first = a["startSecond"] * 10**9 + a["startNsec"]
+                require(first >= ready, "Exact PHC start must be at least one second ahead")
             periodic(fd, ch, *divmod(first, 10**9), a["width"], True, period)
         active = True
         job.emit(state="Listening" if incoming else "Output armed")
@@ -820,6 +854,9 @@ class Job:
         adjusted = False
         try:
             target = Clock(a["target"], control)
+            if a["role"] == "Align once":
+                self.emit(**align_once(source, target, a, self.stop))
+                return
             if control:
                 original = target.frequency()
                 require(
@@ -1024,7 +1061,8 @@ class Host:
                     created.append(j)
                 time.sleep(0.15)
                 for j in created:
-                    require(not j.done, j.error or "Startup failed")
+                    require(not j.done or (j.args["role"] == "Align once" and not j.error),
+                            j.error or "Startup failed")
             except Exception:
                 for j in created:
                     j.end()

@@ -30,7 +30,11 @@ BOUNDS = {
     "external_pps_cable_delay": SIGNED,
     "internal_pps_cable_delay": SIGNED,
     "irig_input_cable_delay": SIGNED,
-    "irig_output_control_bits": (0, 0xFFFFFFFF),
+    "irig_output_control_bits": (0, 0x07FFFFFF),
+    "irig_output_mode": (0, 2),
+    "irig_input_mode": (0, 2),
+    "irig_input_code": (0, 7),
+    "irig_b_mode": (0, 7),
     "irig_input_manual_year": (1970, 2069),
     "irig_output_am": BOOL,
     "irig_input_am": BOOL,
@@ -255,6 +259,8 @@ class Agent:
                 node / "multi_intensity",
                 format="Three values in multi_index order",
             )
+            for flag in ("fault", "short", "open", "short_fault", "open_fault"):
+                add(label + flag, node / flag)
             limit = read(node / "max_brightness")
             if limit and limit.isdigit():
                 add(
@@ -272,6 +278,20 @@ class Agent:
                     continue
                 label = category.split("/")[1] + "/" + node.name + "/"
                 add(label + "name", node / "name")
+                if category == "bus/iio/devices":
+                    from pose import quaternion, vibration
+
+                    try:
+                        scale = float(read(node / "in_accel_scale") or "nan")
+                        accel = [
+                            float((node / f"in_accel_{axis}_raw").read_text()) * scale
+                            for axis in "xyz"
+                        ]
+                        values[label + "vibration"] = str(
+                            vibration(accel, quaternion(node))
+                        )
+                    except (OSError, ValueError, OverflowError):
+                        pass
                 if category == "class/hwmon":
                     for sensor in node.glob("*_input"):
                         if re.fullmatch(
@@ -293,6 +313,20 @@ class Agent:
         }, paths
 
     def call(self, op, service=None, **args):
+        if op in (
+            "oscillator",
+            "art_eeprom",
+            "save_coarse",
+            "adjust",
+            "motion",
+            "bus_read",
+            "indicator",
+            "review_flash",
+            "flash",
+        ):
+            from device_ops import operation
+
+            return operation(self, op, service, args)
         if op == "cards":
             return list(self.inventory())
         if op == "inspect":

@@ -150,6 +150,48 @@ class ConsoleTests(unittest.TestCase):
             controls["Close"].clicked()
             self.assertEqual(termios.tcgetattr(slave), old)
 
+    def test_capture_and_record(self):
+        import json
+        import tempfile
+
+        import console
+
+        gtk = self.gtk
+        console.console(self.window, SimpleNamespace(ssh=None, demo=True))
+        self.window.show_all()
+        widgets = list(self.children(self.window))
+        labels = [w for w in widgets if isinstance(w, gtk.Label)]
+        controls = {w.get_label(): w for w in widgets if isinstance(w, gtk.Button)}
+
+        def contains(word):
+            return any(word in (label.get_text() or "") for label in labels)
+
+        self.wait(
+            lambda: any(
+                len(v.get_model())
+                for v in widgets
+                if isinstance(v, gtk.TreeView) and v.get_model() is not None
+            )
+        )
+        for book in (w for w in widgets if isinstance(w, gtk.Notebook)):
+            for i in range(book.get_n_pages()):
+                if "3D" in (book.get_tab_label_text(book.get_nth_page(i)) or ""):
+                    book.set_current_page(i)
+        controls["Capture orientation"].clicked()
+        self.wait(lambda: contains("60 rotations"))
+        self.wait(lambda: contains("Simulation replay"))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "imu.json"
+            with patch.object(console, "choose", return_value=path):
+                controls["Export motion"].clicked()
+            self.assertEqual(len(json.loads(path.read_text())["samples"]), 60)
+            path = Path(folder) / "record.jsonl"
+            with patch.object(console, "choose", return_value=path):
+                controls["Record"].clicked()
+                self.wait(lambda: path.exists() and path.stat().st_size)
+                controls["Record"].clicked()
+            self.assertTrue(json.loads(path.read_text().splitlines()[0]))
+
     def test_simulated_settings(self):
         import console
 

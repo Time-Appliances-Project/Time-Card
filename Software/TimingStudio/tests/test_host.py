@@ -102,6 +102,26 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             host.request(dict(op="start", ticket=result["ticket"]))
 
+    def test_one_shot(self):
+        for source, target, sign in [(self.a, e.SYSTEM, -1), (e.SYSTEM, self.a, 1)]:
+            a = e.validate(dict(role="Align once", source=source, target=target), self.inv)
+            self.assertTrue(e.writes(a))
+            self.assertEqual(a["offset"], 37 * sign)
+            with self.assertRaises(ValueError):
+                e.check_conflicts([a, self.spec])
+            clock, dest, stop = Mock(), Mock(), Mock()
+            stop.is_set.return_value = False
+            clock.now.return_value = 100 * 10**9
+            correct = (100 + 37 * sign) * 10**9
+            dest.now.return_value = correct + 100
+            with patch.object(e.time, "clock_settime_ns", create=True) as step:
+                e.align_once(clock, dest, a, stop)
+                step.assert_called_once_with(dest.id, correct)
+                dest.now.return_value += 2000000
+                with self.assertRaises(ValueError):
+                    e.align_once(clock, dest, a, stop)
+                self.assertEqual(step.call_count, 1)
+
     def test_system_daemon(self):
         with patch(
             "engine.inventory", return_value={**self.inv, "processes": ["chronyd"]}
@@ -139,6 +159,23 @@ class Tests(unittest.TestCase):
         with patch.object(e, "pin_request") as pin:
             e.periodic(7, 0, 8, 0, 1200000000, True, 2500000000)
             self.assertEqual(pin.call_args.args[6:14], (2, 500000000, 0, 0, 2, 1, 200000000, 0))
+
+    def test_exact_start(self):
+        a = dict(role="PPS output", target=self.a, startSecond=9, startNsec=731)
+        for change in (dict(phase=10), dict(startSecond=0), dict(startNsec=10**9)):
+            with self.assertRaises(ValueError):
+                e.validate({**a, **change}, self.inv)
+        job = Mock(args=e.validate(a, self.inv))
+        job.stop.is_set.return_value = True
+        with patch.object(e, "Clock") as clk, patch.object(
+            e, "pin_request", return_value=(b"", 1, 0)
+        ) as pin:
+            clk.return_value.now.return_value = 4123456000
+            e.pin_session(job)
+            self.assertEqual(pin.call_args_list[2].args[3:5], (9, 731))
+            clk.return_value.now.return_value = 9100000000
+            with self.assertRaises(ValueError):
+                e.pin_session(job)
 
     def test_pin_cleanup(self):
         job = Mock(

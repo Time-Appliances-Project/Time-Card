@@ -4,17 +4,21 @@
 import collections
 import csv
 import json
+import math
 import os
 import threading
+import time
 from pathlib import Path
 
 import lab_data as lab
+import profiles
 from appearance import picker
 from card_agent import Agent
 from clocks import Bridge
 from gi.repository import Gdk, GLib, Gtk
-from hardware import page, row
+from hardware import board, page, row
 from main import button, choose, message
+from service_lab import service_lab
 
 ERRORS = (
     OSError,
@@ -64,6 +68,7 @@ def console(window, options):
 
         def finish(value, error):
             state["busy"] = False
+            state["critical"] = False
             if state["closed"]:
                 return
             try:
@@ -101,12 +106,50 @@ def console(window, options):
 
         threading.Thread(target=run, daemon=True).start()
 
+    def block_close(*_):
+        if state["busy"] and state.get("critical"):
+            note("Wait for hardware operations to finish before closing.")
+            return True
+        return False
+
+    window.connect("delete-event", block_close)
+
     def closing(*_):
         state["closed"] = True
         if options.ssh and state["agent"]:
             state["agent"].close()
 
     window.connect("destroy", closing)
+    satellites = {}
+    record = Gtk.Button(label="Record")
+
+    def stop_recording(*_):
+        stream = state.pop("recording", None)
+        if stream:
+            try:
+                stream.close()
+            except OSError as exc:
+                note(exc)
+        record.set_label("Record")
+
+    def record_click(*_):
+        if state.get("recording"):
+            stop_recording()
+            return note("Recording saved.")
+        data = state["data"]
+        if not data:
+            return note("Select a card first.")
+        path = choose(window, True, "telemetry.jsonl")
+        if not path or not state["data"] or data["service"] != state["data"]["service"]:
+            return
+        try:
+            state["recording"] = Path(path).open("w", encoding="utf8", buffering=1)  # noqa: SIM115 - closed on stop, disconnect or exit
+            record.set_label("Stop recording")
+        except OSError as exc:
+            note(exc)
+
+    window.connect("destroy", stop_recording)
+    record.connect("clicked", record_click)
 
     def add(title):
         panel = page()
@@ -274,7 +317,9 @@ def console(window, options):
                     lab.bundle(path, data, list(history), list(audit))
                 else:
                     Path(path).write_text(
-                        lab.table(history)
+                        profiles.windows_export(data)
+                        if kind.endswith(".xml")
+                        else lab.table(history)
                         if kind.endswith(".csv")
                         else json.dumps(list(history), indent=2)
                         if kind == "telemetry.json"
@@ -292,6 +337,7 @@ def console(window, options):
             paused,
             button("Export CSV", lambda: export("telemetry.csv")),
             button("JSON", lambda: export("telemetry.json")),
+            record,
         )
     )
     monitor.add(metrics)
@@ -347,6 +393,7 @@ def console(window, options):
                 show(data)
                 note("Verified readback for " + key)
 
+            state["critical"] = True
             dispatch(
                 lambda a: a.call("apply", service=target, token=result["token"]),
                 applied,
@@ -415,43 +462,70 @@ def console(window, options):
     def open_profile():
         if not state["data"]:
             return note("Select a card first.")
-        path = choose(window, title="Open a Linux settings profile")
+        path = choose(window, title="Open a JSON or Windows XML profile")
         if not path:
             return
         try:
             if Path(path).stat().st_size > 65536:
                 raise ValueError("Profile too large.")
-            plan = lab.changes(state["data"], json.loads(Path(path).read_text()))
+            snapshot = state["data"]
+            plan, omitted = profiles.load(Path(path).read_text(), snapshot)
         except ERRORS as exc:
             return note(exc)
         if not plan:
-            return note("No changes.")
+            return note("No changes. " + " • ".join(omitted))
         dialog = Gtk.Dialog(
             title="Select a profile change", transient_for=window, modal=True
         )
         dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
         dialog.add_button("Review selected change", Gtk.ResponseType.OK)
+        dialog.add_button("Review all", 42)
+        if omitted:
+            dialog.get_content_area().add(label("\n".join(omitted)))
         choices = Gtk.ComboBoxText()
         for k, before, after in plan:
             choices.append_text(f"{k}     {before} → {after}")
         dialog.get_content_area().add(choices)
         choices.set_active(0)
         dialog.show_all()
-        confirmed = dialog.run() == Gtk.ResponseType.OK
-        key, _, value = plan[choices.get_active()]
+        state["review"] = True
+        response = dialog.run()
+        selected = plan[choices.get_active()]
+        state["review"] = False
         dialog.destroy()
-        if confirmed:
-            review(key, value)
+        if response not in (42, Gtk.ResponseType.OK):
+            return
+        subset = plan if response == 42 else [selected]
+        text = "\n".join(f"{k}    {a} → {b}" for k, a, b in subset)
+        state["review"] = True
+        yes = message(
+            window,
+            f"{snapshot['service']}\n{text}\n\nApply these changes? This can affect active timing. Studio will attempt to restore the original values if verification fails.",
+            True,
+        )
+        state["review"] = False
+        if not yes or snapshot["service"] != cards.get_active_text() or state["busy"]:
+            return
+
+        def applied(data):
+            show(data)
+            for key, _, _ in subset:
+                audit.append((lab.utc(), "Profile verified " + key))
+            note(f"Verified {len(subset)} settings.")
+
+        state["critical"] = True
+        dispatch(lambda a: profiles.transact(a, snapshot, subset), applied)
 
     operations.add(
         row(
             button("Save profile", lambda: export("settings.json")),
+            button("Windows clock XML", lambda: export("reference.xml")),
             button("Compare profile", open_profile),
             button("Support bundle", lambda: export("diagnostics.zip")),
         )
     )
     diagnostics = grid(operations)
-    serial_lab(add("Serial & GNSS"), window, options)
+    serial_lab(add("Serial & GNSS"), window, options, satellites)
     tools = add("TGPIO & firmware")
     results = label("")
     period = Gtk.Entry(text="1000000000")
@@ -571,10 +645,91 @@ def console(window, options):
         )
     )
 
+    service_update = service_lab(
+        add("Service lab"), window, state, dispatch, options, note
+    )
+
+    motion = add("3D & vibration")
+    replay = {}
+    address = Gtk.ComboBoxText()
+    for a in ("0x4a", "0x4b"):
+        address.append_text(a)
+    address.set_active(0)
+    vibration = label("BNO08x   •   Channel 3")
+
+    def capture():
+        data = state["data"]
+        if not data or state["busy"]:
+            return note("Select a supported card first.")
+        if not options.demo:
+            state["review"] = True
+            ok = message(
+                window,
+                f"{data['service']}   •   {address.get_active_text()}\nUse the dedicated idle BNO08x on mux channel 3? This enables rotation and linear acceleration for three seconds and disables these reports afterward.",
+                True,
+            )
+            state["review"] = False
+            if not ok:
+                return
+        addr = int(address.get_active_text(), 0)
+
+        def captured(rows):
+            if not state["data"] or data["service"] != state["data"]["service"]:
+                return
+            replay.update(
+                rows=rows,
+                frames=[r for r in rows if "quaternion" in r],
+                started=time.monotonic(),
+                source="Simulation" if options.demo else "Sensor",
+            )
+            readings = [math.hypot(*r["linear"]) for r in rows if "linear" in r]
+            vibration.set_text(
+                f"{len(replay['frames'])} rotations   •   "
+                + (
+                    f"Linear acceleration RMS {math.sqrt(sum(v * v for v in readings) / len(readings)):.4f} m/s²"
+                    if readings
+                    else "No linear samples"
+                )
+            )
+            note("Replaying a completed capture.")
+
+        state["critical"] = True
+        note("Capturing BNO08x reports…")
+        dispatch(
+            lambda agent: agent.call("motion", service=data["service"], address=addr),
+            captured,
+        )
+
+    def save_motion():
+        if "rows" not in replay:
+            return note("Capture orientation first.")
+        path = choose(window, True, "motion.json")
+        if path:
+            try:
+                Path(path).write_text(
+                    json.dumps(
+                        {"source": replay["source"], "samples": replay["rows"]},
+                        indent=2,
+                    )
+                )
+            except OSError as exc:
+                note(exc)
+
+    motion.add(
+        row(
+            address,
+            button("Capture orientation", capture),
+            button("Export motion", save_motion),
+            vibration,
+        )
+    )
+    motion.pack_start(board(replay), True, True, 0)
+
     def show(data):
         if not data or data.get("service") != cards.get_active_text():
             return
         state["data"] = data
+        service_update(data)
         values = data["values"]
         for name, reading in [
             ("GNSS", values.get("gnss_sync", "Unavailable")),
@@ -593,6 +748,24 @@ def console(window, options):
         ]:
             nodes[name].set_label(name + "\n" + reading[:18])
         sample = lab.channels(data)
+        if satellites and (options.demo or time.monotonic() - satellites["at"] < 5):
+            for key in ("visible", "used"):
+                sample["Serial SV " + key] = satellites[key]
+        if state.get("recording"):
+            try:
+                state["recording"].write(
+                    json.dumps(
+                        {
+                            "utc": lab.utc(),
+                            "mode": "simulation" if options.demo else "live",
+                            "samples": sample,
+                        }
+                    )
+                    + "\n"
+                )
+            except OSError as exc:
+                stop_recording()
+                note(exc)
         for name in sorted(sample):
             if name != "clock_ns" and name not in names:
                 names.append(name)
@@ -626,6 +799,7 @@ def console(window, options):
         return True
 
     def clear_display():
+        stop_recording()
         for name, node in nodes.items():
             node.set_label(name)
         paused.set_active(False)
@@ -636,6 +810,9 @@ def console(window, options):
         history.clear()
         audit.clear()
         state["data"] = None
+        service_update({})
+        replay.clear()
+        vibration.set_text("BNO08x   •   Channel 3")
         for view, _ in lists.values():
             populate(view, [])
         populate(diagnostics, [])

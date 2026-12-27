@@ -44,6 +44,9 @@ PARAMETERS = [
     "DisciplineTuning",
 ]
 LIMITS = {
+    "PpsSource": (0, 1, 1),
+    "Disciplining": (0, 1, 1),
+    "TimeOfDay": (0, 4294967295, 1),
     "PpsOffset": (-83886080, 83886080, 10),
     "PpsWidth": (100, 83886080, 10),
     "CableDelay": (-500000000, 500000000, 1),
@@ -101,6 +104,22 @@ class Clock:
         if expected is not None:
             result += "   verified" if value == str(expected) else "   readback differs"
         return result
+
+    def command(self, name, value=0):
+        device = self.values.get("device?")
+        if (
+            not device
+            or not re.search(r"SA[. -]?53", device[0], re.IGNORECASE)
+            or time.monotonic() - device[1] > 180
+        ):
+            raise ValueError("Query SA.53 device? first.")
+        if name == "ackalm" and 0 < value <= 0xFFFFFFFF:
+            name += f",{value}"
+        elif name not in ("store", "load", "sync"):
+            raise ValueError("Unsupported operation or invalid alarm mask.")
+        self.values.clear()
+        self.pending.clear()
+        return ("{" + name + "}").encode("ascii")
 
     def review(self, key, value):
         device = self.values.get("device?")

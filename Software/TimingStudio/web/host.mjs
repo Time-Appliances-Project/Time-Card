@@ -74,6 +74,15 @@ function editor(p = {}) {
       role === "Grandmaster"
         ? "Announces an unqualified class 248 clock. Verify your reference and UTC offset before serving time."
         : "Explicit roles use LinuxPTP. Automatic and boundary ports use clock selection. Hardware boundary ports must share a PHC.";
+  } else if (role === "Align once") {
+    Object.assign(spec, {
+      source: ["Reference", times[0], times],
+      target: ["Clock to set", "CLOCK_REALTIME", times],
+      tai: ["PHC minus UTC (s)", 37],
+      maxStep: ["Maximum step (ns)", 1000000],
+    });
+    ok = clocks.length > 0;
+    msg = "Sets one clock immediately and measures the residual. Select the system and one PHC. Check the time scale and stop other timing jobs first.";
   } else if (role.startsWith("PPS")) {
     const input = role === "PPS input",
       key = input ? "inputs" : "outputs",
@@ -91,6 +100,8 @@ function editor(p = {}) {
           period: ["Period (ns, 1 PPS = 1e9)", 1000000000],
           phase: ["Phase from PHC grid (ns)", 0],
           width: ["Width (ns, 0 = default)", 0],
+          startSecond: ["First edge PHC seconds (0 = auto)", 0],
+          startNsec: ["First edge nanoseconds", 0],
         });
       msg =
         "Confirm the pin mapping, voltage and cable direction. Use a dedicated, unused channel. " +
@@ -369,7 +380,9 @@ export function host() {
       await review(
         "Review " + inv.host,
         JSON.stringify({ instances: p.configs, commands: p.commands }, null, 2),
-        p.configs.some((a) => a.role !== "Compare")
+        p.configs.some((a) => a.role === "Align once")
+          ? "This immediately steps the selected destination clock. Stopping the job cannot undo a time step."
+          : p.configs.some((a) => a.role !== "Compare")
           ? "These operations can change local time, drive pins or affect other network clocks. Confirm port ownership and cabling."
           : "Compare reads clock values only. No adjustments will be applied.",
         "Start instances",

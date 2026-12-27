@@ -87,6 +87,14 @@ def sample():
 
 def decode(cls, msg, body, state):
     if (cls, msg) == (6, 0x8B):
+        from ubx_config import FIELDS, parse
+
+        if len(body) >= 8 and int.from_bytes(body[4:8], "little") in FIELDS:
+            values = parse(body)
+            state.config = (values, time.monotonic())
+            return "RAM   " + "   ".join(
+                f"{FIELDS[k][0]} {v}" for k, v in values.items()
+            )
         state.rate = rate_reply(body)
         return f"RAM   {state.rate[0]} = {state.rate[1]}"
     if cls == 5 and msg in (0, 1) and len(body) == 2:
@@ -142,6 +150,16 @@ def decode(cls, msg, body, state):
         return f"TIM-TP   week {week}   {tow} ms   quantization {err} ps"
     if (cls, msg) == (1, 0x3B) and len(body) >= 40:
         return f"NAV-SVIN   {struct.unpack_from('<I', body, 8)[0]} s   valid {body[36]}   active {body[37]}"
+    if (cls, msg) == (10, 0x38):
+        if len(body) < 4 or len(body) != 4 + 24 * body[1]:
+            raise ValueError("Truncated RF blocks.")
+        rows = []
+        for i in range(4, len(body), 24):
+            noise, agc = struct.unpack_from("<HH", body, i + 12)
+            rows.append(
+                f"RF {body[i]}   antenna {body[i + 2]}   power {body[i + 3]}   jamming state {body[i + 1] & 3} level {body[i + 16]}   noise {noise}   AGC {agc}"
+            )
+        return "MON-RF   " + "\n".join(rows)
     if (cls, msg) == (10, 4):
         return "MON-VER   " + " ".join(
             body.replace(b"\0", b" ").decode("ascii", "replace").split()
@@ -156,6 +174,7 @@ class Decoder:
         self.stars = []
         self.summary = ""
         self.rate = None
+        self.config = None
         self.clock = Clock()
 
     def feed(self, data):

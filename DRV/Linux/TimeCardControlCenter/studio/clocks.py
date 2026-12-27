@@ -193,7 +193,7 @@ class Bridge:
     def call(self, op, **args):
         self.child.stdin.write(json.dumps(dict(op=op, **args)).encode() + b"\n")
         self.child.stdin.flush()
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + (900 if op == "flash" else 20)
         data = bytearray()
         while len(data) <= 2097152:
             if not select.select(
