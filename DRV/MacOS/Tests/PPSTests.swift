@@ -35,6 +35,16 @@ import Foundation
         do { _ = try TimeCardPPSSettings(state).request(baseline: state); fatalError("Unknown version writable") } catch {}
         state.validFields = 31
         precondition(!state.validLayout)
+        state.validFields = 23
+        state.maximumDelay = 0xffff
+        precondition(state.validLayout && state.measuredWidth == nil)
+        state.core = 2
+        state.validFields = 31
+        state.pulseWidth = 16
+        state.status = 2
+        precondition(state.validLayout && state.measuredWidth == 16 && state.errors.count == 1)
+        state.writableFields = 1
+        precondition(!state.validLayout)
         print("PPS models passed: ABI layout, signed delay, version/field gates, invalid input, and unavailable measurements.")
     }
 }

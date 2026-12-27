@@ -260,7 +260,7 @@ namespace TimeCardControlCenter
                                 probe.GetCapabilities();
                             board = capabilities.BoardName;
                             abi = capabilities.AbiVersion;
-                            supportsEuiIdentity = capabilities.BoardProfile != 2u;
+                            supportsEuiIdentity = capabilities.BoardProfile != 2u && capabilities.BoardProfile < 5u;
                         }
                         catch (Exception ex)
                         {
@@ -338,9 +338,45 @@ namespace TimeCardControlCenter
             ulong tickAfter = GetTickCount64();
             ulong sampleTick = tickAfter >= tickBefore ?
                 tickBefore + ((tickAfter - tickBefore) / 2ul) : tickBefore;
-            TimeCardHierarchyRaw hierarchy = SetHierarchyRaw(0, false);
-            return new TimeCardSnapshot(info, timestamp, hierarchy,
-                sampleTick);
+            bool adva = info.Layout == 4 || info.Layout == 5;
+            var snapshot = new TimeCardSnapshot(info, timestamp,
+                adva ? new TimeCardHierarchyRaw() : SetHierarchyRaw(0, false), sampleTick);
+            if (adva)
+            {
+                snapshot.AdvaPps = PpsSummary(2);
+                if (info.Layout == 4) snapshot.AdvaPps += "\nPPS   " + PpsSummary(1);
+                try
+                {
+                    var pair = ReadPtm();
+                    snapshot.AdvaPtm = String.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        "PHC {0} ns   /   root {1} ns   /   round trip {2} ns   /   responder {3} ns",
+                        pair.CardNs, pair.RootNs, pair.RoundTripNs, pair.ResponderNs);
+                }
+                catch (Exception ex) { snapshot.AdvaPtm = "Unavailable (" + ex.Message + ")"; }
+            }
+            return snapshot;
+        }
+
+        private string PpsSummary(uint core)
+        {
+            string title = core == 1 ? "Output" : "Input";
+            try
+            {
+                var pps = GetPpsEngine(core);
+                string width = core == 1 && pps.Version == 0x00010000 ? "fixed width" :
+                    pps.PulseWidthMilliseconds > 0 && pps.PulseWidthMilliseconds < 1000 ?
+                        pps.PulseWidthMilliseconds + " ms" : "width unavailable";
+                string flags = (pps.HasSupervisionError ? "  /  supervision flag" : "") +
+                    (pps.HasFilterError ? "  /  filter flag" : "") +
+                    (core == 1 && pps.HasError ? "  /  generation flag" : "");
+                if (core == 2 && pps.Version == 0x00010000 && pps.Status != 0)
+                    flags = "  /  input status 0x" + pps.Status.ToString("X2");
+                string capture = pps.CaptureEnabled == true ? "  /  PHC events " + pps.EventCount :
+                    pps.CaptureEnabled == false ? "  /  PHC capture off" : "";
+                return title + (pps.IsEnabled ? " enabled" : " disabled") + "  /  " + width +
+                    flags + capture;
+            }
+            catch (Exception ex) { return title + " unavailable (" + ex.Message + ")"; }
         }
 
         public void SetClockFromSystem()

@@ -2008,6 +2008,14 @@ namespace TimeCardControlCenter
             HasFilterError = (value.Flags & 8u) != 0;
             HasSupervisionError = (value.Flags & 16u) != 0;
             IsPulseWidthWritable = (value.Flags & 32u) != 0;
+            if ((value.Flags & 64u) != 0)
+            {
+                CaptureEnabled = value.Reserved0 != 0;
+                EventCount = value.Reserved1;
+                CaptureCount = value.Reserved2;
+                CaptureSeconds = value.Reserved3;
+                CaptureNanoseconds = value.Reserved4;
+            }
             Control = value.Control;
             Status = value.Status;
             Version = value.Version;
@@ -2023,6 +2031,11 @@ namespace TimeCardControlCenter
         public bool HasFilterError { get; private set; }
         public bool HasSupervisionError { get; private set; }
         public bool IsPulseWidthWritable { get; private set; }
+        public bool? CaptureEnabled { get; private set; }
+        public uint EventCount { get; private set; }
+        public uint CaptureCount { get; private set; }
+        public uint CaptureSeconds { get; private set; }
+        public uint CaptureNanoseconds { get; private set; }
         public uint Control { get; private set; }
         public uint Status { get; private set; }
         public uint Version { get; private set; }
@@ -2282,6 +2295,8 @@ namespace TimeCardControlCenter
                 return BoardProfile == 2u ? "Orolia/Safran ART" :
                     BoardProfile == 3u ? "Celestica Time Card" :
                     BoardProfile == 4u ? "WiWi Time Card" :
+                    BoardProfile == 5u ? "ADVA Time Card X1" :
+                    BoardProfile == 6u ? "ADVA Time Card X2" :
                     BoardProfile == 1u ? "OCP Time Card" : "Unknown Time Card";
             }
         }
@@ -2363,7 +2378,9 @@ namespace TimeCardControlCenter
         {
             AbiVersion = info.AbiVersion;
             DriverVersion = string.Format("{0}.{1}", info.DriverVersion >> 16, info.DriverVersion & 0xffff);
-            Layout = info.Layout == 3 ? "Orolia ART" :
+            Layout = info.Layout == 4 ? "ADVA X1" :
+                info.Layout == 5 ? "ADVA X2" :
+                info.Layout == 3 ? "Orolia ART" :
                 info.Layout == 2 ? "MSI-X" :
                 info.Layout == 1 ? "MSI" : "Unknown";
             InterruptMessages = info.InterruptMessages;
@@ -2393,13 +2410,16 @@ namespace TimeCardControlCenter
                 (int)((info.Satellites >> 8) & 0xff) : 0;
             SatelliteDataValid = GnssTelemetryAvailable &&
                 (info.Satellites & (1u << 16)) != 0;
-            GnssFixOk = GnssTelemetryAvailable &&
-                (info.GnssStatus & (1u << 16)) != 0;
-            GnssFixCode = GnssTelemetryAvailable ?
+            GnssFixValid = GnssTelemetryAvailable &&
+                (!IsAdva || (info.GnssStatus & (1u << 28)) != 0);
+            GnssFixOk = GnssFixValid && (info.GnssStatus & (1u << 16)) != 0;
+            GnssFixCode = GnssFixValid ?
                 (int)((info.GnssStatus >> 17) & 0xff) : -1;
             string[] fixNames = { "No fix", "Dead reckoning", "2-D fix", "3-D fix",
                 "GPS + dead reckoning", "Unknown" };
             GnssFix = !GnssTelemetryAvailable ? "Not available" :
+                !GnssFixValid ? "No fix data" :
+                IsAdva && GnssFixCode == 5 ? "Time only" :
                 GnssFixCode >= 0 && GnssFixCode < fixNames.Length - 1
                     ? fixNames[GnssFixCode] : fixNames[fixNames.Length - 1];
             HierarchyRuntimeEnabled = hierarchy.RuntimeEnabled != 0;
@@ -2423,6 +2443,9 @@ namespace TimeCardControlCenter
         public uint AbiVersion { get; private set; }
         public string DriverVersion { get; private set; }
         public string Layout { get; private set; }
+        public bool IsAdva { get { return Layout == "ADVA X1" || Layout == "ADVA X2"; } }
+        public string AdvaPtm { get; internal set; }
+        public string AdvaPps { get; internal set; }
         public uint InterruptMessages { get; private set; }
         public uint BarLength { get; private set; }
         public uint ClockOffset { get; private set; }
@@ -2446,6 +2469,7 @@ namespace TimeCardControlCenter
         public int SeenSatellites { get; private set; }
         public int LockedSatellites { get; private set; }
         public bool SatelliteDataValid { get; private set; }
+        public bool GnssFixValid { get; private set; }
         public bool GnssFixOk { get; private set; }
         public int GnssFixCode { get; private set; }
         public string GnssFix { get; private set; }

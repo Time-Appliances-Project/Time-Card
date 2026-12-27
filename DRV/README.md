@@ -10,6 +10,8 @@ the host’s existing driver through [Remote Time Card](Remote/README.md).
 | [Linux](Linux/README.md) | PTP hardware clock driver, kernel build files and SPI patches | Rust/Relm4 Control Center and SSH host support |
 | [iPhone and iPad](iOS/README.md) | Read-only gateway on a Mac or Linux host | Development companion for monitoring, servo simulations and capture analysis |
 
+For ADVA cards, see [X1 and X2 identification and monitoring](ADVA.md).
+
 See the [3D Time Card](../README.md#3d-time-card) for the desktop IMU view.
 For PTP and PHC experiments on a Linux timing host, use the
 [timing workspace](../Software/TimingStudio/native/README.md).

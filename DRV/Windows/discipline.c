@@ -30,7 +30,9 @@ TimeCardGetCapabilities(PDEVICE_CONTEXT context,
     capabilities->Size = sizeof(*capabilities);
     capabilities->AbiVersion = TIMECARD_ABI_VERSION;
     capabilities->BoardProfile = context->BoardProfile;
-    flags |= TIMECARD_CAP_PHC | TIMECARD_CAP_PHC_PHASE_ADJUST;
+    flags |= TIMECARD_CAP_PHC;
+    if (!TIMECARD_IS_ADVA(context))
+        flags |= TIMECARD_CAP_PHC_PHASE_ADJUST;
 
     if (context->Uart[TIMECARD_UART_GNSS] != NULL)
         flags |= TIMECARD_CAP_GNSS_UART;

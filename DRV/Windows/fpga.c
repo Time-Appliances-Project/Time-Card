@@ -1492,7 +1492,7 @@ done:
 static volatile TIMECARD_PPS_REG *
 TimeCardPpsRegister(PDEVICE_CONTEXT context, ULONG core)
 {
-    if (!TimeCardStandardFpga(context))
+    if (!TimeCardStandardFpga(context) && !TIMECARD_IS_ADVA(context))
         return NULL;
     if (core == TIMECARD_PPS_CORE_MASTER)
         return context->PpsMaster;
@@ -1509,19 +1509,25 @@ TimeCardPpsQueryLocked(PDEVICE_CONTEXT context, ULONG core,
     ULONG version;
     ULONG magnitudeMask;
     ULONG errorMask;
+    BOOLEAN legacy;
 
     if (reg == NULL)
         return STATUS_NOT_SUPPORTED;
     version = READ_REGISTER_ULONG((PULONG)&reg->Version);
-    if (!TimeCardVersionPresent(version))
+    // Open-source PpsGenerator and PpsSlave 0.1.0 expose status and
+    // polarity, but the generator width register is unused.
+    legacy = TIMECARD_IS_ADVA(context) && version == 0x00010000u;
+    if (!legacy && (!TimeCardVersionPresent(version) ||
+        (TIMECARD_IS_ADVA(context) && version >= 0x01070000u)))
         return STATUS_NOT_SUPPORTED;
     RtlZeroMemory(control, sizeof(*control));
     control->Size = sizeof(*control);
     control->Core = core;
     control->Version = version;
     control->Control = READ_REGISTER_ULONG((PULONG)&reg->Control);
-    control->PulseWidthMilliseconds =
-        READ_REGISTER_ULONG((PULONG)&reg->PulseWidth) & 0x3ffu;
+    if (!legacy || core == TIMECARD_PPS_CORE_SLAVE)
+        control->PulseWidthMilliseconds =
+            READ_REGISTER_ULONG((PULONG)&reg->PulseWidth) & 0x3ffu;
     control->Flags = TIMECARD_PPS_FLAG_PRESENT;
     if ((control->Control & TIMECARD_CORE_ENABLE) != 0)
         control->Flags |= TIMECARD_PPS_FLAG_ENABLED;
@@ -1530,29 +1536,30 @@ TimeCardPpsQueryLocked(PDEVICE_CONTEXT context, ULONG core,
         TIMECARD_PPS_DELAY_MAGNITUDE :
         TIMECARD_PPS_DELAY_LEGACY_MAGNITUDE;
     if (core == TIMECARD_PPS_CORE_MASTER) {
-        control->Flags |= TIMECARD_PPS_FLAG_PULSE_WIDTH_WRITABLE;
-        if (TimeCardVersionAtLeast(version, 1u, 1u)) {
+        if (!TIMECARD_IS_ADVA(context))
+            control->Flags |= TIMECARD_PPS_FLAG_PULSE_WIDTH_WRITABLE;
+        if (legacy || TimeCardVersionAtLeast(version, 1u, 1u)) {
             control->Polarity = READ_REGISTER_ULONG(
                 (PULONG)&reg->Polarity) & 1u;
         }
-        if (TimeCardVersionAtLeast(version, 1u, 2u)) {
+        if (legacy || TimeCardVersionAtLeast(version, 1u, 2u)) {
             control->Status = READ_REGISTER_ULONG((PULONG)&reg->Status);
             if ((control->Status & TIMECARD_PPS_MASTER_ERROR_MASK) != 0)
                 control->Flags |= TIMECARD_PPS_FLAG_ERROR;
         }
-        if (TimeCardVersionAtLeast(version, 1u, 4u)) {
+        if (legacy || TimeCardVersionAtLeast(version, 1u, 4u)) {
             control->CableDelayNanoseconds = TimeCardSignedMagnitudeDecode(
                 READ_REGISTER_ULONG((PULONG)&reg->CableDelay),
                 magnitudeMask);
         }
     } else {
-        if (TimeCardVersionAtLeast(version, 1u, 2u)) {
+        if (legacy || TimeCardVersionAtLeast(version, 1u, 2u)) {
             control->Polarity = READ_REGISTER_ULONG(
                 (PULONG)&reg->Polarity) & 1u;
         }
         control->CableDelayNanoseconds = TimeCardSignedMagnitudeDecode(
             READ_REGISTER_ULONG((PULONG)&reg->CableDelay), magnitudeMask);
-        if (TimeCardVersionAtLeast(version, 1u, 3u)) {
+        if (legacy || TimeCardVersionAtLeast(version, 1u, 3u)) {
             control->Status = READ_REGISTER_ULONG((PULONG)&reg->Status);
             errorMask = TIMECARD_PPS_SLAVE_ERROR_MASK;
             if ((control->Status & errorMask) != 0)
@@ -1562,6 +1569,27 @@ TimeCardPpsQueryLocked(PDEVICE_CONTEXT context, ULONG core,
             control->Flags |= TIMECARD_PPS_FLAG_FILTER_ERROR;
         if ((control->Status & 2u) != 0)
             control->Flags |= TIMECARD_PPS_FLAG_SUPERVISION_ERROR;
+    }
+    // TS5 monitors internal PHC pulses. Never arm the channel, clear
+    // pending interrupts or change pin routing while reading telemetry.
+    if (core == TIMECARD_PPS_CORE_SLAVE && TIMECARD_IS_ADVA(context) &&
+        context->Bar0Length >= TIMECARD_TIMESTAMP5_OFFSET_MSI + sizeof(TIMECARD_TIMESTAMP_REG)) {
+        volatile TIMECARD_TIMESTAMP_REG *ts = (volatile TIMECARD_TIMESTAMP_REG *)
+            (context->Bar0Base + TIMECARD_TIMESTAMP5_OFFSET_MSI);
+        ULONG enabled = READ_REGISTER_ULONG((PULONG)&ts->Enable);
+        ULONG count = READ_REGISTER_ULONG((PULONG)&ts->TimestampCount);
+        ULONG events = READ_REGISTER_ULONG((PULONG)&ts->EventCount);
+        ULONG sec = READ_REGISTER_ULONG((PULONG)&ts->TimeSeconds);
+        ULONG ns = READ_REGISTER_ULONG((PULONG)&ts->TimeNanoseconds);
+        if (enabled <= 1 && ns < 1000000000u &&
+            count == READ_REGISTER_ULONG((PULONG)&ts->TimestampCount)) {
+            control->Flags |= TIMECARD_PPS_FLAG_PHC_CAPTURE;
+            control->Reserved[0] = enabled;
+            control->Reserved[1] = events;
+            control->Reserved[2] = count;
+            control->Reserved[3] = sec;
+            control->Reserved[4] = ns;
+        }
     }
     return STATUS_SUCCESS;
 }

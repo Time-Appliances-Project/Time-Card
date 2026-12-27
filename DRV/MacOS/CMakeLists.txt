@@ -67,3 +67,8 @@ if(APPLE)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/Tests/CLIAppBundleTests.cmake"
     )
 endif()
+
+add_executable(timecard_adva_tests Tests/AdvaTests.cpp)
+target_include_directories(timecard_adva_tests PRIVATE Shared)
+target_compile_options(timecard_adva_tests PRIVATE -Wall -Wextra -Werror)
+add_test(NAME adva_timing COMMAND timecard_adva_tests)

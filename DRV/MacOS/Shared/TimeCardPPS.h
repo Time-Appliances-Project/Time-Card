@@ -24,6 +24,11 @@ TimeCardTimingResult TimeCardQueryPPS(IO &io, const TimeCardRegisterMap &map,
     if (!base) return TimeCardTimingResult::unsupported;
     if (!io.read(base + 0x0c, &out.version)) return TimeCardTimingResult::readFailed;
     out.validFields = TimeCardPPSFields(core, out.version);
+    // Open-source 0.1.0 input width is measured. Output width is fixed
+    // in gateware, and its unused register must not be shown as zero ms.
+    if (TimeCardAdvaTiming(map.boardProfile) && out.version == 0x00010000u)
+        out.validFields = kTimeCardPPSControl | kTimeCardPPSStatus | kTimeCardPPSPolarity |
+                          kTimeCardPPSDelay | (core == 2 ? kTimeCardPPSWidth : 0u);
     if (!out.validFields) return TimeCardTimingResult::success;
     const uint32_t fields[] = {kTimeCardPPSControl, kTimeCardPPSStatus, kTimeCardPPSPolarity, kTimeCardPPSWidth, kTimeCardPPSDelay};
     const uint32_t offsets[] = {0, 4, 8, 0x10, 0x20};
@@ -33,6 +38,7 @@ TimeCardTimingResult TimeCardQueryPPS(IO &io, const TimeCardRegisterMap &map,
     out.maximumDelay = out.version >= 0x01060000u ? 0x3fffffffu : 0xffffu;
     out.writableFields = out.validFields & ~kTimeCardPPSStatus;
     if (core == 2) out.writableFields &= ~kTimeCardPPSWidth;
+    if (TimeCardAdvaTiming(map.boardProfile)) out.writableFields = 0;
     return TimeCardTimingResult::success;
 }
 

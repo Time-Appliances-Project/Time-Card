@@ -111,6 +111,7 @@ The current implementation provides:
   - Orolia/Safran ART (`1ad7:a000`)
   - upstream Linux ADVA Time Card (`ad5a:0400`)
   - upstream Linux ADVA Time Card X1 (`ad5a:0410`)
+  - [ADVA Time Card X2](../ADVA.md) (`ad5a:0420`, monitoring only)
 - BAR0 discovery and per-profile bounds checking
 - PCI-revision and MSI-X-signature selection of the classic and repository
   LitePCIe shifted maps
@@ -228,7 +229,8 @@ The current implementation provides:
 
 The common PHC block is available on every matched profile. ART uses its own
 fixed layout and has no standard TOD block, so the driver never reads one.
-ADVA profiles use the fixed common clock/TOD addresses published by current
+ADVA X2 uses the fixed PHC without a TOD block. The original ADVA and X1
+profiles use the fixed common clock/TOD addresses published by current
 upstream Linux, independent of their interrupt capability. The UTC, leap,
 GNSS, and satellite telemetry registers are synthesis-optional. The driver
 reads them only when the mapped BAR covers the optional ToD telemetry span and

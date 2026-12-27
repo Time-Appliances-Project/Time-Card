@@ -73,7 +73,9 @@ try {
     $stream.Position=0
     $type.GetMethod('VerifyPublisher',$flags).Invoke($null,[object[]]@($setup.FullName,$stream))
 } finally { $stream.Dispose() }
-$zip=Join-Path $out 'TimeCardStudio-1.56.3-x64-offline.zip'
+# The legacy ASIX handoff has its own pinned Studio version.
+$archiveVersion = if ($SignPathBuild) { '1.57.1' } else { '1.56.3' }
+$zip=Join-Path $out "TimeCardStudio-$archiveVersion-x64-offline.zip"
 . (Join-Path $PSScriptRoot 'HardwareSigning\StudioArchive.ps1')
 Write-StudioArchive -Destination $zip -Studio $studio.FullName -Setup $setup.FullName `
     -QualifiedDirectory $q -WindowsRoot $PSScriptRoot -Foundation:$SignPathBuild

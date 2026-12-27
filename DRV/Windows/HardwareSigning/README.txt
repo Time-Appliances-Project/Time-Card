@@ -7,7 +7,7 @@ Microsoft-signed TimeCard-OCP 1.52 kernel package remains byte-for-byte intact.
 The Store UI is a separate MSIX. Microsoft Store signs that MSIX after approval.
 Do not place this installer or the driver in the MSIX.
 
-For Studio 1.56.3 with broker 1.56, follow ../SignPath/README.md.
+For Studio 1.57.1 with broker 1.56, follow ../SignPath/README.md.
 Sign the broker first, then sign the installer and Studio. Keep the
 original Microsoft-signed Time Card and TGPIO packages unchanged.
 

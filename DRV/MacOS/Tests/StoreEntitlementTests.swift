@@ -22,7 +22,7 @@ precondition(NSArray(array: driver["com.apple.developer.driverkit.transport.pci"
 let pci = driver["com.apple.developer.driverkit.transport.pci"] as! [[String: Any]]
 precondition(pci.count == 1 && Set(pci[0].keys) == ["IOPCIPrimaryMatch"])
 let matches = (pci[0]["IOPCIPrimaryMatch"] as! String).split(separator: " ").map(String.init)
-precondition(matches.count == 6 && Set(matches) == ["0x04001d9b", "0x100818d4", "0xa0001ad7", "0x0400ad5a", "0x0410ad5a", "0x10082163"])
+precondition(matches.count == 7 && Set(matches) == ["0x04001d9b", "0x100818d4", "0xa0001ad7", "0x0400ad5a", "0x0410ad5a", "0x0420ad5a", "0x10082163"])
 precondition(developmentHost["com.apple.security.app-sandbox"] == nil)
 precondition(developmentDriver["com.apple.security.app-sandbox"] == nil)
 let overlay = try String(contentsOfFile: "Configuration/AppStore.xcconfig", encoding: .utf8)
@@ -31,4 +31,4 @@ precondition(overlay.contains("CODE_SIGN_ENTITLEMENTS[sdk=driverkit*] = Driver/T
 precondition(overlay.contains("SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*] = $(inherited) APP_STORE"))
 precondition(overlay.contains("ENABLE_APP_SANDBOX[sdk=driverkit*] = YES"))
 precondition(overlay.contains("CURRENT_PROJECT_VERSION[sdk=macosx*] = 98"))
-print("Store entitlement tests passed: exact sandbox allowlists, matching driver identities, SDK separation and six exact PCI IDs.")
+print("Store entitlement tests passed: exact sandbox allowlists, matching driver identities, SDK separation and seven exact PCI IDs.")

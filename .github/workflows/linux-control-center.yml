@@ -37,8 +37,8 @@ jobs:
         with:
           workspaces: ${{ env.CONTROL_CENTER }} -> target
 
-      - name: Test the Linux SSH bridge protocol
-        run: python3 DRV/Remote/Tests/test_bridge.py
+      - name: Test the Linux SSH bridge protocol and ADVA monitoring
+        run: python3 -B -m unittest discover -v -s DRV/Remote/Tests
 
       - name: Check formatting
         run: cargo fmt --manifest-path "$CONTROL_CENTER/Cargo.toml" --all -- --check

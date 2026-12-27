@@ -14,7 +14,7 @@ if(canonical_match_definition STREQUAL "")
 endif()
 set(expected_pci_matches "${CMAKE_MATCH_1}")
 if(NOT expected_pci_matches STREQUAL
-   "0x04001d9b 0x100818d4 0xa0001ad7 0x0400ad5a 0x0410ad5a 0x10082163")
+   "0x04001d9b 0x100818d4 0xa0001ad7 0x0400ad5a 0x0410ad5a 0x0420ad5a 0x10082163")
     message(FATAL_ERROR
         "unexpected canonical PCI match set: ${expected_pci_matches}")
 endif()

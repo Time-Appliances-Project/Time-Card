@@ -100,6 +100,20 @@ struct TimingControlsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 ClockSourceControlPanel()
+                if let card = monitor.snapshot, card.isAdvaTiming {
+                    ControlCenterPanel(title: "PCIe PTM", subtitle: "Requester on " + card.pciIdentity + "  /  Raw root time is independent of UTC") {
+                        if let pair = monitor.ptmSample, monitor.state == .connected {
+                            InfoRow(label: "Card clock", value: String(pair.cardNS) + " ns")
+                            InfoRow(label: "PCIe root", value: String(pair.rootNS) + " ns")
+                            InfoRow(label: "Round trip", value: String(pair.roundTripNS) + " ns")
+                            InfoRow(label: "Responder", value: String(pair.responderNS) + " ns")
+                        } else {
+                            Text(card.supportsPTMQuery ? "No valid sample. PTM requires an enabled PCIe path." : "This driver does not provide PTM measurements.")
+                            if !monitor.ptmError.isEmpty { Text(monitor.ptmError).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        Button("Refresh timing") { monitor.refreshTiming() }.disabled(monitor.state != .connected)
+                    }
+                }
                 PPSEnginesPanel()
                 ControlCenterPanel(title: "Frequency counters", subtitle: "Four FPGA measurement channels, 1 to 255 second integration") {
                     HStack {
@@ -158,6 +172,8 @@ struct TimingControlsView: View {
             let counters: [TimeCardFrequencyState]
             let ppsEngines: [TimeCardPPSState]
             let ppsErrors: [String]
+            let ptm: TimeCardPTMSample?
+            let ptmError: String
             let counterAvailability: String
             let clockError: String
             let counterError: String
@@ -166,6 +182,7 @@ struct TimingControlsView: View {
                             pciIdentity: snapshot.pciIdentity, driverABI: snapshot.abiVersion,
                             registerLayout: snapshot.layoutName, clock: monitor.clockControl,
                             counters: monitor.frequencyStates, ppsEngines: monitor.ppsStates, ppsErrors: monitor.ppsErrors,
+                            ptm: monitor.ptmSample, ptmError: monitor.ptmError,
                             counterAvailability: counterAvailability,
                             clockError: monitor.clockControlError, counterError: monitor.frequencyError)
         let panel = NSSavePanel()
@@ -189,7 +206,7 @@ struct PPSEnginesPanel: View {
     var body: some View {
         ControlCenterPanel(title: "PPS timing engines", subtitle: "FPGA one-pulse-per-second output and input supervision") {
             if monitor.snapshot?.supportsPPS != true {
-                Label("Requires ABI v12 on a supported Meta, Celestica or WiWi card.", systemImage: "lock.shield")
+                Label("Requires a supported PPS engine and driver ABI v12.", systemImage: "lock.shield")
                     .foregroundStyle(.secondary)
             }
             ForEach(monitor.ppsStates) { engine in

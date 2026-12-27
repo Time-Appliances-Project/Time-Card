@@ -78,24 +78,45 @@ enum ControlCenterPage: String, CaseIterable, Identifiable {
 struct FlyingTimeCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    @State private var airborne = false
+    @State private var origin = Date()
 
     var body: some View {
         let animate = !reduceMotion && scenePhase == .active
-        Image("FlyingTimeCard")
-            .resizable().interpolation(.high).scaledToFit()
-            .frame(width: 128, height: 128)
-            .rotation3DEffect(.degrees(animate ? (airborne ? 12 : -12) : 0),
-                              axis: (x: 0.3, y: 1, z: 0), perspective: 0.55)
-            .offset(y: animate ? (airborne ? -4 : 4) : 0)
-            .frame(maxWidth: .infinity).frame(height: 80)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onChange(of: animate, initial: true) { _, enabled in
-                withAnimation(enabled ? .easeInOut(duration: 3.2).repeatForever(autoreverses: true) : nil) {
-                    airborne = enabled
-                }
-            }
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animate)) { tick in
+            flight(animate ? tick.date.timeIntervalSince(origin) : 0)
+        }
+        .frame(maxWidth: .infinity).frame(height: 80)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onChange(of: animate) { _, running in
+            if running { origin = Date() }
+        }
+    }
+
+    // Fly two rising arcs per circuit, banking into the turn before changing direction.
+    private func flight(_ time: Double) -> some View {
+        let t = time * (2 * Double.pi / 16)
+        let x = 19 * sin(t) + 3 * sin(3 * t)
+        let lift = 5 * sin(2 * t) + 1.4 * sin(5 * t)
+        let depth = 0.10 * sin(3 * t) - 0.04 * sin(t)
+        let yaw = 26 * sin(2 * t) - 8 * sin(t)
+        let pitch = 12 * sin(3 * t) + 4 * sin(5 * t)
+        let bank = 7 * sin(t) - 3 * sin(3 * t)
+        return ZStack {
+            Ellipse()
+                .fill(.black.opacity(0.16 - lift * 0.01))
+                .frame(width: 72 - lift * 2, height: 6)
+                .blur(radius: 4)
+                .offset(x: x * 0.8, y: 32)
+            Image("FlyingTimeCard")
+                .resizable().interpolation(.high).scaledToFit()
+                .frame(width: 116, height: 116)
+                .rotation3DEffect(.degrees(pitch), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
+                .rotation3DEffect(.degrees(yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
+                .rotationEffect(.degrees(-bank))
+                .scaleEffect(1 + depth)
+                .offset(x: x, y: -lift)
+        }
     }
 }
 
@@ -7712,7 +7733,15 @@ private struct TimeCardBoardVariantCompatibility: Identifiable {
                 pciIdentity: "ad5a:0410",
                 registerMap: "Fixed common clock and ToD map",
                 liveCoverage: "PHC, ToD, SMA, I2C, LEDs, sensors",
-                note: "Uses the upstream Linux ADVA X1 PCI identity and fixed map."
+                note: "X1 adds PPS input and output monitoring and conditional PCIe PTM."
+            ),
+            row(
+                id: 7,
+                name: "ADVA Time Card X2",
+                pciIdentity: "ad5a:0420",
+                registerMap: "Fixed PHC and PPS input",
+                liveCoverage: "PHC, PPS input, conditional PTM",
+                note: "Timing monitor only. Ethernet traffic diagnostics require the Linux host."
             ),
             row(
                 id: 6,
@@ -7828,6 +7857,7 @@ private struct HardwareView: View {
                         InfoRow(label: "Orolia/Safran ART", value: "1ad7:a000")
                         InfoRow(label: "ADVA Time Card", value: "ad5a:0400")
                         InfoRow(label: "ADVA Time Card X1", value: "ad5a:0410")
+                        InfoRow(label: "ADVA Time Card X2", value: "ad5a:0420")
                         InfoRow(label: "WiWi Time Card (Rev 02)", value: "2163:1008")
                     }
 
@@ -8598,7 +8628,7 @@ struct ControlCenterPanel<Content: View>: View {
     }
 }
 
-private struct InfoRow: View {
+struct InfoRow: View {
     let label: String
     let value: String
     var valueColor: Color = .primary

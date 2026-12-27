@@ -245,6 +245,38 @@ struct RemoteControlCenterView: View {
             row("Driver", s["driver"]); row("ABI", s["abi"])
         }
     }
+    @ViewBuilder private var advaTiming: some View {
+        let board = s["adva"]
+        if !board.fields.isEmpty {
+            ControlCenterPanel(title: "ADVA timing", subtitle: "Latest host sample  /  Raw clock epochs are unqualified") {
+                row("PCI ID", board["pci_id"])
+                if board["phc"].string != nil { row("PHC", board["phc"]) }
+                row("PCIe PTM", board["ptm"]["state"])
+                if board["ptm"]["errno"].int != nil { row("Host errno", board["ptm"]["errno"]) }
+                if board["ptm"]["phc_ns"].string != nil {
+                    row("Precise PHC (ns)", board["ptm"]["phc_ns"])
+                    row("Host realtime (ns)", board["ptm"]["realtime_ns"])
+                    row("Raw difference (ns)", board["ptm"]["phc_minus_realtime_ns"])
+                }
+                row("PPS", board["pps"]["state"])
+                if board["pps"]["device"].string != nil { row("PPS device", board["pps"]["device"]) }
+                if board["pps"]["sequence"].int != nil {
+                    row("Last assert", board["pps"]["timestamp"])
+                    row("Sequence", board["pps"]["sequence"])
+                }
+                if board["vectors"].int != nil {
+                    row("PCI vectors", board["vectors"])
+                    row("CPLD", board["cpld"])
+                    row("Ethernet", board["ethernet"])
+                    ForEach(Array(board["interfaces"].items.enumerated()), id: \.offset) { _, nic in
+                        row(nic["name"].display, nic["state"])
+                        row("RX errors", nic["rx_errors"])
+                        row("TX errors", nic["tx_errors"])
+                    }
+                }
+            }
+        }
+    }
     private var clockStatus: some View {
         ControlCenterPanel(title: "Clock status", subtitle: "A synchronized core does not qualify the PHC epoch") {
             row("Selected source", s["clock"]["name"]); row("Active source", s["clock"]["active"])
@@ -256,9 +288,10 @@ struct RemoteControlCenterView: View {
         VStack(alignment: .leading, spacing: 18) {
             metric("REMOTE RAW PHC", phc, s["time_qualification"].display, "clock.badge.exclamationmark", .cyan)
             clockStatus
+            advaTiming
             ControlCenterPanel(title: "Available clock sources", subtitle: "Live advertised source IDs") {
                 ForEach(s["clock"]["sources"].items, id: \.self) { source in row(source["id"].display, source["name"]) }
-                if !remote.isWindowsHost || !s["clock"]["sources"].items.isEmpty {
+                if s["adva"].fields.isEmpty && (!remote.isWindowsHost || !s["clock"]["sources"].items.isEmpty) {
                     actionButton(.source, supported: remote.supports("Clock source"))
                 } else { Text("Clock source selection is fixed for this profile.").foregroundStyle(.secondary) }
             }
@@ -460,6 +493,7 @@ struct RemoteControlCenterView: View {
     private var hardware: some View {
         VStack(alignment: .leading, spacing: 18) {
             identity
+            advaTiming
             ControlCenterPanel(title: "Remote bridge capabilities", subtitle: "Only advertised and implemented operations are enabled") {
                 Text(s["capabilities"].items.map(\.display).joined(separator: " · ")).textSelection(.enabled)
                 row("Clock core version", s["clock_version"]); row("ToD version", s["tod_version"])

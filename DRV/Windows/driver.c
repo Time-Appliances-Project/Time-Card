@@ -97,7 +97,12 @@ TimeCardGetPciIdentity(WDFDEVICE device, PUSHORT vendorId,
 static VOID
 TimeCardConfigureBoardProfile(PDEVICE_CONTEXT context)
 {
-    if (context->PciVendorId == 0x1ad7u &&
+    if (context->PciVendorId == 0xad5au &&
+        (context->PciDeviceId == 0x0410u || context->PciDeviceId == 0x0420u)) {
+        context->BoardProfile = context->PciDeviceId == 0x0410u ?
+            TIMECARD_BOARD_PROFILE_ADVA_X1 : TIMECARD_BOARD_PROFILE_ADVA_X2;
+        context->SubsystemMask = 0;
+    } else if (context->PciVendorId == 0x1ad7u &&
         context->PciDeviceId == 0xa000u) {
         context->BoardProfile = TIMECARD_BOARD_ART;
         context->SubsystemMask = TIMECARD_SUBSYSTEM_MASK_ART;
@@ -411,6 +416,24 @@ TimeCardSelectLayout(PDEVICE_CONTEXT context)
     BOOLEAN useMsix;
     ULONG i;
 
+    if (TIMECARD_IS_ADVA(context)) {
+        BOOLEAN x1 = context->BoardProfile == TIMECARD_BOARD_PROFILE_ADVA_X1;
+        // Fixed BAR0 map. X2 has neither the X1 output block nor its TOD core.
+        if (!TimeCardRangeFits(context->Bar0Length, TIMECARD_CLOCK_OFFSET_MSI, sizeof(OCP_REG)) ||
+            !TimeCardRangeFits(context->Bar0Length, TIMECARD_PPS_SLAVE_OFFSET_MSI, sizeof(TIMECARD_PPS_REG)))
+            return STATUS_DEVICE_CONFIGURATION_ERROR;
+        context->Layout = x1 ? TIMECARD_LAYOUT_ADVA_X1 : TIMECARD_LAYOUT_ADVA_X2;
+        context->ClockOffset = TIMECARD_CLOCK_OFFSET_MSI;
+        context->Regs = (volatile OCP_REG *)(context->Bar0Base + context->ClockOffset);
+        context->PpsSlave = (volatile TIMECARD_PPS_REG *)(context->Bar0Base + TIMECARD_PPS_SLAVE_OFFSET_MSI);
+        context->PpsMaster = x1 ? (volatile TIMECARD_PPS_REG *)(context->Bar0Base + TIMECARD_PPS_MASTER_OFFSET_MSI) : NULL;
+        if (x1 && TimeCardRangeFits(context->Bar0Length, TIMECARD_TOD_OFFSET_MSI,
+                                     sizeof(TIMECARD_TOD_SLAVE_REG))) {
+            context->TodOffset = TIMECARD_TOD_OFFSET_MSI;
+            context->Tod = (volatile TIMECARD_TOD_SLAVE_REG *)(context->Bar0Base + context->TodOffset);
+        }
+        return STATUS_SUCCESS;
+    }
     if (context->BoardProfile == TIMECARD_BOARD_ART)
         return TimeCardSelectArtLayout(context);
 
@@ -751,6 +774,8 @@ TimeCardEvtDeviceAdd(WDFDRIVER driver, PWDFDEVICE_INIT deviceInit)
         status != STATUS_OBJECT_NAME_EXISTS)
         return status;
 
+    if (TIMECARD_IS_ADVA(context))
+        return STATUS_SUCCESS;
     status = TimeCardGetHierarchySetting(context, &enableHierarchy);
     if (!NT_SUCCESS(status)) {
         KdPrint(("timecard: hierarchy setting unavailable, status 0x%08lx; "
@@ -910,6 +935,29 @@ TimeCardSetWiwiIrqGate(PDEVICE_CONTEXT context, ULONG mask)
     return STATUS_SUCCESS;
 }
 
+static NTSTATUS
+TimeCardAdvaBar0(WDFDEVICE device, PDEVICE_CONTEXT context, ULONGLONG *address)
+{
+    BUS_INTERFACE_STANDARD bus;
+    PCI_COMMON_CONFIG cfg = {0};
+    ULONG bytes, low;
+    NTSTATUS status = WdfFdoQueryForInterface(device, &GUID_BUS_INTERFACE_STANDARD,
+        (PINTERFACE)&bus, sizeof(bus), 1, NULL);
+    if (!NT_SUCCESS(status))
+        return status;
+    bytes = bus.GetBusData(bus.Context, PCI_WHICHSPACE_CONFIG, &cfg, 0, PCI_COMMON_HDR_LENGTH);
+    bus.InterfaceDereference(bus.Context);
+    low = cfg.u.type0.BaseAddresses[0];
+    if (bytes != PCI_COMMON_HDR_LENGTH || cfg.VendorID != 0xad5a ||
+        cfg.DeviceID != context->PciDeviceId ||
+        (cfg.HeaderType & ~PCI_MULTIFUNCTION) != PCI_DEVICE_TYPE || (low & 3u))
+        return STATUS_DEVICE_CONFIGURATION_ERROR;
+    *address = low & ~0xfull;
+    if (low & 4u)
+        *address |= (ULONGLONG)cfg.u.type0.BaseAddresses[1] << 32;
+    return *address ? STATUS_SUCCESS : STATUS_DEVICE_CONFIGURATION_ERROR;
+}
+
 NTSTATUS
 TimeCardEvtPrepareHardware(WDFDEVICE device, WDFCMRESLIST resourcesRaw,
                            WDFCMRESLIST resourcesTranslated)
@@ -918,9 +966,15 @@ TimeCardEvtPrepareHardware(WDFDEVICE device, WDFCMRESLIST resourcesRaw,
     PHYSICAL_ADDRESS barStart;
     ULONG barLength = 0;
     ULONG wiwiRawBar = 0;
+    ULONGLONG advaBar = 0;
     ULONG i;
     NTSTATUS status;
 
+    if (TIMECARD_IS_ADVA(context)) {
+        status = TimeCardAdvaBar0(device, context, &advaBar);
+        if (!NT_SUCCESS(status))
+            return status;
+    }
     barStart.QuadPart = 0;
     context->InterruptMessages =
         TimeCardCountInterruptMessages(resourcesRaw, resourcesTranslated);
@@ -934,6 +988,14 @@ TimeCardEvtPrepareHardware(WDFDEVICE device, WDFCMRESLIST resourcesRaw,
         PCM_PARTIAL_RESOURCE_DESCRIPTOR descriptor;
 
         descriptor = WdfCmResourceListGetDescriptor(resourcesTranslated, i);
+        if (TIMECARD_IS_ADVA(context)) {
+            PCM_PARTIAL_RESOURCE_DESCRIPTOR raw = WdfCmResourceListGetDescriptor(resourcesRaw, i);
+            if (!raw || !descriptor || raw->Type != CmResourceTypeMemory ||
+                (ULONGLONG)raw->u.Memory.Start.QuadPart != advaBar ||
+                descriptor->Type != CmResourceTypeMemory ||
+                raw->u.Memory.Length != descriptor->u.Memory.Length)
+                continue;
+        }
         if (context->BoardProfile == TIMECARD_BOARD_WIWI) {
             PCM_PARTIAL_RESOURCE_DESCRIPTOR raw =
                 WdfCmResourceListGetDescriptor(resourcesRaw, i);
@@ -979,6 +1041,10 @@ TimeCardEvtPrepareHardware(WDFDEVICE device, WDFCMRESLIST resourcesRaw,
         context->Bar0Base = NULL;
         context->Bar0Length = 0;
         return status;
+    }
+    if (TIMECARD_IS_ADVA(context)) {
+        context->HardwareReady = TRUE;
+        return STATUS_SUCCESS;
     }
     /* Mask every trusted timestamp source before any MSI/MSI-X object is
      * connected.  Operator-requested channels are restored on D0 entry. */

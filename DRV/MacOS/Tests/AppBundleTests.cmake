@@ -202,7 +202,7 @@ if(usage_description STREQUAL "")
     message(FATAL_ERROR "DEXT usage description must not be empty")
 endif()
 set(expected_pci_matches
-    "0x04001d9b 0x100818d4 0xa0001ad7 0x0400ad5a 0x0410ad5a 0x10082163")
+    "0x04001d9b 0x100818d4 0xa0001ad7 0x0400ad5a 0x0410ad5a 0x0420ad5a 0x10082163")
 if(NOT pci_matches STREQUAL expected_pci_matches)
     message(FATAL_ERROR "unexpected DEXT PCI match set: ${pci_matches}")
 endif()

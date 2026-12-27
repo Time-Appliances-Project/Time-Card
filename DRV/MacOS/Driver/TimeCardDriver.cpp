@@ -14,6 +14,7 @@
 #include "TimeCardRegisters.h"
 #include "TimeCardTiming.h"
 #include "TimeCardPPS.h"
+#include "TimeCardPTM.h"
 #include "TimeCardMotion.h"
 
 struct TimeCardDriver_IVars {
@@ -535,6 +536,12 @@ TimeCardDriver::GetCrossTimestamp(TimeCardCrossTimestamp *timestamp)
 }
 
 struct TimeCardTimingIO {
+    uint32_t config(uint32_t offset) {
+        uint32_t value = UINT32_MAX;
+        state->pciDevice->ConfigurationRead32(offset, &value);
+        return value;
+    }
+    void delay() { IODelay(10); }
     TimeCardDriver_IVars *state;
     bool read(uint64_t offset, uint32_t *value) {
         if (!TimeCardRangeFits(state->barSize, offset, sizeof(uint32_t))) return false;
@@ -561,6 +568,17 @@ TimeCardTimingStatus(TimeCardTimingResult result)
         return kIOReturnError;
     }
     return kIOReturnError;
+}
+
+kern_return_t
+TimeCardDriver::QueryPTM(TimeCardPTMSample *response)
+{
+    if (!response || !ivars->deviceOpen) return kIOReturnNotReady;
+    IOLockLock(ivars->registerLock);
+    TimeCardTimingIO io{ivars};
+    const auto result = TimeCardReadAdvaPTM(io, ivars->registers, ivars->barSize, *response);
+    IOLockUnlock(ivars->registerLock);
+    return TimeCardTimingStatus(result);
 }
 
 kern_return_t
@@ -660,6 +678,8 @@ TimeCardDriver::GetInfo(TimeCardInfo *info)
     info->todOffset = ivars->registers.todOffset;
     info->boardProfile = ivars->registers.boardProfile;
     info->capabilities = ivars->registers.capabilities;
+    if (TimeCardAdvaTiming(ivars->registers.boardProfile))
+        info->capabilities |= kTimeCardCapabilityPTMQuery;
     info->pciRevision = ivars->revisionID;
 
     IOLockLock(ivars->registerLock);
@@ -678,7 +698,8 @@ TimeCardDriver::GetInfo(TimeCardInfo *info)
     if (TimeCardPPSOffset(&ivars->registers, ivars->barSize, 2) != 0)
         info->capabilities |= kTimeCardCapabilityPPS;
 
-    if (info->clockVersion >= kTimeCardClockVersionStatus &&
+    if ((info->clockVersion >= kTimeCardClockVersionStatus ||
+         (TimeCardAdvaTiming(ivars->registers.boardProfile) && info->clockVersion == 0x00010000u)) &&
         ReadRegister32(
             ivars->pciDevice, ivars->memoryIndex,
             ivars->registers.clockOffset + kTimeCardClockStatus,
@@ -3614,6 +3635,15 @@ static kern_return_t IMUQueryAction(OSObject *, void *reference, IOUserClientMet
     return result;
 }
 
+static kern_return_t PTMQueryAction(OSObject *, void *reference, IOUserClientMethodArguments *arguments)
+{
+    TimeCardPTMSample sample = {};
+    const auto result = static_cast<TimeCardDriver *>(reference)->QueryPTM(&sample);
+    if (result != kIOReturnSuccess) return result;
+    arguments->structureOutput = OSData::withBytes(&sample, sizeof(sample));
+    return arguments->structureOutput ? kIOReturnSuccess : kIOReturnNoMemory;
+}
+
 static kern_return_t PPSQueryAction(OSObject *, void *reference, IOUserClientMethodArguments *arguments) {
     if (!arguments->structureInput) return kIOReturnBadArgument;
     auto *request = static_cast<const TimeCardPPSQuery *>(arguments->structureInput->getBytesNoCopy());
@@ -3678,6 +3708,7 @@ static const IOUserClientMethodDispatch kTimeCardDispatch[
     {IMUQueryAction, false, 0, sizeof(TimeCardIMURequest), 0, sizeof(TimeCardIMUTelemetry)},
     {PPSQueryAction, false, 0, sizeof(TimeCardPPSQuery), 0, sizeof(TimeCardPPSState)},
     {PPSSetAction, false, 0, sizeof(TimeCardPPSRequest), 0, sizeof(TimeCardPPSState)},
+    {PTMQueryAction, false, 0, 0, 0, sizeof(TimeCardPTMSample)},
 };
 
 kern_return_t
@@ -3712,6 +3743,12 @@ IMPL(TimeCardUserClient, Stop)
 bool
 TimeCardDriver::AllowsMethod(uint64_t selector)
 {
+    if (ivars->registers.boardProfile == kTimeCardBoardADVAX2)
+        return selector == kTimeCardMethodGetInfo || selector == kTimeCardMethodGetTime ||
+               selector == kTimeCardMethodGetCrossTimestamp || selector == kTimeCardMethodPTMQuery ||
+               selector == kTimeCardMethodPPSQuery;
+    if (ivars->registers.boardProfile == kTimeCardBoardADVAX1 && selector == kTimeCardMethodPPSSet)
+        return false;
     if (ivars->registers.boardProfile != kTimeCardBoardWiWi ||
         !TimeCardWiWiNeedsIdentity(selector))
         return true;

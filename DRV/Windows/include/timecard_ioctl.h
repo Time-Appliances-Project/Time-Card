@@ -162,10 +162,14 @@ typedef struct _TIMECARD_PTM {
 #define TIMECARD_LAYOUT_MSI  1u
 #define TIMECARD_LAYOUT_MSIX 2u
 #define TIMECARD_LAYOUT_ART  3u
+#define TIMECARD_LAYOUT_ADVA_X1 4u
+#define TIMECARD_LAYOUT_ADVA_X2 5u
 #define TIMECARD_BOARD_PROFILE_FB        1u
 #define TIMECARD_BOARD_PROFILE_ART       2u
 #define TIMECARD_BOARD_PROFILE_CELESTICA 3u
 #define TIMECARD_BOARD_PROFILE_WIWI      4u
+#define TIMECARD_BOARD_PROFILE_ADVA_X1   5u
+#define TIMECARD_BOARD_PROFILE_ADVA_X2   6u
 #define TIMECARD_UART_COUNT  4u
 #define TIMECARD_UART_MAX_TRANSFER 256u
 #define TIMECARD_I2C_MAX_TRANSFER 255u
@@ -581,6 +585,9 @@ typedef struct _TIMECARD_PTM {
 #define TIMECARD_PPS_FLAG_FILTER_ERROR         (1u << 3)
 #define TIMECARD_PPS_FLAG_SUPERVISION_ERROR    (1u << 4)
 #define TIMECARD_PPS_FLAG_PULSE_WIDTH_WRITABLE (1u << 5)
+/* Read-only ADVA TS5 snapshot in Reserved[0..4]: enable, event count,
+ * capture count, seconds and nanoseconds. Valid only with this flag. */
+#define TIMECARD_PPS_FLAG_PHC_CAPTURE          (1u << 6)
 #define TIMECARD_PPS_FLAG_CLEAR_ERRORS         (1u << 31)
 
 #define TIMECARD_TIMECODE_FORMAT_IRIG 1u

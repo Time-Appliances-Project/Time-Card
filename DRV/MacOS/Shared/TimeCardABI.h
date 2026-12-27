@@ -40,6 +40,7 @@ enum TimeCardExternalMethod {
     kTimeCardMethodIMUQuery = 22,
     kTimeCardMethodPPSQuery = 23,
     kTimeCardMethodPPSSet = 24,
+    kTimeCardMethodPTMQuery = 25,
     kTimeCardMethodCount
 };
 
@@ -61,7 +62,8 @@ enum TimeCardBoardProfile {
     kTimeCardBoardOroliaART = 3,
     kTimeCardBoardADVA = 4,
     kTimeCardBoardADVAX1 = 5,
-    kTimeCardBoardWiWi = 6
+    kTimeCardBoardWiWi = 6,
+    kTimeCardBoardADVAX2 = 7
 };
 
 enum TimeCardCapability {
@@ -77,7 +79,8 @@ enum TimeCardCapability {
     kTimeCardCapabilityClockSource = 1u << 9,
     kTimeCardCapabilityFrequency = 1u << 10,
     kTimeCardCapabilityIMU = 1u << 11,
-    kTimeCardCapabilityPPS = 1u << 12
+    kTimeCardCapabilityPPS = 1u << 12,
+    kTimeCardCapabilityPTMQuery = 1u << 13
 };
 
 enum TimeCardPPSField {
@@ -87,6 +90,10 @@ enum TimeCardPPSField {
     kTimeCardPPSWidth = 1u << 3,
     kTimeCardPPSDelay = 1u << 4
 };
+typedef struct TimeCardPTMSample {
+    uint64_t cardNS, rootNS, roundTripNS, responderNS;
+} TimeCardPTMSample;
+
 typedef struct TimeCardPPSQuery {
     uint32_t size, core, reserved[2]; /* 1: output/master, 2: input/slave */
 } TimeCardPPSQuery;

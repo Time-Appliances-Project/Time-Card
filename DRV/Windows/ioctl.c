@@ -28,6 +28,18 @@ TimeCardEvtIoDeviceControl(WDFQUEUE queue, WDFREQUEST request,
 
     UNREFERENCED_PARAMETER(outputBufferLength);
 
+    // Qualification profiles expose measurements only. Never forward generic
+    // FPGA, flash, UART, hierarchy, PPS configuration or PHC write requests.
+    if (TIMECARD_IS_ADVA(context) &&
+        ioControlCode != IOCTL_TIMECARD_GET_TIME &&
+        ioControlCode != IOCTL_TIMECARD_GET_INFO &&
+        ioControlCode != IOCTL_TIMECARD_GET_CROSSTIMESTAMP &&
+        ioControlCode != IOCTL_TIMECARD_GET_CAPABILITIES &&
+        ioControlCode != IOCTL_TIMECARD_GET_PTM &&
+        ioControlCode != IOCTL_TIMECARD_PPS_QUERY) {
+        WdfRequestComplete(request, STATUS_NOT_SUPPORTED);
+        return;
+    }
     switch (ioControlCode) {
     case IOCTL_TIMECARD_GET_TIME:
     {

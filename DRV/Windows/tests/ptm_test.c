@@ -26,6 +26,7 @@ typedef struct {
 enum { STATUS_SUCCESS, STATUS_NOT_SUPPORTED, STATUS_DEVICE_NOT_READY,
        STATUS_DATA_ERROR, STATUS_IO_TIMEOUT, STATUS_DEVICE_BUSY };
 #define TIMECARD_BOARD_WIWI 2
+#define TIMECARD_IS_ADVA(c) ((c)->BoardProfile == 5 || (c)->BoardProfile == 6)
 #define PCI_WHICHSPACE_CONFIG 0
 #define NT_SUCCESS(x) ((x) == 0)
 #define KeStallExecutionProcessor(us) ((void)0)
@@ -33,7 +34,7 @@ enum { STATUS_SUCCESS, STATUS_NOT_SUPPORTED, STATUS_DEVICE_NOT_READY,
 #define WdfWaitLockAcquire(l,t) ((void)0)
 #define WdfWaitLockRelease(l) ((void)0)
 #define READ_REGISTER_ULONG(p) (*(p))
-static ULONG config[1024], bar[4096], reads, triggers, delay, frozen;
+static ULONG config[1024], bar[65536], reads, triggers, delay, frozen;
 static ULONG read_config(void *ctx, int type, ULONG *v, ULONG offset, ULONG size)
 {
     (void)ctx; (void)type;
@@ -50,9 +51,10 @@ static NTSTATUS query(int dev, PINTERFACE bus)
     return 0;
 }
 #define WdfFdoQueryForInterface(d,g,b,s,v,x) query(d,b)
+static unsigned expected = 0x3000;
 static void WRITE_REGISTER_ULONG(PULONG p, ULONG value)
 {
-    assert(p == bar + 0x3000 / 4);
+    assert(p == bar + expected / 4);
     p[0] = value & 1;
     p[1] = 0;
     if (value != 3) return;
@@ -93,6 +95,18 @@ int main(void)
     triggers = 0; delay = 200;
     assert(READ() == STATUS_SUCCESS && triggers == 3);
     assert(sample.RootNs == (1ULL << 32) + 3800 && sample.RoundTripNs == 600);
+    expected = 0x30000;
+    for (int board = 5; board <= 6; board++) {
+        ctx.BoardProfile = board;
+        ctx.Bar0Length = expected + 43;
+        triggers = 0;
+        assert(READ() == STATUS_DEVICE_NOT_READY && !triggers);
+        ctx.Bar0Length++;
+        assert(READ() == STATUS_SUCCESS && triggers == 3);
+        assert(sample.RootNs == (1ULL << 32) + 3800);
+    }
+    ctx.BoardProfile = 2;
+    expected = 0x3000;
     assert(sample.CardNs == (2ULL << 32) + 3000 && !bar[0x3000 / 4]);
-    puts("PASS WiWi PTM discovery, disabled path, bounds, timeout, stale exchange, delay and projection");
+    puts("PASS ADVA X1, X2 and WiWi PTM discovery, disabled path, bounds, timeout, stale exchange, delay and projection");
 }

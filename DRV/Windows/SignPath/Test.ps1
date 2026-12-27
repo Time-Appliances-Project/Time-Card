@@ -30,6 +30,18 @@ $temp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 $null = New-Item -Type Directory -Path $temp
 try {
     Assert-SigningPair $pair -Unsigned
+    # Catch stale SignPath configuration during rehearsal, before requesting signatures.
+    [xml]$config = Get-Content -LiteralPath "$PSScriptRoot\artifact-configuration.xml" -Raw
+    $targets = @($config.'artifact-configuration'.'zip-file'.'pe-file')
+    if ($targets.Count -ne 2) { throw 'Expected two SignPath configuration targets' }
+    foreach ($file in (Get-ChildItem -LiteralPath $pair -File)) {
+        $match = @($targets | Where-Object { $_.path -ceq $file.Name })
+        if ($match.Count -ne 1 -or $match[0].'product-name' -cne $file.VersionInfo.ProductName -or
+            $match[0].'product-version' -cne $file.VersionInfo.ProductVersion -or
+            $match[0].'file-version' -cne $file.VersionInfo.FileVersion) {
+            throw "SignPath configuration does not match $($file.Name)"
+        }
+    }
     Copy-Item "$pair\*" $temp
     Assert-SigningPair $temp -Unsigned
     Set-Content "$temp\other.dll" 'unexpected'

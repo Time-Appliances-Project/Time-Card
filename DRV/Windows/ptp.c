@@ -192,7 +192,7 @@ TimeCardGetInfo(PDEVICE_CONTEXT context, TIMECARD_INFO *info)
 
     RtlZeroMemory(info, sizeof(*info));
     info->AbiVersion = TIMECARD_ABI_VERSION;
-    info->DriverVersion = 0x00010034u;
+    info->DriverVersion = 0x00010035u;
     info->Layout = context->Layout;
     info->InterruptMessages = context->InterruptMessages;
     info->BarLength = context->Bar0Length;
@@ -201,7 +201,8 @@ TimeCardGetInfo(PDEVICE_CONTEXT context, TIMECARD_INFO *info)
     WdfWaitLockAcquire(context->RegisterLock, NULL);
     info->ClockVersion = READ_REGISTER_ULONG((PULONG)&context->Regs->Version);
     info->ClockStatus = MAXULONG;
-    if (TimeCardCoreVersionAtLeast(info->ClockVersion, 1u, 2u)) {
+    if (TimeCardCoreVersionAtLeast(info->ClockVersion, 1u, 2u) ||
+        (TIMECARD_IS_ADVA(context) && info->ClockVersion == 0x00010000u)) {
         info->ClockStatus = READ_REGISTER_ULONG(
             (PULONG)&context->Regs->Status);
     }
@@ -214,13 +215,25 @@ TimeCardGetInfo(PDEVICE_CONTEXT context, TIMECARD_INFO *info)
     info->Satellites = MAXULONG;
     if (context->Tod != NULL) {
         info->TodVersion = READ_REGISTER_ULONG((PULONG)&context->Tod->Version);
-        if (TimeCardCoreVersionAtLeast(info->TodVersion, 1u, 2u)) {
+        // X1 image with the open-source ToD 0.2.3 layout. The validity
+        // bits are independent of the PHC's in-sync bit. No UART writes.
+        if (context->BoardProfile == TIMECARD_BOARD_PROFILE_ADVA_X1 &&
+            info->TodVersion == 0x00020003u) {
+            info->TodStatus = READ_REGISTER_ULONG((PULONG)&context->Tod->Status);
+            if ((READ_REGISTER_ULONG((PULONG)&context->Tod->Ctrl) & 0x30000001u) == 0x10000001u) {
+                info->UtcStatus = READ_REGISTER_ULONG((PULONG)&context->Tod->UtcStatus);
+                info->Leap = READ_REGISTER_ULONG((PULONG)&context->Tod->Leap);
+                info->GnssStatus = READ_REGISTER_ULONG((PULONG)&context->Tod->GnssStatus);
+                info->Satellites = READ_REGISTER_ULONG((PULONG)&context->Tod->NumSat);
+            }
+        } else if (!TIMECARD_IS_ADVA(context) &&
+                   TimeCardCoreVersionAtLeast(info->TodVersion, 1u, 2u)) {
             info->TodStatus = READ_REGISTER_ULONG(
                 (PULONG)&context->Tod->Status);
         }
     }
     WdfWaitLockRelease(context->RegisterLock);
-    if (NT_SUCCESS(TimeCardTodQuery(context, &tod))) {
+    if (!TIMECARD_IS_ADVA(context) && NT_SUCCESS(TimeCardTodQuery(context, &tod))) {
         if ((tod.Flags & TIMECARD_TOD_FLAG_UTC_TELEMETRY_VALID) != 0u) {
             info->UtcStatus = tod.UtcStatus;
             info->Leap = (ULONG)tod.TimeToLeapSeconds;

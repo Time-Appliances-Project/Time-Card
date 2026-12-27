@@ -111,6 +111,7 @@ struct TimeCardDeviceSnapshot: Equatable, Sendable {
         case 3: "Orolia/Safran ART"
         case 4: "ADVA Time Card"
         case 5: "ADVA Time Card X1"
+        case 7: "ADVA Time Card X2"
         case 6: "WiWi Time Card (Rev 02)"
         default: "Unknown Time Card"
         }
@@ -238,6 +239,7 @@ struct TimeCardDeviceSnapshot: Equatable, Sendable {
         if supportsClockSource { names.append("Clock source") }
         if supportsFrequency { names.append("Frequency counters") }
         if supportsPPS { names.append("PPS engines") }
+        if supportsPTMQuery { names.append("PTM diagnostics") }
         return names
     }
 
@@ -247,6 +249,9 @@ struct TimeCardDeviceSnapshot: Equatable, Sendable {
 
     var supportsClockSource: Bool { abiVersion >= 10 && capabilities & (1 << 9) != 0 }
     var supportsFrequency: Bool { abiVersion >= 10 && capabilities & (1 << 10) != 0 }
+    var isAdvaTiming: Bool { boardProfile == 5 || boardProfile == 7 }
+    var ppsCores: [UInt32] { boardProfile == 7 ? [2] : [1, 2] }
+    var supportsPTMQuery: Bool { isAdvaTiming && abiVersion >= 12 && capabilities & (1 << 13) != 0 }
     var supportsPPS: Bool { abiVersion >= 12 && capabilities & (1 << 12) != 0 }
 
     var supportsUARTWrite: Bool {
@@ -334,10 +339,16 @@ struct TimeCardPPSState: Equatable, Sendable, Identifiable, Codable {
             if version >= (core == 1 ? 0x01020000 : 0x01030000) { expected |= 2 }
             if core == 2 || version >= 0x01040000 { expected |= 16 }
         }
+        if version == 0x00010000 && validFields != 0 {
+            return validFields == (core == 1 ? 23 : 31) && writableFields == 0 && maximumDelay == 0xffff
+        }
         let writable = expected & ~(core == 1 ? UInt32(2) : 10)
-        return validFields == expected && writableFields == writable &&
+        return validFields == expected && (writableFields == writable || writableFields == 0) &&
             maximumDelay == (expected == 0 ? 0 : (version >= 0x01060000 ? 0x3fffffff : 0xffff))
     }
+}
+struct TimeCardPTMSample: Sendable, Codable {
+    var cardNS: UInt64 = 0, rootNS: UInt64 = 0, roundTripNS: UInt64 = 0, responderNS: UInt64 = 0
 }
 struct TimeCardPPSQueryRaw {
     var size: UInt32 = 16, core: UInt32 = 0, reserved0: UInt32 = 0, reserved1: UInt32 = 0
@@ -2327,6 +2338,18 @@ enum TimeCardClient {
         return output
     }
 
+    static func queryPTM(for descriptor: TimeCardServiceDescriptor) throws -> TimeCardPTMSample {
+        guard MemoryLayout<TimeCardPTMSample>.size == 32 else { throw TimeCardClientError.invalidClientLayout }
+        let connection = try openConnection(for: descriptor, readOnlyCore: true)
+        defer { closeConnection(connection) }
+        try requireTimingCapability(connection: connection, bit: 13)
+        var pair = TimeCardPTMSample()
+        try callOutput(connection: connection, selector: 25, output: &pair)
+        guard pair.cardNS > 0, pair.rootNS > 0, (1...100000).contains(pair.roundTripNS),
+              pair.responderNS <= pair.roundTripNS else { throw TimeCardClientError.invalidClientLayout }
+        return pair
+    }
+
     static func queryPPS(for descriptor: TimeCardServiceDescriptor, core: UInt32) throws -> TimeCardPPSState {
         guard MemoryLayout<TimeCardPPSState>.size == 48, MemoryLayout<TimeCardPPSQueryRaw>.size == 16 else { throw TimeCardClientError.invalidClientLayout }
         guard (1...2).contains(core) else { throw TimeCardClientError.invalidTimingRequest("PPS engine must be 1 or 2.") }
@@ -2357,7 +2380,7 @@ enum TimeCardClient {
         guard localABILayoutIsValid else { throw TimeCardClientError.invalidClientLayout }
         var info = TimeCardInfoRaw()
         try callOutput(connection: connection, selector: 0, output: &info)
-        guard info.abiVersion >= (bit == 12 ? 12 : 10), info.abiVersion <= supportedABIVersion,
+        guard info.abiVersion >= (bit >= 12 ? 12 : 10), info.abiVersion <= supportedABIVersion,
               info.capabilities & (1 << bit) != 0 else {
             throw TimeCardClientError.invalidTimingRequest("Unavailable for this driver or FPGA image. No timing registers were probed.")
         }
