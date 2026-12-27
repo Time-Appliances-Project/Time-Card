@@ -13,7 +13,7 @@ case "$mode" in
   clocks) exec "$SNAP_DESKTOP_RUNTIME/usr/bin/python3.12" "$SNAP/studio/probe.py" "$@" ;;
   tui) exec "$SNAP/bin/timecard-control-center-tui" "$@" ;;
   desktop) set -- "$STUDIO_APP" "$@" ;;
-  timing|hardware|calibration) set -- "$STUDIO_TOOLS" "$mode" "$@" ;;
+  timing|hardware|calibration|console) set -- "$STUDIO_TOOLS" "$mode" "$@" ;;
   *) exit 2 ;;
 esac
 exec "$SNAP/gpu-2404/bin/gpu-2404-provider-wrapper" "$SNAP_DESKTOP_RUNTIME/command-chain/desktop-launch" "$@"

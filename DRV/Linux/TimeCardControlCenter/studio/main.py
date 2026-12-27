@@ -249,6 +249,10 @@ def remote(window, options):
             ]
         else:
             cmd = [os.environ["STUDIO_TOOLS"], mode, "--ssh", address]
+            if mode == "console":
+                cmd.extend(
+                    ["--bridge", "/usr/local/lib/time-card-studio/card_agent.py"]
+                )
             if mode in ("calibration", "hardware"):
                 cmd.extend(["--bridge", path.get_text()])
             if mode == "timing" and control.get_active():
@@ -256,6 +260,7 @@ def remote(window, options):
         subprocess.Popen(cmd)
         window.destroy()
 
+    box.add(button("Linux device console over SSH", lambda: launch("console")))
     box.add(button("Open remote dashboard", lambda: launch("desktop")))
     box.add(button("Open reviewed card controls", lambda: launch("hardware")))
     box.add(button("Calibrate from Windows WiWi GNSS", lambda: launch("calibration")))
@@ -267,22 +272,36 @@ def remote(window, options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("tool", choices=["timing", "calibration", "hardware", "remote"])
+    parser.add_argument(
+        "tool", choices=["timing", "calibration", "hardware", "remote", "console"]
+    )
     parser.add_argument("--ssh")
     parser.add_argument("--bridge", default="")
     parser.add_argument("--csv")
+    parser.add_argument("--demo", action="store_true")
     parser.add_argument("--page", choices=list(PAGES), default="design")
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--control", action="store_true")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
+    import appearance
+
+    appearance.initialize()
     window = Gtk.Window(title="Time Card Studio | " + args.tool.capitalize())
     if os.getenv("STUDIO_ICON"):
         window.set_icon_from_file(os.environ["STUDIO_ICON"])
     window.set_default_size(1280, 800)
     window.connect("destroy", lambda *_: Gtk.main_quit())
-    if args.tool == "calibration":
+    if args.demo and (args.ssh or args.tool != "console"):
+        parser.error("Demo mode is for the local device console only.")
+    if args.tool == "console":
+        if args.ssh and not args.bridge:
+            args.bridge = "/usr/local/lib/time-card-studio/card_agent.py"
+        from console import console
+
+        console(window, args)
+    elif args.tool == "calibration":
         from calibration import calibration
 
         calibration(window, args)

@@ -7,13 +7,24 @@ An external browser is unnecessary.
 
 ## Try the package
 
+The Store beta channel is available from a terminal.
+
+```sh
+sudo snap install time-card-studio --channel=latest/beta
+snap list time-card-studio
+```
+
+Revision 1 is version 0.4.0. The device console and additional periodic output
+settings described below require the 0.5.0 development build.
+See [Windows feature coverage](COVERAGE.md) for the test scope.
+
 For a locally built, unsigned Snap, verify its checksum and install the supplied
 file with snapd. The local install flag skips Store signature verification.
 Strict Snap confinement still applies.
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo snap install --dangerous ./time-card-studio_0.4.0_amd64.snap
+sudo snap install --dangerous ./time-card-studio_0.5.0_amd64.snap
 time-card-studio --mock
 time-card-studio.tui --mock --plain --page timing-io
 time-card-studio.timing --offline
@@ -22,7 +33,7 @@ time-card-studio.timing --offline
 Start `time-card-studio` without options to discover local cards. A machine
 without a Time Card can still use remote access, timing simulations, log analysis
 and compatible NIC hardware clocks. The dashboard mock switch applies to
-the dashboard only. Instrument windows identify their own sources.
+the dashboard and the device console opened from it. Instrument windows identify their own sources.
 
 ## Device access
 
@@ -80,6 +91,56 @@ Time Stick SDK or firmware updater. Linux PHC and PPS operations use the standar
 kernel interfaces. Windows-specific TGPIO setup and driver installation are
 outside the package. A supported TGPIO driver must already provide a PHC.
 
+## Device console in 0.5.0
+
+Open **Device console** in the desktop sidebar, or try the following commands.
+
+```sh
+time-card-studio.console --demo
+time-card-studio.console
+time-card-studio.console --ssh operator@timing-host
+```
+
+For SSH, install the reviewed Python file on the Linux timing host from
+the Linux dashboard source directory. Use Python 3.10 or newer.
+
+```sh
+sudo install -Dm0755 studio/card_agent.py /usr/local/lib/time-card-studio/card_agent.py
+```
+
+The client launches a new agent over SSH using the logged-in account.
+The agent exposes no network port. It never invokes sudo. Grant write access
+only to specific driver attributes the operator may change. The serial
+console always accesses the desktop computer. Do not open a port already
+managed by gpsd, oscillatord or another reader. Check the serial-port Snap
+connection and Unix device permissions.
+
+1. Select a card and inspect the telemetry strip. Click a component to
+   open its controls. Choose a metric, scroll to zoom the sample window,
+   hover for a timestamp, or freeze the plot while sampling continues.
+   CSV and JSON exports contain up to 3,600 readings. A diagnostic ZIP
+   includes telemetry and the review log. Inspect it before sharing.
+2. Double-click a configurable field, review the target and values, and
+   confirm only after checking cabling and clock ownership. Review expires
+   after 90 seconds on the host. A readback mismatch requires inspection.
+   Profiles compare compatible fields one at a time. Outputs, routes and
+   indicators require separate review. There is no automatic rollback.
+3. **Serial & GNSS** accepts a local serial port or a capture up to 4 MiB.
+   Select the correct 8N1 baud rate. UBX NAV-SAT drives the local sky map.
+   Query the desired u-blox RAM setting before editing. Message rates use
+   navigation cycles. Zero disables the message. The SA.53 normally uses
+   57600 baud. Query `device?`, then a specific parameter. Query it again
+   if a change does not return a tagged, verified response. No persistent
+   receiver or oscillator store operation is issued.
+4. **TGPIO & firmware** accepts an increasing `timestamp_ns` column or
+   paired `start_ns,stop_ns` columns in a common clock domain, one cycle
+   per row. Positive cable delay is subtracted from stop minus start.
+   Signed phase wraps to the nearest cycle. For actual PHC pin control
+   open **Clocks & ports** in the timing workspace. For two outputs use the
+   same PHC and period, with independent phase values below that period.
+   An image check validates the wrapper and CRC. It cannot authenticate
+   firmware, determine bitstream compatibility or program the board.
+
 ## Build
 
 From the Linux dashboard directory of a full project checkout, run
@@ -91,4 +152,4 @@ the standalone dashboard and terminal UI.
 
 Run `python3 -B -m unittest discover -s tests` and
 `cargo test --locked --all-features`. Check the final package with
-`review-tools.snap-review ./time-card-studio_0.4.0_amd64.snap` before upload.
+`review-tools.snap-review ./time-card-studio_0.5.0_amd64.snap` before upload.

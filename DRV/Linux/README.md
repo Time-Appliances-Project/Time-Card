@@ -108,8 +108,9 @@ See the [Snap guide](TimeCardControlCenter/packaging/snap/README.md) for the Lin
 dashboard built with Relm4, GTK4, and libadwaita. It shows PHC telemetry,
 TAI-aware system offset, GNSS and clock status, device endpoints, timing I/O,
 FPGA engine status attributes, R4006 sensors and LEDs, common `oscillatord` v1
-telemetry, rolling plots, and a bounded session log. Direct Time Card hardware
-access is read-only and scoped to the selected PCI device; `oscillatord`
+telemetry, rolling plots, and a bounded session log. The dashboard is read-only and scoped to the selected PCI device. The 0.5.0
+Snap adds a separate [device console](TimeCardControlCenter/packaging/snap/README.md#device-console-in-050)
+for reviewed changes on supported hardware. The `oscillatord` display
 remains scoped to its configured endpoint because protocol v1 does not
 identify a card. The built-in simulation mode supports development without
 hardware. Build, packaging, and safety details are in its

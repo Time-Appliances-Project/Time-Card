@@ -2,6 +2,7 @@
 
 Use the [Linux Snap guide](packaging/snap/README.md) for installation,
 clock comparisons, SSH, GNSS calibration, the 3D card and timing experiments.
+See [Windows feature coverage](packaging/snap/COVERAGE.md) for hardware requirements and gaps.
 The Snap combines a Rust GTK4 dashboard, a Ratatui terminal interface and
 desktop instruments. The following instructions cover the standalone Rust
 dashboard and terminal builds.

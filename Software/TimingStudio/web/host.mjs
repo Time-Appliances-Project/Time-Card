@@ -88,7 +88,8 @@ function editor(p = {}) {
       if (input) spec.edge = ["Edge", "rising", ["rising", "falling", "both"]];
       else
         Object.assign(spec, {
-          phase: ["Phase (ns)", 0],
+          period: ["Period (ns, 1 PPS = 1e9)", 1000000000],
+          phase: ["Phase from PHC grid (ns)", 0],
           width: ["Width (ns, 0 = default)", 0],
         });
       msg =

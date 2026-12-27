@@ -228,8 +228,9 @@ def validate(job, inv):
         if role == "PPS input":
             pick("edge", ["rising", "falling", "both"], "rising")
         else:
-            num("phase", 0, 0, 999999999, True)
-            num("width", 0, 0, 999999999, True)
+            num("period", 1000000000, 1000, 10000000000, True)
+            num("phase", 0, 0, args["period"] - 1, True)
+            num("width", 0, 0, args["period"] - 1, True)
     else:
         options = [SYSTEM, *clocks]
         source = pick("source", options)
@@ -626,7 +627,7 @@ def pin_request(fd, nr, fmt, *values, readback=False):
     return struct.unpack(fmt, data)
 
 
-def periodic(fd, channel, epoch, phase, width, enabled):
+def periodic(fd, channel, epoch, phase, width, enabled, period=1000000000):
     # PTP_PEROUT_REQUEST2. Zero period disables only the selected output.
     pin_request(
         fd,
@@ -635,13 +636,11 @@ def periodic(fd, channel, epoch, phase, width, enabled):
         epoch,
         phase,
         0,
-        int(enabled),
-        0,
+        *divmod(period if enabled else 0, 10**9),
         0,
         channel,
         2 if width else 0,
-        0,
-        width,
+        *divmod(width, 10**9),
         0,
     )
 
@@ -673,7 +672,11 @@ def pin_session(job):
         if incoming:
             capture(fd, ch, a["edge"], True)
         else:
-            periodic(fd, ch, clk.now() // 10**9 + 2, a["phase"], a["width"], True)
+            period = a.get("period", 10**9)
+            # Both channels share a PHC epoch grid, even if armed on different cycles.
+            ready = clk.now() + 10**9
+            first = ((ready + period - 1) // period) * period + a["phase"]
+            periodic(fd, ch, *divmod(first, 10**9), a["width"], True, period)
         active = True
         job.emit(state="Listening" if incoming else "Output armed")
         previous = None

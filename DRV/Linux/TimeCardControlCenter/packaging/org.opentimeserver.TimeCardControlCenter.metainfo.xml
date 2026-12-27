@@ -25,6 +25,11 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.5.0" date="2026-12-27">
+      <description>
+        <p>Add a device console with reviewed controls, serial GNSS, telemetry charts, diagnostics and timestamp analysis.</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-27">
       <description>
         <p>Time Card Studio adds a Snap with timing analysis and desktop instruments.</p>

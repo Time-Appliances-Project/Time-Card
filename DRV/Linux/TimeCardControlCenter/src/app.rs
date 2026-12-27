@@ -30,6 +30,19 @@ const OFFSET_HISTORY_CAPACITY: usize = 200;
 const WINDOW_HISTORY_CAPACITY: usize = 60;
 
 pub const APP_CSS: &str = r"
+@keyframes studio-flight {
+  from { transform: translate(0, 0) rotate(0deg) scale(1); }
+  18% { transform: translate(3px, -5px) rotate(-9deg) scale(1.04); }
+  37% { transform: translate(5px, 2px) rotate(6deg) scale(0.91, 0.98); }
+  56% { transform: translate(-2px, 5px) rotate(11deg) scale(0.98); }
+  78% { transform: translate(-4px, -3px) rotate(-5deg) scale(1.05); }
+  to { transform: translate(0, 0) rotate(0deg) scale(1); }
+}
+
+.studio-flight {
+  animation: studio-flight 9s ease-in-out infinite;
+}
+
 window.timecard-window {
   background: #091319;
   color: #e9f3f4;
@@ -650,7 +663,7 @@ impl SimpleComponent for App {
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         root.add_css_class("timecard-window");
-        let widgets = build_ui(&root, &sender);
+        let widgets = build_ui(&root, &sender, config.mock);
 
         let card_worker = CardTelemetryWorker::builder()
             .detach_worker(config.clone())
@@ -982,7 +995,11 @@ impl SimpleComponent for App {
 }
 
 #[allow(clippy::too_many_lines)]
-fn build_ui(root: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> AppWidgets {
+fn build_ui(
+    root: &adw::ApplicationWindow,
+    sender: &ComponentSender<App>,
+    demo: bool,
+) -> AppWidgets {
     let shell = gtk::Box::new(gtk::Orientation::Vertical, 0);
     root.set_content(Some(&shell));
 
@@ -1061,6 +1078,9 @@ fn build_ui(root: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> App
         brand_mark.set_from_file(Some(PathBuf::from(icon)));
     }
     brand_mark.set_pixel_size(52);
+    if gtk::Settings::default().is_some_and(|settings| settings.is_gtk_enable_animations()) {
+        brand_mark.add_css_class("studio-flight");
+    }
     brand.append(&brand_mark);
     let brand_text = gtk::Box::new(gtk::Orientation::Vertical, 0);
     brand_text.append(&left_label("TIME CARD", "brand-title"));
@@ -1103,6 +1123,7 @@ fn build_ui(root: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> App
                 "applications-engineering-symbolic",
             ),
             ("calibration", "Clock calibration", "alarm-symbolic"),
+            ("console", "Device console", "utilities-terminal-symbolic"),
             ("hardware", "Hardware lab", "applications-system-symbolic"),
             ("remote", "Connect to host", "network-server-symbolic"),
         ] {
@@ -1110,7 +1131,12 @@ fn build_ui(root: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> App
             let path = helper.clone();
             let parent = root.downgrade();
             button.connect_clicked(move |_| {
-                match std::process::Command::new(&path).arg(tool).spawn() {
+                let mut cmd = std::process::Command::new(&path);
+                cmd.arg(tool);
+                if demo && tool == "console" {
+                    cmd.arg("--demo");
+                }
+                match cmd.spawn() {
                     Ok(mut child) => {
                         std::thread::spawn(move || {
                             let _ = child.wait();

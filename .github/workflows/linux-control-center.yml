@@ -149,11 +149,17 @@ jobs:
             dbus-x11 \
             desktop-file-utils \
             libadwaita-1-dev \
+            gir1.2-gtk-3.0 \
+            python3-gi \
+            python3-gi-cairo \
             libgtk-4-dev \
             linux-libc-dev \
             pkg-config \
             xauth \
             xvfb
+
+      - name: Test simulated devices and serial receivers in GTK
+        run: xvfb-run -a /usr/bin/python3 -B -m unittest discover -s "$CONTROL_CENTER/tests"
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.93.0

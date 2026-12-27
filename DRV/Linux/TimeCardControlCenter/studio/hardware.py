@@ -85,14 +85,7 @@ def gps_sky():
     raise ValueError("No satellite positions received from gpsd.")
 
 
-def sky():
-    panel = page()
-    area = Gtk.DrawingArea()
-    label = Gtk.Label(label="Waiting for local gpsd", xalign=0)
-    panel.add(label)
-    panel.pack_start(area, True, True, 0)
-    stars = []
-
+def draw_sky(area, stars):
     def draw(widget, ctx):
         w, h = widget.get_allocated_width(), widget.get_allocated_height()
         ctx.translate(w / 2, h / 2)
@@ -127,6 +120,17 @@ def sky():
             ctx.show_text(str(prn))
 
     area.connect("draw", draw)
+
+
+def sky():
+    panel = page()
+    area = Gtk.DrawingArea()
+    label = Gtk.Label(label="Waiting for local gpsd", xalign=0)
+    panel.add(label)
+    panel.pack_start(area, True, True, 0)
+    stars = []
+
+    draw_sky(area, stars)
 
     def display(value, error):
         stars.clear()
