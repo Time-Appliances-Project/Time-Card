@@ -41,6 +41,7 @@ jobs:
           .\tools\test-oscillatord-client.ps1
           .\tools\test-control-center-product.ps1
           .\tools\test-gnss-led.ps1
+          .\tools\test-gnss-calibration.ps1
           .\tools\test-ublox-decoder.ps1
           .\tools\test-ublox-f9t.ps1
           .\tools\test-board-profiles.ps1

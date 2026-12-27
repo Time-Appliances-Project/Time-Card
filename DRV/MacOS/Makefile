@@ -11,6 +11,8 @@ check-remote:
 		App/TimeFlowModels.swift App/RemoteConnectionModels.swift App/RemoteSessionModels.swift App/RemoteSSHTransport.swift App/RemoteCardMonitor.swift \
 		Tests/RemoteConnectionTests.swift -o .build/remote-tests/remote-connection-tests
 	.build/remote-tests/remote-connection-tests
+	xcrun swiftc -parse-as-library -swift-version 5 App/RemoteConnectionModels.swift App/RemoteSSHTransport.swift App/CalibrationSession.swift Tests/CalibrationTests.swift -o .build/remote-tests/calibration-tests
+	.build/remote-tests/calibration-tests
 	xcrun swiftc -parse-as-library -swift-version 5 -D APP_STORE \
 		App/RemoteConnectionModels.swift Tests/RemoteStoreGateTests.swift \
 		-o .build/remote-tests/remote-store-gate-tests

@@ -103,6 +103,11 @@ namespace TimeCardRemote
         public Func<Dictionary<string, object>> Apply;
         public Action Dispose;
     }
+    public interface ICalibrationSession
+    {
+        Dictionary<string, object> CalibrationStatus(bool stop);
+        void EndCalibration();
+    }
     public interface IRemoteHardware
     {
         IList<Dictionary<string, object>> Cards();
@@ -127,6 +132,9 @@ namespace TimeCardRemote
         {
             if (change != null && Stopwatch.GetTimestamp() > expires) Cancel();
             var op = Json.Text(request, "op");
+            var calibration = hardware as ICalibrationSession;
+            if (control && calibration != null && (op == "calibration-status" || op == "calibration-stop"))
+                return calibration.CalibrationStatus(op == "calibration-stop");
             if (op == "cancel") { Cancel(); return Json.Object("cancelled", true); }
             if (op != "snapshot" && op != "prepare" && op != "apply") throw new InvalidDataException("Unknown operation.");
             var cards = hardware.Cards();
@@ -191,7 +199,12 @@ namespace TimeCardRemote
                 var encoded = serializer.Serialize(response);
                 if (Encoding.UTF8.GetByteCount(encoded) >= Json.ResponseLimit) throw new InvalidDataException("Response exceeds limit.");
                 output.WriteLine(encoded);
-            } } finally { session.Cancel(); }
+            } } finally
+            {
+                session.Cancel();
+                var calibration = hardware as ICalibrationSession;
+                if (calibration != null) calibration.EndCalibration();
+            }
         }
     }
 }
