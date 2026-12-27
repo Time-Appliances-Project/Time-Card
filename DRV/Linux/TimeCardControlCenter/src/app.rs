@@ -21,7 +21,7 @@ use crate::{
     AppConfig, LinuxTimeCardBackend, MockTimeCardBackend, Page, TimeCardBackend, TimeCardSnapshot,
 };
 
-const APP_TITLE: &str = "OCP Time Card Control Center";
+const APP_TITLE: &str = "Time Card Studio";
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const OSCILLATORD_TIMEOUT: Duration = Duration::from_secs(1);
 const OSCILLATORD_POLL_TICKS: u8 = 5;
@@ -30,6 +30,19 @@ const OFFSET_HISTORY_CAPACITY: usize = 200;
 const WINDOW_HISTORY_CAPACITY: usize = 60;
 
 pub const APP_CSS: &str = r"
+@keyframes studio-flight {
+  from { transform: translate(0, 0) rotate(0deg) scale(1); }
+  18% { transform: translate(3px, -5px) rotate(-9deg) scale(1.04); }
+  37% { transform: translate(5px, 2px) rotate(6deg) scale(0.91, 0.98); }
+  56% { transform: translate(-2px, 5px) rotate(11deg) scale(0.98); }
+  78% { transform: translate(-4px, -3px) rotate(-5deg) scale(1.05); }
+  to { transform: translate(0, 0) rotate(0deg) scale(1); }
+}
+
+.studio-flight {
+  animation: studio-flight 9s ease-in-out infinite;
+}
+
 window.timecard-window {
   background: #091319;
   color: #e9f3f4;
@@ -650,7 +663,7 @@ impl SimpleComponent for App {
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
         root.add_css_class("timecard-window");
-        let widgets = build_ui(&root, &sender);
+        let widgets = build_ui(&root, &sender, config.mock);
 
         let card_worker = CardTelemetryWorker::builder()
             .detach_worker(config.clone())
@@ -668,7 +681,7 @@ impl SimpleComponent for App {
             SessionLogSeverity::Info,
             "Application",
             "offline",
-            "Control Center session started in read-only mode",
+            "Studio session started in read-only mode",
         );
 
         let mut model = Self {
@@ -982,7 +995,11 @@ impl SimpleComponent for App {
 }
 
 #[allow(clippy::too_many_lines)]
-fn build_ui(root: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> AppWidgets {
+fn build_ui(
+    root: &adw::ApplicationWindow,
+    sender: &ComponentSender<App>,
+    demo: bool,
+) -> AppWidgets {
     let shell = gtk::Box::new(gtk::Orientation::Vertical, 0);
     root.set_content(Some(&shell));
 
@@ -1049,16 +1066,25 @@ fn build_ui(root: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> App
     let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 8);
     sidebar.add_css_class("sidebar");
     sidebar.set_width_request(246);
-    body.set_start_child(Some(&sidebar));
+    let scroller = gtk::ScrolledWindow::new();
+    scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+    scroller.set_child(Some(&sidebar));
+    body.set_start_child(Some(&scroller));
 
     let brand = gtk::Box::new(gtk::Orientation::Horizontal, 11);
     brand.set_margin_bottom(22);
-    let brand_mark = gtk::Label::new(Some("TC"));
-    brand_mark.add_css_class("brand-mark");
+    let brand_mark = gtk::Image::from_icon_name("preferences-system-time-symbolic");
+    if let Some(icon) = std::env::var_os("STUDIO_ICON") {
+        brand_mark.set_from_file(Some(PathBuf::from(icon)));
+    }
+    brand_mark.set_pixel_size(52);
+    if gtk::Settings::default().is_some_and(|settings| settings.is_gtk_enable_animations()) {
+        brand_mark.add_css_class("studio-flight");
+    }
     brand.append(&brand_mark);
     let brand_text = gtk::Box::new(gtk::Orientation::Vertical, 0);
     brand_text.append(&left_label("TIME CARD", "brand-title"));
-    brand_text.append(&left_label("CONTROL CENTER", "eyebrow"));
+    brand_text.append(&left_label("STUDIO", "eyebrow"));
     brand.append(&brand_text);
     sidebar.append(&brand);
     sidebar.append(&left_label("WORKSPACES", "eyebrow"));
@@ -1086,6 +1112,53 @@ fn build_ui(root: &adw::ApplicationWindow, sender: &ComponentSender<App>) -> App
         });
         sidebar.append(&button);
         nav_buttons.push((page, button));
+    }
+
+    if let Some(helper) = std::env::var_os("STUDIO_TOOLS") {
+        sidebar.append(&left_label("INSTRUMENTS", "eyebrow"));
+        for (tool, title, icon) in [
+            (
+                "timing",
+                "Timing workspace",
+                "applications-engineering-symbolic",
+            ),
+            ("calibration", "Clock calibration", "alarm-symbolic"),
+            ("console", "Device console", "utilities-terminal-symbolic"),
+            ("hardware", "Hardware lab", "applications-system-symbolic"),
+            ("remote", "Connect to host", "network-server-symbolic"),
+        ] {
+            let button = nav_button(title, icon);
+            let path = helper.clone();
+            let parent = root.downgrade();
+            button.connect_clicked(move |_| {
+                let mut cmd = std::process::Command::new(&path);
+                cmd.arg(tool);
+                if demo && tool == "console" {
+                    cmd.arg("--demo");
+                }
+                match cmd.spawn() {
+                    Ok(mut child) => {
+                        std::thread::spawn(move || {
+                            let _ = child.wait();
+                        });
+                    }
+                    Err(error) => {
+                        if let Some(window) = parent.upgrade() {
+                            let dialog = gtk::MessageDialog::builder()
+                                .transient_for(&window)
+                                .modal(true)
+                                .text("Unable to start instrument")
+                                .secondary_text(error.to_string())
+                                .buttons(gtk::ButtonsType::Close)
+                                .build();
+                            dialog.connect_response(|dialog, _| dialog.close());
+                            dialog.present();
+                        }
+                    }
+                }
+            });
+            sidebar.append(&button);
+        }
     }
 
     let sidebar_spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);

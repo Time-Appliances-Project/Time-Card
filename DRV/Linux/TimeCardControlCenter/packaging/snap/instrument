@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+export GIO_USE_PROXY_RESOLVER=dummy GIO_USE_NETWORK_MONITOR=base
+exec "$SNAP_DESKTOP_RUNTIME/usr/bin/python3.12" "$SNAP/studio/main.py" "$@"

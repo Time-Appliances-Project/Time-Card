@@ -120,6 +120,26 @@ class Tests(unittest.TestCase):
             self.assertEqual(f.call_args.args[1], 0x40383D0C)
             self.assertEqual(len(f.call_args.args[2]), 56)
 
+    def test_periodic_grid(self):
+        a = dict(role="PPS output", target=self.a, period=1000000, phase=250000)
+        params = e.validate(a, self.inv)
+        for change in (dict(period=0), dict(width=1000000), dict(phase=1000000)):
+            with self.assertRaises(ValueError):
+                e.validate({**a, **change}, self.inv)
+        job = Mock(args=params)
+        job.stop.is_set.return_value = True
+        with patch.object(e, "Clock") as clk, patch.object(
+            e, "pin_request", return_value=(b"", 1, 0)
+        ) as pin:
+            clk.return_value.now.return_value = 4123456000
+            e.pin_session(job)
+            arm = pin.call_args_list[2].args
+            self.assertEqual(arm[3:9], (5, 124250000, 0, 0, 1000000, 0))
+            self.assertEqual(pin.call_args_list[3].args[6:8], (0, 0))
+        with patch.object(e, "pin_request") as pin:
+            e.periodic(7, 0, 8, 0, 1200000000, True, 2500000000)
+            self.assertEqual(pin.call_args.args[6:14], (2, 500000000, 0, 0, 2, 1, 200000000, 0))
+
     def test_pin_cleanup(self):
         job = Mock(
             args=dict(
@@ -130,6 +150,7 @@ class Tests(unittest.TestCase):
         with patch.object(e, "Clock") as clock, patch.object(
             e, "pin_request", return_value=(b"", 1, 0)
         ) as pin:
+            clock.return_value.now.return_value = 1234567890
             e.pin_session(job)
             self.assertEqual(
                 [c.args[1] for c in pin.call_args_list], [15, 16, 12, 12, 16]

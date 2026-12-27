@@ -1,6 +1,6 @@
 [package]
 name = "timecard-control-center"
-version = "0.3.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.93"
 description = "Native Linux control and telemetry center for the OCP Time Card"

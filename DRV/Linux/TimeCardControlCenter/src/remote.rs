@@ -94,13 +94,14 @@ struct Transport {
 }
 impl Transport {
     fn start(host: &str, helper: &str) -> Result<Self, String> {
-        let mut child = Command::new("/usr/bin/ssh")
-            .args(ssh_arguments(host, helper)?)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("Cannot start OpenSSH: {e}"))?;
+        let mut child =
+            Command::new(std::env::var_os("STUDIO_SSH").unwrap_or_else(|| "/usr/bin/ssh".into()))
+                .args(ssh_arguments(host, helper)?)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|e| format!("Cannot start OpenSSH: {e}"))?;
         let mut input = child.stdin.take().ok_or("Missing SSH input")?;
         let output = child.stdout.take().ok_or("Missing SSH output")?;
         let mut errors = child.stderr.take().ok_or("Missing SSH diagnostics")?;

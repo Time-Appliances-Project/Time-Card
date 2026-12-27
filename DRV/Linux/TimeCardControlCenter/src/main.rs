@@ -7,6 +7,7 @@ use timecard_control_center::app::{APP_CSS, App};
 fn main() {
     let config = AppConfig::parse();
     let application = RelmApp::new("org.opentimeserver.TimeCardControlCenter");
+    application.allow_multiple_instances(true);
     adw::StyleManager::default().set_color_scheme(adw::ColorScheme::PreferDark);
     relm4::set_global_css(APP_CSS);
 

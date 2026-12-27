@@ -5,11 +5,17 @@ on:
     paths:
       - "DRV/Linux/TimeCardControlCenter/**"
       - "DRV/Remote/**"
+      - "Software/TimingStudio/**"
+      - "DRV/Models/**"
+      - "DRV/Windows/assets/timecard-app-icon.png"
       - ".github/workflows/linux-control-center.yml"
   pull_request:
     paths:
       - "DRV/Linux/TimeCardControlCenter/**"
       - "DRV/Remote/**"
+      - "Software/TimingStudio/**"
+      - "DRV/Models/**"
+      - "DRV/Windows/assets/timecard-app-icon.png"
       - ".github/workflows/linux-control-center.yml"
 
 permissions:
@@ -39,6 +45,13 @@ jobs:
 
       - name: Test the Linux SSH bridge protocol and ADVA monitoring
         run: python3 -B -m unittest discover -v -s DRV/Remote/Tests
+
+      - name: Test Linux Studio clock fitting, calibration and timing workspace
+        run: |
+          python3 -B -m unittest discover -s "$CONTROL_CENTER/tests"
+          cd Software/TimingStudio
+          python3 -B -m unittest discover -s tests
+          node --test tests/*.test.mjs
 
       - name: Check formatting
         run: cargo fmt --manifest-path "$CONTROL_CENTER/Cargo.toml" --all -- --check
@@ -136,11 +149,17 @@ jobs:
             dbus-x11 \
             desktop-file-utils \
             libadwaita-1-dev \
+            gir1.2-gtk-3.0 \
+            python3-gi \
+            python3-gi-cairo \
             libgtk-4-dev \
             linux-libc-dev \
             pkg-config \
             xauth \
             xvfb
+
+      - name: Test simulated devices and serial receivers in GTK
+        run: xvfb-run -a /usr/bin/python3 -B -m unittest discover -s "$CONTROL_CENTER/tests"
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.93.0
@@ -219,3 +238,21 @@ jobs:
           target/release/timecard-control-center
           --mock
           --quit-after 1500
+
+  linux-snap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the strictly confined Linux Snap
+        working-directory: DRV/Linux/TimeCardControlCenter
+        run: |
+          bash packaging/snap/build.sh
+          sha256sum time-card-studio_*_amd64.snap > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: time-card-studio-linux-amd64
+          path: |
+            DRV/Linux/TimeCardControlCenter/time-card-studio_*_amd64.snap
+            DRV/Linux/TimeCardControlCenter/SHA256SUMS
+          if-no-files-found: error

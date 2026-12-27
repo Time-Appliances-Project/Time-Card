@@ -1,0 +1,77 @@
+name: time-card-studio
+title: Time Card Studio
+version: '0.5.0'
+base: core24
+architectures: [amd64]
+summary: Monitor Time Cards and analyze precision clocks, GNSS and PTP
+description: |
+  Explore Time Card telemetry, compare clock drift, design timing networks
+  and analyze servo behavior. Use the built-in simulator without hardware
+  or connect to a supported timing host over SSH. Includes a terminal UI.
+  Hardware visibility depends on kernel drivers and device permissions.
+  See the Linux guide for optional interfaces and host setup.
+license: MIT
+grade: stable
+confinement: strict
+apps:
+  time-card-studio:
+    command: bin/launch desktop
+    plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, network-bind, home, hardware-observe, ptp, ssh-keys, serial-port]
+  console:
+    command: bin/launch console
+    plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, home, hardware-observe, ptp, ssh-keys, serial-port]
+  clocks:
+    command: bin/launch clocks
+    plugs: [ptp, hardware-observe]
+  tui:
+    command: bin/launch tui
+    plugs: [network, home, hardware-observe, ptp, ssh-keys]
+  timing:
+    command: bin/launch timing
+    plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, network-bind, home, hardware-observe, ptp, ssh-keys]
+  calibration:
+    command: bin/launch calibration
+    plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, home, hardware-observe, ptp, ssh-keys]
+  hardware:
+    command: bin/launch hardware
+    plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, home, hardware-observe, ptp, ssh-keys]
+environment:
+  SNAP_DESKTOP_RUNTIME: $SNAP/gnome-platform
+  GTK_USE_PORTAL: '1'
+  PATH: $SNAP/bin:$PATH
+plugs:
+  gpu-2404:
+    interface: content
+    target: $SNAP/gpu-2404
+    default-provider: mesa-2404
+  desktop:
+    mount-host-font-cache: false
+  gtk-3-themes:
+    interface: content
+    target: $SNAP/data-dir/themes
+    default-provider: gtk-common-themes
+  icon-themes:
+    interface: content
+    target: $SNAP/data-dir/icons
+    default-provider: gtk-common-themes
+  sound-themes:
+    interface: content
+    target: $SNAP/data-dir/sounds
+    default-provider: gtk-common-themes
+  gnome-46-2404:
+    interface: content
+    target: $SNAP/gnome-platform
+    default-provider: gnome-46-2404
+layout:
+  /usr/share/libdrm:
+    bind: $SNAP/gpu-2404/libdrm
+  /usr/share/drirc.d:
+    symlink: $SNAP/gpu-2404/drirc.d
+  /usr/share/X11/XErrorDB:
+    symlink: $SNAP/gpu-2404/X11/XErrorDB
+  /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1:
+    bind: $SNAP/gnome-platform/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1
+  /usr/lib/x86_64-linux-gnu/libproxy:
+    bind: $SNAP/gnome-platform/usr/lib/x86_64-linux-gnu/libproxy
+  /usr/share/xml/iso-codes:
+    bind: $SNAP/gnome-platform/usr/share/xml/iso-codes

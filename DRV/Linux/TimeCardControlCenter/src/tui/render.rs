@@ -207,7 +207,7 @@ fn header_lines(state: &TuiState) -> Vec<StyledLine> {
     vec![
         StyledLine::new(
             format!(
-                "TIME CARD CONTROL CENTER | {} | updated {updated}{busy}",
+                "TIME CARD STUDIO | {} | updated {updated}{busy}",
                 state.page.title()
             ),
             Tone::Heading,
