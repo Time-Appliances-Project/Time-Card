@@ -84,7 +84,7 @@ namespace TimeCardControlCenter
         private bool IsWiWi { get { return activeDevice != null && activeDevice.BoardName == "WiWi Time Card"; } }
         private bool CanSampleGnssLed()
         {
-            return !ubloxRefreshing && uartMonitorCancellation == null &&
+            return !calibrating && !ubloxRefreshing && uartMonitorCancellation == null &&
                 (nativeDisciplineEngine == null || !nativeDisciplineEngine.IsRunning) &&
                 !deviceSwitching && !criticalConfigurationWrite && !flashUpdating;
         }

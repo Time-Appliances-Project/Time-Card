@@ -72,6 +72,7 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </ApplicationDefinition>
+    <Page Include="CalibrationWindow.xaml"><Generator>MSBuild:Compile</Generator></Page>
     <Page Include="MainWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -137,6 +138,8 @@
     <Compile Include="OscillatordClient.cs" />
     <Compile Include="Sa53Client.cs" />
     <Compile Include="TimeCardClient.cs" />
+    <Compile Include="GnssCalibration.cs" />
+    <Compile Include="CalibrationWindow.cs" />
     <Compile Include="TimeCardDeviceSelection.cs" />
     <Compile Include="GnssLed.cs" />
     <Compile Include="MainWindow.Sky.cs" />

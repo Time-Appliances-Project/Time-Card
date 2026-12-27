@@ -825,7 +825,7 @@
                                  <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <StackPanel>
-                                <TextBlock Text="GNSS &amp; TIME-OF-DAY" Style="{StaticResource Eyebrow}" />
+                                <DockPanel><Button Content="Clock calibration" DockPanel.Dock="Right" Click="OpenCalibration"/><TextBlock Text="GNSS &amp; TIME-OF-DAY" Style="{StaticResource Eyebrow}" VerticalAlignment="Center"/></DockPanel>
                                 <TextBlock Text="Receiver health &amp; timing telemetry" Style="{StaticResource PageTitle}" Margin="0,5,0,4" />
                                 <TextBlock Text="Decoded satellite and fix information from the Time-of-Day engine, with direct receiver access."
                                            Foreground="{DynamicResource MutedBrush}" />

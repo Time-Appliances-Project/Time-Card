@@ -7,6 +7,8 @@ using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using TimeCardRemote;
 
 [assembly: AssemblyTitle("Time Card Remote Bridge")]
@@ -16,7 +18,7 @@ using TimeCardRemote;
 [assembly: AssemblyFileVersion("1.54.1.0")]
 namespace TimeCardControlCenter
 {
-    internal sealed class WindowsRemoteHardware : IRemoteHardware
+    internal sealed class WindowsRemoteHardware : IRemoteHardware, ICalibrationSession
     {
         private static readonly string[] Sources = { "None", "Time-of-Day / GNSS", "IRIG-B", "External PPS", "PTP", "RTC", "DCF77" };
         private static string Id(string path)
@@ -77,7 +79,7 @@ namespace TimeCardControlCenter
                 if (editableSma) actions.Add("sma");
                 if (counters.Count > 0) { capabilities.Add("Frequency"); actions.Add("frequency"); }
                 if (standard) { capabilities.Add("clock-source"); actions.Add("source"); }
-                return Json.Object("platform", "windows", "bridge_build", 1, "features", new[] { "cross-platform-v1" },
+                return Json.Object("platform", "windows", "bridge_build", 1, "features", new[] { "cross-platform-v1", "gnss-calibration-v1" },
                     "adva", s.IsAdva ? Json.Object("model", c.BoardName,
                         "pci_id", c.BoardProfile == 5 ? "ad5a:0410" : "ad5a:0420",
                         "ptm", Json.Object("state", s.AdvaPtm), "pps", Json.Object("state", s.AdvaPps)) : null,
@@ -115,8 +117,52 @@ namespace TimeCardControlCenter
             var s = card.GetSmaConnector(channel);
             return s.Direction + ":" + s.Function.ToString(CultureInfo.InvariantCulture);
         }
+        private CancellationTokenSource stop;
+        private Task worker;
+        private volatile CalibrationReport progress;
+
+        public Dictionary<string,object> CalibrationStatus(bool cancel)
+        {
+            if (worker == null) throw new InvalidOperationException("No calibration in this session.");
+            if (cancel) stop.Cancel();
+            if (worker.IsFaulted) throw worker.Exception.GetBaseException();
+            return Json.Object("report",progress,"cancelled",worker.IsCanceled);
+        }
+        public void EndCalibration()
+        {
+            if (worker == null) return;
+            stop.Cancel();
+            try { worker.GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) { }
+            finally { stop.Dispose(); }
+        }
+        private RemoteChange ReviewCalibration(TimeCardDeviceDescriptor reference, string[] args)
+        {
+            if (worker != null || args.Length != 3 || reference.BoardName != "WiWi Time Card" ||
+                (args[2] != "keep" && args[2] != "115200"))
+                throw new ArgumentException("Select WiWi and start a new calibration session.");
+            var target = args[0]=="none" ? null : Find(args[0]);
+            if (target != null && target.BoardName != "ADVA Time Card X1")
+                throw new ArgumentException("PTM target must be ADVA X1.");
+            int duration = (int)Number(args,1,300);
+            var test = new GnssCalibration(reference.DevicePath,target == null ? null : target.DevicePath,
+                duration,args[2]=="115200");
+            return new RemoteChange {
+                Summary = "Measure GNSS1 PPS for " + duration + " seconds",
+                Detail = reference.DisplayName + (target==null ? "" : " + " + target.DisplayName) +
+                    ". Temporarily enable idle GNSS1 capture and consume receiver data." +
+                    (args[2]=="115200" ? " Leave host UART at 115200 baud." : "") + " No clock writes.",
+                Apply = () => {
+                    stop = new CancellationTokenSource();
+                    worker = Task.Run(()=>test.Run(stop.Token,r=>progress=r),stop.Token);
+                    return Json.Object("started",true);
+                }
+            };
+        }
         public RemoteChange Prepare(string service, string action, string[] args)
         {
+            if (action=="gnss-calibration") return ReviewCalibration(Find(service),args);
+            if (worker != null && !worker.IsCompleted) throw new InvalidOperationException("Calibration is active.");
             var descriptor = Find(service); uint channel = 0, value; SmaDirection direction = SmaDirection.Input;
             if (action == "source" && args.Length == 1) value = Number(args, 0, 6);
             else if (action == "frequency" && args.Length == 2) { channel = Number(args, 0, 4); value = Number(args, 1, 255); }

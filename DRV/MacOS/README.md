@@ -1,5 +1,7 @@
 # Time Card Studio for macOS
 
+[GNSS clock calibration and drift diagnostics](../GNSS-Calibration.md) compare WiWi GNSS1 PPS, X1 PTM, Windows and the optional TGPIO counter on a Windows timing host.
+
 **Time Card Studio 0.2.0, build 98** is a universal development build for
 macOS 14 or later. A fully configured installation uses one app,
 `/Applications/Time Card Studio.app`, for local cards, remote cards and timing

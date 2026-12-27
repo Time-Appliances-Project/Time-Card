@@ -1,5 +1,7 @@
 # Time Card Studio
 
+[GNSS clock calibration and drift diagnostics](../../GNSS-Calibration.md) compare WiWi GNSS1 PPS, X1 PTM, Windows and the optional TGPIO counter on a Windows timing host.
+
 Windows application author: Ahmad Byagowi
 
 [Code signing policy](../../../CODE_SIGNING.md)

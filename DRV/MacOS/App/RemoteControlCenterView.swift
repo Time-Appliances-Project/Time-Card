@@ -86,6 +86,7 @@ struct RemoteConnectionBar: View {
 struct RemoteControlCenterView: View {
     @EnvironmentObject private var remote: RemoteCardMonitor
     let page: ControlCenterPage
+    @State private var showCalibration = false
     @State private var action: RemoteAction?
     @State private var importedProfile: RemoteJSON?
     @State private var fileMessage = ""
@@ -103,6 +104,17 @@ struct RemoteControlCenterView: View {
                 } else {
                 header
                 RemoteSessionBanner()
+                if (page == .gnss || page == .timeSync) && remote.isWindowsHost && RemoteConnectionPreferences.available {
+                    HStack {
+                        Label("GNSS clock calibration", systemImage: "waveform.path.ecg").font(.headline)
+                        Spacer()
+                        Button("Compare clocks…") { remote.pauseSky(); showCalibration = true }
+                            .disabled(remote.sessionActive || remote.busy || remote.editing || !remote.allowControl || remote.host.isEmpty)
+                    }
+                    .sheet(isPresented: $showCalibration) {
+                        CalibrationView(endpoint: .init(host: remote.host, bridge: remote.bridge))
+                    }
+                }
                 if !remote.errorMessage.isEmpty {
                     Label(remote.errorMessage, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout).foregroundStyle(.orange).textSelection(.enabled)
