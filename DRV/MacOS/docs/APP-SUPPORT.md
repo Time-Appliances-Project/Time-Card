@@ -1,18 +1,18 @@
 # Time Card Studio support
 
-Time Card Studio is a free, native macOS app for Time Card hardware
-diagnostics and configuration. Brought to you by Ahmad Byagowi.
+Use Time Card Studio on iPhone and iPad to monitor clocks and analyze
+recordings. The Mac app supports Time Card diagnostics and configuration.
 
 ## Contact
 
-Email [ahmadexp@gmail.com](mailto:ahmadexp@gmail.com) for help with the macOS app
+Email [ahmadexp@gmail.com](mailto:ahmadexp@gmail.com) for help with the app
 or questions about privacy. Use a subject such as **Time Card Studio
 support** and describe the issue and what you expected to happen.
 
 Useful details include:
 
-- App version and build from About Time Card Studio.
-- macOS version and Mac model.
+- App version and build, if available.
+- Operating system version and device model.
 - Time Card variant, FPGA firmware version and attached peripheral model.
 - Steps to reproduce the issue and the exact error message.
 
@@ -22,7 +22,25 @@ coordinates, hardware serial numbers and private serial messages. A support
 bundle is saved locally and is not automatically sent to anyone. Redact details
 you do not want to share. Avoid posting private diagnostics in public issues.
 
-## Requirements and troubleshooting
+## iPhone and iPad
+
+Requires iOS or iPadOS 17 or later. Open **Clocks** or **Sky** to explore
+simulated readings in Demo. Compare controllers in **Servo lab**. To study
+your own data, import a CSV or classic Ethernet capture in **Logbook**.
+Touch and hold a saved trace to delete it.
+
+For live readings, follow the [gateway setup guide](../../iOS/README.md).
+Run the read-only gateway on a trusted Mac or Linux computer, then choose
+**Connect** and **Pair gateway**. Allow Local Network access when asked.
+Keep your pairing code private. The mobile app does not change host clocks.
+
+If live readings stop, check that the gateway is running and reachable,
+that Local Network access is enabled in Settings and that polling is
+active in the foreground. After a certificate or code rotation, choose
+**Forget pairing** and pair again with the new code. A Live badge
+indicates fresh data. Check the receiver separately for a GNSS lock.
+
+## Mac requirements and troubleshooting
 
 The app requires macOS 14 or later. Hardware functions need a compatible Time
 Card, an appropriate PCIe connection and approval of the Time Card system

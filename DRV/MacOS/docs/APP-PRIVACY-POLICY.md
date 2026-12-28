@@ -1,11 +1,34 @@
 # Time Card Studio privacy policy
 
-Effective September 7, 2026.
+Effective December 27, 2026.
 
-Time Card Studio is a free macOS application. This policy describes
-the native macOS app and its included Time Card driver.
+This policy covers Time Card Studio on iPhone, iPad and Mac, including
+the Mac driver. No account is required. The app has no advertising,
+cross-app tracking, usage analytics or custom crash upload service.
 
-## Local hardware information
+## iPhone and iPad
+
+Demo mode and Servo lab use simulated data. Logbook processes imported
+CSV files and packet captures on the device. Saved traces and packet
+summaries stay in the app's Documents folder and may be included in
+device backups according to your settings. Touch and hold a saved trace
+in Logbook to delete it. Deleting a trace leaves the original file and
+any copies you have shared in place.
+
+Live monitoring is optional. When you pair a gateway, the app verifies
+its certificate and sends authenticated requests over HTTPS to that
+gateway. The gateway can see your network address and receives the access
+token. The app displays the returned clock, host and receiver readings.
+These requests and readings do not go to the app developer. Use a gateway
+you trust. Its operator controls access and any logging on that host.
+
+The app saves the pairing code in this device's Keychain and can reconnect
+on launch. Polling pauses in the background. Switching to Demo stops the
+connection but retains the saved code. Use **Connect** and **Forget pairing**
+to remove it. Rotate the code on the gateway to revoke access for all
+devices using that code. Never share the code with support.
+
+## Mac hardware and local files
 
 Time Card Studio reads information from Time Card hardware, attached
 GNSS receivers, atomic clocks, motion sensors and serial devices to provide
@@ -13,12 +36,10 @@ the functions you use. This may include precise GNSS coordinates, device serial
 numbers, timing measurements, sensor readings and the contents of serial
 messages. The app processes this information on your Mac.
 
-The app does not require a user account and does not include advertising,
-cross-app tracking, usage analytics or a custom automatic crash-upload service.
-It does not automatically send your hardware readings or imported files to
+The Mac app does not automatically send your hardware readings or imported files to
 the developer or a remote service.
 
-## Saved settings and files
+### Mac settings and files
 
 The app saves preferences and configuration profiles locally. In the App Store
 configuration, its private settings and profile library reside in the app's
