@@ -1,6 +1,8 @@
 # Time Card
 
-[Time Card Studio](#time-card-studio) · [Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) · [Windows code signing policy](CODE_SIGNING.md)
+[Time Card Studio](#time-card-studio) · [App Store](https://apps.apple.com/app/time-card-studio/id6809677829) · [Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) · [Windows code signing policy](CODE_SIGNING.md)
+
+[![Download on the App Store](https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg)](https://apps.apple.com/app/time-card-studio/id6809677829)
 
 #### Spec revision № 1.0
 Time Card is the heart of the [Open Time Server](http://www.opentimeserver.com) Project.
@@ -193,7 +195,7 @@ where the hardware is installed.
 | Use a Linux desktop or terminal | See the [Linux Snap preview](DRV/Linux/TimeCardControlCenter/packaging/snap/README.md) for local and remote cards, PTP, clock comparisons and timing analysis. |
 | Use a Mac | See the [macOS guide](DRV/MacOS/README.md) for local DriverKit access, remote cards and timing experiments in one app. |
 | Connect to a card on another computer | Choose [Remote Time Card](DRV/Remote/README.md) and use the host’s SSH helper. Start with read-only access. |
-| Monitor from an iPhone or iPad | Build the [SwiftUI companion](DRV/iOS/README.md) for iOS or iPadOS 17 or later. Try Demo or pair a read-only gateway to view live clocks and GNSS data. |
+| Monitor from an iPhone or iPad | Download [Time Card Studio from the App Store](https://apps.apple.com/app/time-card-studio/id6809677829) for iOS or iPadOS 17 or later. Try Demo or [pair a read-only gateway](DRV/iOS/README.md#connect-a-real-host) to view live clocks and GNSS data. |
 
 This development branch contains the mobile
 app, the two-sided desktop model and the integrated timing workspace. Check the
