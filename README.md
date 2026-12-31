@@ -2,7 +2,7 @@
 
 [Time Card Studio](#time-card-studio) · [App Store](https://apps.apple.com/app/time-card-studio/id6809677829) · [Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) · [Windows code signing policy](CODE_SIGNING.md)
 
-<a href="https://apps.apple.com/app/time-card-studio/id6809677829"><img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" alt="Download on the App Store" height="40"></a> &nbsp; <a href="https://apps.microsoft.com/detail/9NQJ789T89VQ"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Download from the Microsoft Store" height="40"></a>
+<a href="https://apps.apple.com/app/time-card-studio/id6809677829"><img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" alt="Download on the App Store" height="40"></a> &nbsp; <a href="https://apps.microsoft.com/detail/9NQJ789T89VQ"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Download from the Microsoft Store" height="40"></a> &nbsp; <a href="https://snapcraft.io/time-card-studio"><img src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg" alt="Get it from the Snap Store" height="40"></a>
 
 #### Spec revision № 1.0
 Time Card is the heart of the [Open Time Server](http://www.opentimeserver.com) Project.
