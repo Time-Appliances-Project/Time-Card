@@ -2,10 +2,10 @@
 
 [Time Card Studio](#time-card-studio) · [App Store](https://apps.apple.com/app/time-card-studio/id6809677829) · [Microsoft Store](https://apps.microsoft.com/detail/9NQJ789T89VQ) · [Windows code signing policy](CODE_SIGNING.md)
 
-<p>
-  <a href="https://apps.apple.com/app/time-card-studio/id6809677829"><img src="images/store-badges/app-store.svg" alt="Download on the App Store" width="176" height="62"></a> &nbsp;
-  <a href="https://apps.microsoft.com/detail/9NQJ789T89VQ"><img src="images/store-badges/microsoft-store.svg" alt="Download from the Microsoft Store" width="176" height="62"></a> &nbsp;
-  <a href="https://snapcraft.io/time-card-studio"><img src="images/store-badges/snap-store.svg" alt="Get it from the Snap Store" width="176" height="62"></a>
+<p align="center">
+  <a href="https://apps.apple.com/app/time-card-studio/id6809677829"><img width="144" height="48" align="middle" alt="Download Time Card Studio on the App Store" src="https://toolbox.marketingtools.apple.com/api/badges/download-on-the-app-store/black/en-us?size=250x83" /></a>&nbsp;&nbsp;
+  <a href="https://apps.microsoft.com/detail/9NQJ789T89VQ"><img width="133" height="48" align="middle" alt="Get Time Card Studio from the Microsoft Store" src="https://developer.microsoft.com/en-us/store/badges/images/English_get-it-from-MS.png" /></a>&nbsp;&nbsp;
+  <a href="https://snapcraft.io/time-card-studio"><img width="162" height="48" align="middle" alt="Get Time Card Studio from the Snap Store" src="images/store-badges/snap-store-link.svg" /></a>
 </p>
 
 #### Spec revision № 1.0
