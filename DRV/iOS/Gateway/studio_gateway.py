@@ -18,6 +18,8 @@ import sys
 import threading
 import time
 
+WINDOWS_STUDIO_BRIDGE = r'C:\Program Files\Time Card Studio\Remote Bridge\TimeCardRemoteBridge.exe'
+
 # Sent with the fixed PHC probe only when the gateway operator enables --imu.
 LINUX_IMU = r"""
 import math, pathlib, re
@@ -187,9 +189,14 @@ def supports_motion(card):
             and isinstance(features, list) and 'imu-read-v1' in features
             and isinstance(capabilities, list) and 'Fused IMU' in capabilities)
 
-def windows(host, bridge, imu=False):
-    if not re.fullmatch(r'[a-zA-Z0-9_:.\\/-]+', bridge):
-        raise ValueError('Use a bridge alias or path without spaces')
+def windows(host, bridge, imu=False, service=None):
+    # Only quote the known Studio executable. Do not accept arbitrary shell arguments.
+    if bridge.replace('/', '\\').casefold() == WINDOWS_STUDIO_BRIDGE.casefold():
+        bridge = '"' + WINDOWS_STUDIO_BRIDGE + '"'
+    elif not re.fullmatch(r'[a-zA-Z0-9_:.\\/-]+', bridge):
+        raise ValueError('Use the installed Studio bridge or an alias or path without spaces')
+    if service is not None and not re.fullmatch(r'[0-9]{1,20}', service):
+        raise ValueError('Use the numeric Windows card service ID')
     def snapshot(service=None):
         request = {'op':'snapshot'}
         if service is not None:
@@ -198,10 +205,16 @@ def windows(host, bridge, imu=False):
         if response.get('protocol') != 1 or not response.get('ok'):
             raise ValueError('Remote bridge error')
         return response['data']
-    data = snapshot()
+    data = snapshot(service)
+    cards = data['cards']
+    if service is not None:
+        # Do not expose or sample another card if the selected one disappears.
+        cards = [item for item in cards if item.get('id') == service]
+        if data.get('service') != service or len(cards) != 1:
+            return []
     result = []
     motion_deadline = time.monotonic() + 4
-    for item in data['cards'][:8]:
+    for item in cards[:8]:
         if not item.get('accessible'):
             continue
         d = data if data.get('service') == item['id'] else snapshot(item['id'])
@@ -240,7 +253,7 @@ def collect(opt):
             cmd = ('sudo -n ' if opt.sudo else '') + 'python3 -I -B -'
             jobs['Linux'] = pool.submit(run, opt.linux, cmd, (LINUX_IMU if opt.imu else '') + PROBE)
         if opt.windows:
-            jobs['Windows'] = pool.submit(windows, opt.windows, opt.bridge, opt.imu)
+            jobs['Windows'] = pool.submit(windows, opt.windows, opt.bridge, opt.imu, opt.windows_service)
         for label, job in jobs.items():
             try:
                 clocks = job.result()
@@ -283,6 +296,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--linux')
     p.add_argument('--windows')
+    p.add_argument('--windows-service', help='Only read this Windows card (numeric service ID without pci-)')
     p.add_argument('--imu', action='store_true', help='Include supported Time Card motion reports')
     p.add_argument('--bridge', default='TimeCardRemoteBridge.exe')
     p.add_argument('--sudo', action='store_true', help='Run the fixed Linux read probe through sudo -n')
@@ -295,6 +309,8 @@ def main():
     opt = p.parse_args()
     if not opt.linux and not opt.windows and not opt.nmea:
         p.error('Choose a timing host or receiver')
+    if opt.windows_service is not None and (not opt.windows or not re.fullmatch(r'[0-9]{1,20}', opt.windows_service)):
+        p.error('--windows-service needs --windows and a numeric card ID without pci-')
     address = ipaddress.IPv4Address(opt.bind)
     if address.is_unspecified or not (address.is_loopback or address.is_private) or address.is_multicast:
         p.error('Use a specific loopback or private interface')

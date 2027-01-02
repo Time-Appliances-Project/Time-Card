@@ -33,12 +33,21 @@ python3 Gateway/studio_gateway.py --linux timing-host --windows card-host --chec
 python3 Gateway/studio_gateway.py --linux timing-host --windows card-host
 ```
 
-Use either source or both. The Linux account needs read access to the PHC devices. Prefer a host account in its clock-reader group. The optional `--sudo` flag runs the fixed measurement probe via noninteractive sudo on an already authorized lab machine. Do not grant a general sudo rule for Python. Windows requires the [Time Card remote bridge](../Remote/README.md) in read-only mode. Its SSH alias must resolve the bridge executable. Use `--bridge` for an alternate path without spaces.
+Use either source or both. The Linux account needs read access to the PHC devices. Prefer a host account in its clock-reader group. The optional `--sudo` flag runs the fixed measurement probe via noninteractive sudo on an already authorized lab machine. Do not grant a general sudo rule for Python. Windows requires the [Time Card remote bridge](../Remote/README.md) in read-only mode. Its SSH alias must resolve the bridge executable. Use `--bridge` for the installed Studio bridge shown below or an alternate path without spaces.
 
 For card motion, add `--imu` to the gateway command. For example, run `python3 Gateway/studio_gateway.py --linux timing-host --imu --check` and look for an `imu` object on the expected clock. Keep `--imu` and omit `--check` when starting the gateway. This enables read-only sensor queries with each new snapshot, even when the app is on another tab. Without the flag, the gateway skips sensor queries.
 
 - Linux requires one readable BNO055 or BNO08x IIO sensor on the same PCI card as the PHC, with a scalar-first (W, X, Y, Z) `in_rot_quaternion_raw`. Vector channels need their scale attributes.
 - Windows requires a read-only bridge advertising both `imu-read-v1` and `Fused IMU`. Older bridges still provide clock readings. The gateway does not start or configure IMU reporting.
+
+If the Windows executable on PATH only returns clock data, use the IMU-capable Studio bridge explicitly:
+
+```sh
+python3 Gateway/studio_gateway.py --windows card-host --imu --check \
+  --bridge 'C:\Program Files\Time Card Studio\Remote Bridge\TimeCardRemoteBridge.exe'
+```
+
+On a multi-card host, find the clock with the expected name and IMU. For example, if its ID is `pci-12345`, add `--windows-service 12345` to the command to request only that card. The gateway will not substitute another Windows card if the chosen card becomes unavailable.
 
 For a physical device, add `--bind` followed by the gateway computer’s specific private IPv4 address. Keep both devices on a trusted local network. The default is loopback only. Use `--port` to change port 9462. The service needs no Internet-facing port forwarding.
 
