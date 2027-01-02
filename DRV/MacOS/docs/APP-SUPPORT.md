@@ -29,10 +29,14 @@ simulated readings in Demo. Compare controllers in **Servo lab**. To study
 your own data, import a CSV or classic Ethernet capture in **Logbook**.
 Touch and hold a saved trace to delete it.
 
-In builds with **Clocks > 3D & IMU**, choose **This iPhone** or **This iPad**
-to try the model with the device's own sensors. To see a physical card's
-motion, start the gateway with `--imu`, choose **Time Card** and select
-its clock. If the card shows **NO DATA**, check the supported sensors
+In **Clocks > 3D & IMU**, tilt your iPhone to move the model. Without a
+gateway, **This iPhone** is the default even when the clocks are in Demo.
+Use the **Motion** menu to try **Simulated card** or, on iPad, to switch
+from simulated motion to **This iPad**.
+
+With a gateway connected, the view starts on **Time Card**. Start the
+gateway with `--imu` and select the clock for your card.
+If the card shows **NO DATA**, check the supported sensors
 and bridge requirements in the [setup guide](../../iOS/README.md#3d-card-and-imu).
 
 For live readings, follow the [gateway setup guide](../../iOS/README.md).
