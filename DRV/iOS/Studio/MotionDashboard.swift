@@ -30,7 +30,7 @@ struct MotionDashboard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("Motion", systemImage: "gyroscope").font(.title3.bold())
+                Label("IMU source", systemImage: "gyroscope").font(.headline)
                 Spacer()
                 Menu {
                     Button(model.connected ? "Time Card" : "Simulated card") {
@@ -54,7 +54,7 @@ struct MotionDashboard: View {
                     }
                 } label: {
                     HStack {
-                        Text(model.device.map { "\($0.name) · \($0.id)" } ?? "Select clock")
+                        Text(model.device.map { model.snapshot.direct ? $0.name : "\($0.name) · \($0.id)" } ?? "Select clock")
                         Spacer()
                         Image(systemName: "chevron.up.chevron.down")
                     }.font(.subheadline)
@@ -62,7 +62,7 @@ struct MotionDashboard: View {
             }
             if source == .card {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let stale = model.status != "Live" || !IMUReading.isRecent(
+                    let stale = model.paused || model.status != "Live" || !IMUReading.isRecent(
                         received: model.receipt, now: context.date, interval: model.interval)
                     instruments(stale ? nil : model.device?.imu, stale: stale)
                 }
@@ -95,9 +95,18 @@ struct MotionDashboard: View {
                 Text(reading?.chip ?? "Reference pose").font(.subheadline.bold())
                 Spacer()
                 Text(model.paused ? "PAUSED" : stale ? "STALE" : reading == nil ? "NO DATA" :
-                     source == .demo ? "DEMO" : source == .device ? "ON DEVICE" : "CARD")
+                     source == .demo ? "SIMULATED" : source == .device ? "ON DEVICE" : "LIVE CARD")
                     .font(.caption2.bold()).tracking(1)
                     .foregroundStyle(source == .demo || stale || model.paused || reading == nil ? Color.amber : Color.mintSignal)
+            }
+            if source == .card {
+                Label("\(model.snapshot.direct ? "Direct" : model.receipt == nil ? "Host" : "Via gateway") · \(model.address ?? "")",
+                      systemImage: "desktopcomputer").monospacedDigit().font(.footnote).foregroundStyle(Color.aqua)
+            } else if useDevice {
+                Label("Source: this \(deviceName)’s sensors", systemImage: "gyroscope")
+                    .font(.footnote).foregroundStyle(Color.aqua)
+            } else {
+                Label("Simulated motion", systemImage: "cube").font(.footnote).foregroundStyle(Color.amber)
             }
             BoardOrbit(reading: reading, relative: useDevice)
                 .id(source.rawValue + (source == .card ? model.selection : ""))
@@ -113,7 +122,7 @@ struct MotionDashboard: View {
         }
         Text(source == .device ? "Motion is measured by this \(deviceName) and stays on this device. Reset centers the model at the current pose." :
              source == .demo ? "Simulated motion. Choose This \(deviceName) to use its sensors." :
-             "Gateway samples from the selected clock. Values use the sensor axes.")
+             "Time Card samples use the sensor axes. Refresh delay: \(model.interval) s.")
             .font(.footnote).foregroundStyle(Color.quiet)
     }
 

@@ -130,22 +130,121 @@ struct RecordingView:View {
 struct Connections:View {
     @Environment(Monitor.self) private var model
     @Binding var pairing:Bool
+    let active: Bool
+    let showCard: () -> Void
+    @State private var discovery = CardDiscovery()
+    @State private var verifying = false
+    @State private var problem: String?
+    @State private var selectedHost: String?
+    @State private var verification: Task<Void, Never>?
+
+    private var saved: Pairing? { Pairing.saved().flatMap { try? Pairing($0) } }
+    private var target: String? {
+        let hosts = discovery.hints.hosts
+        if let selectedHost, hosts.contains(selectedHost) { return selectedHost }
+        return hosts.count == 1 ? hosts.first : nil
+    }
+
+    private func pasteAndConnect(_ values: [String]) {
+        guard !verifying, let text = values.first else { return }
+        let host = target
+        verifying = true
+        problem = nil
+        verification = Task {
+            defer { verifying = false }
+            do {
+                let config = try await Pairing.verified(text, direct: true, for: host)
+                try Task.checkCancellation()
+                try Pairing.save(text)
+                model.connect(config)
+                showCard()
+            } catch {
+                if !Task.isCancelled {
+                    problem = (error as? StudioIssue)?.errorDescription ??
+                        "Could not reach the card. Check Wi-Fi, Local Network access and the PC’s allowed phone address."
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var nearby: some View {
+        let hosts = discovery.hints.hosts
+        let saved = saved
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Direct Time Card", systemImage: "dot.radiowaves.left.and.right").font(.headline)
+            if hosts.isEmpty {
+                HStack(spacing: 10) {
+                    if !discovery.unavailable { ProgressView().controlSize(.small) }
+                    Text(discovery.unavailable ? "Discovery unavailable. Check Wi-Fi and Local Network access." :
+                        "Looking for Time Cards on Wi-Fi…").font(.subheadline)
+                }.foregroundStyle(Color.quiet)
+            }
+            ForEach(hosts, id: \.self) { host in
+                Button {
+                    selectedHost = host
+                    problem = nil
+                } label: {
+                    HStack {
+                        Image(systemName: "desktopcomputer")
+                        Text(host).monospacedDigit()
+                        Spacer()
+                        if target == host { Image(systemName: "checkmark.circle.fill") }
+                    }.padding(10).background(Color.ink, in: RoundedRectangle(cornerRadius: 12))
+                }.accessibilityAddTraits(target == host ? .isSelected : [])
+            }
+            if let host = target, let saved, saved.matchesDirectHost(host) {
+                Button {
+                    model.connect(saved)
+                    showCard()
+                } label: {
+                    Label("Connect to \(host)", systemImage: "link").frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent).foregroundStyle(Color.ink)
+            }
+            if verifying {
+                ProgressView("Verifying card…")
+            } else if hosts.count > 1 && target == nil {
+                Text("Select a PC to pair.").font(.callout)
+            } else {
+                Divider()
+                Text("Paste & Connect").font(.subheadline.bold())
+                Text("Copy the private pairing code from your PC, then tap Paste to verify and save it. Discovery is optional.")
+                    .font(.footnote).foregroundStyle(Color.quiet)
+                PasteButton(payloadType: String.self, onPaste: pasteAndConnect)
+                    .buttonBorderShape(.capsule).foregroundStyle(Color.ink)
+                    .accessibilityLabel("Paste and connect")
+            }
+            if let problem { Text(problem).font(.footnote).foregroundStyle(Color.amber) }
+        }.panel().disabled(verifying)
+    }
+
     var body:some View {
         @Bindable var model=model
+        nearby.task(id: active) {
+            guard active else { return }
+            discovery.start()
+            defer { discovery.stop() }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                discovery.tick()
+            }
+        }
+        .onDisappear { verification?.cancel() }
+        .onChange(of: pairing) { _, showing in
+            if showing { verification?.cancel() }
+        }
         VStack(alignment:.leading,spacing:14) {
-            Label("Timing gateway",systemImage:"lock.shield").font(.headline)
+            Label(model.snapshot.direct ? "Direct connection" : "Timing gateway",systemImage:"lock.shield").font(.headline)
             Text(model.address ?? "Demo • simulated instruments").font(.title3.monospacedDigit())
-            Text("A read-only connection brings clock measurements to this device. SSH keys stay on your gateway.").foregroundStyle(Color.quiet).font(.callout)
-            Button { pairing=true } label: { Label("Pair gateway",systemImage:"link").frame(maxWidth:.infinity) }
-                .buttonStyle(.borderedProminent).foregroundStyle(Color.ink)
+            Button { pairing=true } label: { Label("Enter pairing code manually",systemImage:"keyboard").frame(maxWidth:.infinity) }
+                .buttonStyle(.bordered)
             if model.connected { Button("Switch to demo") { model.demo() } }
             if let saved=Pairing.saved(),let config=try? Pairing(saved) {
-                Button("Reconnect to saved gateway") { model.connect(config) }
+                Button("Reconnect to \(config.address.host ?? "saved host")") { model.connect(config); showCard() }
                 Button("Forget pairing",role:.destructive) {
                     do { try Pairing.forget(); model.demo() } catch { model.issue=error.localizedDescription }
                 }
             }
-        }.panel()
+        }.panel().disabled(verifying)
         VStack(alignment:.leading,spacing:12) {
             Text("Monitoring").font(.headline)
             Stepper("Refresh delay   \(model.interval) s",value:$model.interval,in:1...60)
@@ -156,7 +255,8 @@ struct Connections:View {
         }.panel()
         VStack(alignment:.leading,spacing:8) {
             Text("Time Card Studio").font(.headline)
-            Text("Time Appliances Project   •   1.0").foregroundStyle(Color.aqua)
+            let info = Bundle.main.infoDictionary
+            Text("Version \(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))").foregroundStyle(Color.aqua)
             Text("With thanks to ISPCS, Wi-Wi Stamp and OCP TAP.").font(.caption).foregroundStyle(Color.quiet)
             Link("Setup guide",destination:URL(string:"https://github.com/Time-Appliances-Project/Time-Card/tree/master/DRV/iOS")!)
             Link("Privacy policy",destination:URL(string:"https://github.com/Time-Appliances-Project/Time-Card/blob/master/DRV/MacOS/docs/APP-PRIVACY-POLICY.md")!)
@@ -186,8 +286,7 @@ struct PairView:View {
                     Task {
                         defer { checking=false }
                         do {
-                            let config=try Pairing(text)
-                            _ = try await PinnedSession(config).fetch()
+                            let config=try await Pairing.verified(text)
                             try Pairing.save(text)
                             model.connect(config)
                             dismiss()

@@ -23,6 +23,12 @@ const clockFrame = `{"protocol":1,"ok":true,"data":{"service":"8","platform":"wi
 const imuFrame = `{"protocol":1,"ok":true,"data":{"service":"8","chip":"BNO08x",
 "quaternion":[0,0,0,1],"linear":[1,2,3],"calibration":2}}`
 
+func TestDiscoveryHint(t *testing.T) {
+	if string(discoveryHint(net.ParseIP("10.0.0.8"))) != "TimeCardStudio/1 10.0.0.8" {
+		t.Fatal("expected just the protocol and bound host")
+	}
+}
+
 func TestPinnedCard(t *testing.T) {
 	row, err := decodeReport([]byte(clockFrame+"\n"+imuFrame), "8")
 	if err != nil || row["id"] != "pci-8" || row["phase"] != int64(17) {

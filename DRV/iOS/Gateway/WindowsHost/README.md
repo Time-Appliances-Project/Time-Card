@@ -1,6 +1,6 @@
 # Direct Time Card monitoring on Windows
 
-Run this helper on the Windows PC containing the Time Card. It serves one card's clock and IMU readings to Time Card Studio on iPhone or iPad over HTTPS. No other computer needs to stay awake. The existing **Pair gateway** screen accepts this connection. The Python gateway remains available for multiple clocks, other hosts and receiver data.
+Run this helper on the Windows PC containing the Time Card. It serves one card's clock and IMU readings to Time Card Studio on iPhone or iPad over HTTPS. No other computer needs to stay awake. The Python gateway remains available for multiple clocks, other hosts and receiver data.
 
 ## Build and check
 
@@ -36,9 +36,11 @@ $phone = '10.0.0.7'
 
 1. Use a trusted network where the phone can reach the PC. If required, allow inbound TCP 9462 for this executable on the PC's specific interface and address, only from the phone's Wi-Fi IPv4 address. Do not forward the port to the internet.
 2. Keep `identity.json` private on the PC. Transfer only the contents of `pairing.txt` privately to the phone. It contains the server address, certificate fingerprint and a bearer token. Never share or commit either file.
-3. In Time Card Studio, choose **Connect > Pair gateway**. Paste the complete code, confirm the PC address and tap **Verify and connect**. Allow Local Network access if prompted. This replaces the saved pairing on that device.
-4. Open **Clocks > 3D & IMU** and check **Time Card**, the board name, chip and **CARD** indicator. Refresh delay is in **Connect**. Measurements are snapshots, not a high-rate stream.
+3. In Time Card Studio, open **Connect** on Wi-Fi. Select your PC if there are multiple cards. Tap **Paste** under **Paste & Connect** with the complete private code on the clipboard. Allow Local Network access if prompted. Only a successful verification replaces the saved pairing. To override discovery, use **Enter pairing code manually**, then **Verify and connect**.
+4. Check **Clocks > 3D & IMU** for **Time Card**, the board name, chip, **LIVE CARD** and **Direct** with the PC address. Refresh delay is in **Connect**. Measurements are snapshots, not a high-rate stream.
 5. For a foreground launch, stop with Ctrl+C. To restart after a reboot, repeat just the last command from the same directory. If you use an on-demand Task Scheduler task, start that task instead. If the phone address changes, update both the client argument and the matching firewall rule.
+
+Every three seconds the helper sends a UDP notice on port 9463 to each configured phone IP. It contains only `TimeCardStudio/1` and the PC's private IPv4 address. No broadcast, inbound UDP rule on the PC, credentials or sensor readings are involved. The notice is not proof of identity. The app only connects using a trusted code. If routing blocks discovery, Paste still works without a notice as long as HTTPS is reachable.
 
 The server binds to one private IPv4 address. Only authenticated `GET /v1/snapshot` requests from configured clients trigger reads, with a one-second cache. Selection and IMU reads run in the same local bridge process. A missing or mismatched card does not fall back to another card. A missing motion report leaves the clock visible without an old pose. No SSH connection, remote command execution or clock controls are exposed.
 

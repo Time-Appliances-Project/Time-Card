@@ -12,9 +12,9 @@ The SwiftUI companion displays clocks, receiver data and optional Time Card moti
 
 ## 3D card and IMU
 
-Open **Clocks > 3D & IMU**. With no gateway connected, the model starts with **This iPhone** on iPhone and **Simulated card** on iPad. With a gateway connected, it starts with **Time Card** on both devices. The **Demo clocks** badge describes the clocks, not the motion source.
+Open **Clocks > 3D & IMU**. Without a connection, the model starts with **This iPhone** on iPhone and **Simulated card** on iPad. With a connection, it starts with **Time Card** on both devices. The **Clocks** badge describes timing, not motion. **LIVE CARD** requires a recent reading from the selected card. Check the host under the chip for **Direct** (current Windows helper) or **Via gateway** (relay or legacy host).
 
-Use the menu beside **Motion** to change the source:
+Use **IMU source** to change the source:
 
 - **This iPhone** or **This iPad** uses the device's motion sensors, even without a gateway. Allow motion access if asked. Tilt the device to move the model. The app keeps these readings on the device and stops sampling when paused, when you leave the view or when the app is in the background.
 - **Simulated card** runs offline in Demo. Choose it to preview the model in the iPhone simulator or without motion sensors. Reduce Motion keeps the demo still.
@@ -25,6 +25,8 @@ Drag to rotate the view, pinch to zoom or tap **Flip** to inspect the other side
 ## Connect a real host
 
 For a direct connection to one card on Windows, run the [Windows mobile host](Gateway/WindowsHost/README.md) on the PC that contains the card. The phone connects to that PC over HTTPS. No Mac or SSH relay is needed.
+
+Open **Connect** on Wi-Fi. The Windows helper announces its private address to configured phones only. Select the PC if several appear. Copy its private pairing code using a trusted transfer, then tap **Paste** under **Paste & Connect**. Allow Local Network access if asked. A successful pairing opens **3D & IMU** and reconnects on launch. Discovery is optional: if no PC appears you can still use Paste. Use **Enter pairing code manually** for a different host. The app verifies the pinned certificate and a snapshot before replacing the saved pairing.
 
 For a gateway combining multiple hosts, run the Python gateway on a trusted Mac or Linux host with Python 3.10+, OpenSSH and OpenSSL 3 on PATH. Use SSH aliases that already work in batch mode with verified host keys. SSH private keys remain on that computer. The gateway caches the most recent snapshot for one second.
 
@@ -54,7 +56,7 @@ On a multi-card host, find the clock with the expected name and IMU. For example
 For a physical device, add `--bind` followed by the gateway computer’s specific private IPv4 address. Keep both devices on a trusted local network. The default is loopback only. Use `--port` to change port 9462. The service needs no Internet-facing port forwarding.
 
 1. In the gateway terminal, copy the contents of the private pairing file. On macOS use `pbcopy < ~/.timecard-mobile/pairing.txt`.
-2. On the phone or tablet, select **Connect**, then **Pair gateway**. Paste the entire code and tap **Verify and connect**. Allow local network access. Keep the gateway running while you monitor.
+2. On the phone or tablet, select **Connect**, then **Enter pairing code manually**. Paste the entire code and tap **Verify and connect**. Allow local network access. Keep the gateway running while you monitor.
 3. A green Live badge indicates current gateway data. It is independent of hardware lock. Offline values are historical. Pausing, closing or backgrounding the app suspends polling. Switching gateways clears in-memory history.
 4. Use **Forget pairing** to delete the saved Keychain item. Stop the gateway with Control-C. Restart with `--rotate` to invalidate a shared code or renew the 180-day certificate. Pair again after rotating.
 
@@ -73,7 +75,7 @@ Treat the code as a credential. Anyone with that code and network access to the 
 ```sh
 mkdir -p .build
 python3 -B Tests/test_gateway.py
-xcrun swiftc -parse-as-library Studio/Link.swift Studio/Telemetry.swift Studio/Measurements.swift Studio/IMUReading.swift ../MacOS/App/MotionModels.swift Tests/Checks.swift -o .build/checks
+xcrun swiftc -parse-as-library Studio/Link.swift Studio/CardDiscovery.swift Studio/Telemetry.swift Studio/Measurements.swift Studio/IMUReading.swift ../MacOS/App/MotionModels.swift Tests/Checks.swift -o .build/checks
 .build/checks
 xcodebuild -project TimeCardStudio.xcodeproj -scheme TimeCardStudio -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/sim CODE_SIGNING_ALLOWED=NO build
 ```

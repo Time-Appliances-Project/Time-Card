@@ -31,7 +31,7 @@ Touch and hold a saved trace to delete it.
 
 In **Clocks > 3D & IMU**, tilt your iPhone to move the model. Without a
 gateway, **This iPhone** is the default even when the clocks are in Demo.
-Use the **Motion** menu to try **Simulated card** or, on iPad, to switch
+Use the **IMU source** menu to try **Simulated card** or, on iPad, to switch
 from simulated motion to **This iPad**.
 
 With a gateway connected, the view starts on **Time Card**. Start the
@@ -40,8 +40,11 @@ If the card shows **NO DATA**, check the supported sensors
 and bridge requirements in the [setup guide](../../iOS/README.md#3d-card-and-imu).
 
 For live readings, follow the [gateway setup guide](../../iOS/README.md).
-Run the read-only gateway on a trusted Mac or Linux computer, then choose
-**Connect** and **Pair gateway**. Allow Local Network access when asked.
+For a Windows PC with the direct helper, open **Connect** on Wi-Fi,
+copy the trusted PC's private pairing code, and tap **Paste** under
+**Paste & Connect**. Check for **LIVE CARD** and **Direct** with the PC's
+address. For a Mac or Linux gateway, use **Connect** and **Enter pairing
+code manually**. Allow Local Network access when asked.
 Keep your pairing code private. The mobile app does not change host clocks.
 
 If live readings stop, check that the gateway is running and reachable,
