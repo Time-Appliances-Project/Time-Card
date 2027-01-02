@@ -24,7 +24,9 @@ Drag to rotate the view, pinch to zoom or tap **Flip** to inspect the other side
 
 ## Connect a real host
 
-Run the gateway on a trusted Mac or Linux host with Python 3.10+, OpenSSH and OpenSSL 3 on PATH. Use SSH aliases that already work in batch mode with verified host keys. SSH private keys remain on that computer. The gateway caches the most recent snapshot for one second.
+For a direct connection to one card on Windows, run the [Windows mobile host](Gateway/WindowsHost/README.md) on the PC that contains the card. The phone connects to that PC over HTTPS. No Mac or SSH relay is needed.
+
+For a gateway combining multiple hosts, run the Python gateway on a trusted Mac or Linux host with Python 3.10+, OpenSSH and OpenSSL 3 on PATH. Use SSH aliases that already work in batch mode with verified host keys. SSH private keys remain on that computer. The gateway caches the most recent snapshot for one second.
 
 For a local simulator test, run these commands from this directory.
 

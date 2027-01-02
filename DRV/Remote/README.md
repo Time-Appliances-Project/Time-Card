@@ -11,9 +11,10 @@ Choose a different connection when the data source changes.
 
 - For Linux network interfaces, PTP roles and clock comparisons, use
   [Timing host](../../Software/TimingStudio/native/README.md) in the desktop preview.
-- For read-only iPhone or iPad monitoring, pair the
-  [mobile gateway](../iOS/README.md#connect-a-real-host).
-  SSH credentials stay on the gateway computer.
+- For read-only iPhone or iPad monitoring, connect directly to the
+  [Windows mobile host](../iOS/Gateway/WindowsHost/README.md) for one card,
+  or pair the [multi-host gateway](../iOS/README.md#connect-a-real-host).
+  The phone needs no SSH credentials.
 
 See [ADVA X1 and X2 monitoring](../ADVA.md) for driver requirements,
 read-only Linux snapshots and PCI identification before driver installation.
