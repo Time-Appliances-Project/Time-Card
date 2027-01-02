@@ -29,6 +29,12 @@ simulated readings in Demo. Compare controllers in **Servo lab**. To study
 your own data, import a CSV or classic Ethernet capture in **Logbook**.
 Touch and hold a saved trace to delete it.
 
+In builds with **Clocks > 3D & IMU**, choose **This iPhone** or **This iPad**
+to try the model with the device's own sensors. To see a physical card's
+motion, start the gateway with `--imu`, choose **Time Card** and select
+its clock. If the card shows **NO DATA**, check the supported sensors
+and bridge requirements in the [setup guide](../../iOS/README.md#3d-card-and-imu).
+
 For live readings, follow the [gateway setup guide](../../iOS/README.md).
 Run the read-only gateway on a trusted Mac or Linux computer, then choose
 **Connect** and **Pair gateway**. Allow Local Network access when asked.

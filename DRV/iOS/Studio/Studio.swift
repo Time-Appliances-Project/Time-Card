@@ -54,6 +54,7 @@ struct StudioView: View {
     @State private var message: String?
     @State private var showingAlarms = false
     @State private var window = 60
+    @State private var showMotion = false
     var body: some View {
         @Bindable var model=model
         Group {
@@ -98,6 +99,7 @@ struct StudioView: View {
         #if DEBUG && targetEnvironment(simulator)
         .onAppear {
             if let p = Page.allCases.first(where:{ProcessInfo.processInfo.arguments.contains("-"+$0.rawValue)}) { page=p }
+            if ProcessInfo.processInfo.arguments.contains("-IMU") { showMotion = true }
         }
         #endif
     }
@@ -109,7 +111,8 @@ struct StudioView: View {
                     Button { pairing=true } label: {
                         HStack(spacing:7) {
                             Circle().fill(model.status == "Live" && !model.paused ? Color.mintSignal : .amber).frame(width:8,height:8)
-                            Text(model.paused ? "Paused" : model.status).fontWeight(.semibold)
+                            Text(model.paused ? "Paused" : (p == .clocks && showMotion ? "\(model.status) clocks" : model.status))
+                                .fontWeight(.semibold)
                             if let host=model.address { Text(host).lineLimit(1) }
                             Image(systemName:"chevron.down").font(.caption2)
                         }.font(.caption).foregroundStyle(Color.white).padding(.horizontal,12).padding(.vertical,8)
@@ -133,7 +136,17 @@ struct StudioView: View {
                     Label(warning,systemImage:"exclamationmark.triangle").font(.callout).foregroundStyle(Color.amber)
                 }
                 switch p {
-                case .clocks: clocks
+                case .clocks:
+                    Picker("Clock view", selection: $showMotion) {
+                        Text("Timing").tag(false)
+                        Text("3D & IMU").tag(true)
+                    }.pickerStyle(.segmented)
+                    if showMotion {
+                        MotionDashboard(active: page == .clocks && scene == .active && !pairing && !showingAlarms)
+                            .id(model.revision)
+                    } else {
+                        clocks
+                    }
                 case .sky: SkyView()
                 case .lab: ServoLab()
                 case .logs: Logbook()

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import SceneKit
 import SwiftUI
 
@@ -33,16 +37,20 @@ enum CardModel {
             let material = SCNMaterial()
             if id < 2 {
                 let file = folder.appendingPathComponent(id == 0 ? "TimeCardFront.jpg" : "TimeCardBack.jpg")
+                #if os(macOS)
                 guard let photo = NSImage(contentsOf: file) else { throw invalid }
+                #else
+                guard let photo = UIImage(contentsOfFile: file.path) else { throw invalid }
+                #endif
                 material.diffuse.contents = photo
                 material.diffuse.mipFilter = .linear
                 material.diffuse.maxAnisotropy = 8
                 material.lightingModel = .constant
             } else {
-                material.diffuse.contents = NSColor(srgbRed: CGFloat(id >> 16 & 255)/255,
+                material.diffuse.contents = CGColor(srgbRed: CGFloat(id >> 16 & 255)/255,
                     green: CGFloat(id >> 8 & 255)/255, blue: CGFloat(id & 255)/255, alpha: 1)
                 material.lightingModel = .blinn
-                material.specular.contents = NSColor(white: 0.26, alpha: 1)
+                material.specular.contents = CGColor(gray: 0.26, alpha: 1)
             }
             mesh.materials = [material]
             card.addChildNode(SCNNode(geometry: mesh))
@@ -76,6 +84,7 @@ enum CardModel {
     }
 }
 
+#if os(macOS)
 struct CardViewport: NSViewRepresentable {
     let rotation: simd_quatd
     let aspect: Double
@@ -108,6 +117,8 @@ struct CardViewport: NSViewRepresentable {
         SCNTransaction.commit()
     }
 }
+
+#endif
 
 extension CardModel {
     // Orthographic scale is the half-height in SceneKit. Keep the bracket and

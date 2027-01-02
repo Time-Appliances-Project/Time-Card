@@ -158,7 +158,8 @@ struct Connections:View {
             Text("Time Card Studio").font(.headline)
             Text("Time Appliances Project   •   1.0").foregroundStyle(Color.aqua)
             Text("With thanks to ISPCS, Wi-Wi Stamp and OCP TAP.").font(.caption).foregroundStyle(Color.quiet)
-            Link("Setup guide",destination:URL(string:"https://github.com/Time-Appliances-Project/Time-Card/tree/studio/timing-workbench/DRV/iOS")!)
+            Link("Setup guide",destination:URL(string:"https://github.com/Time-Appliances-Project/Time-Card/tree/master/DRV/iOS")!)
+            Link("Privacy policy",destination:URL(string:"https://github.com/Time-Appliances-Project/Time-Card/blob/master/DRV/MacOS/docs/APP-PRIVACY-POLICY.md")!)
         }.panel()
     }
 }
