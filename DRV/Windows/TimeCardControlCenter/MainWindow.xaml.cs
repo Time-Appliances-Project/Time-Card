@@ -7858,6 +7858,7 @@ namespace TimeCardControlCenter
 
 #if STUDIO_TIMING
         private TimingWorkspace timingWorkspace;
+#endif
 
         private void OpenTimeStick_Click(object sender, RoutedEventArgs e)
         {
@@ -7886,7 +7887,7 @@ namespace TimeCardControlCenter
                 MessageBox.Show(this, error.Message, "Time Stick", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
-#endif
+
         private void ShowPage(string name)
         {
             if (OverviewPage == null)
