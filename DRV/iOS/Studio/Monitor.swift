@@ -102,7 +102,7 @@ final class Monitor {
             alarms.insert("Gateway clock changed. History restarted.", at:0)
         }
         snapshot = data
-        if selection.isEmpty { selection = data.clocks.first?.id ?? "" }
+        if selection.isEmpty { selection = (data.clocks.first { $0.imu != nil } ?? data.clocks.first)?.id ?? "" }
         receipt = Date()
         let time = Date.now.formatted(date:.omitted,time:.standard)
         for item in data.clocks {

@@ -1,7 +1,46 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import Foundation
+import Network
 import simd
 @main struct Checks {
+    static func checkDiscovery() throws {
+        let now = ContinuousClock.now
+        var hints = CardHints()
+        func notice(_ host: String) -> Data { Data("TimeCardStudio/1 \(host)".utf8) }
+        let hint = notice("10.0.0.8")
+        let source = IPv4Address("10.0.0.8")!
+        for ip in ["127.0.0.1", "172.32.0.1", "192.169.1.2", "169.254.10.8", "224.0.0.1"] {
+            hints.receive(hint, from: IPv4Address(ip)!, now: now)
+            hints.receive(notice(ip), from: source, now: now)
+        }
+        hints.receive(notice("10.0.0.8:22"), from: source, now: now)
+        hints.receive(notice("10.0.0.8\0"), from: source, now: now)
+        hints.receive(Data("TimeCardStudio/1/other".utf8), from: source, now: now)
+        precondition(hints.hosts.isEmpty)
+        hints.receive(hint, from: source, now: now)
+        hints.receive(notice("172.16.0.3"), from: source, now: now)
+        hints.receive(notice("192.168.0.2"), from: source, now: now)
+        hints.receive(hint, from: source, now: now.advanced(by: .seconds(6)))
+        precondition(hints.hosts == ["10.0.0.8", "172.16.0.3", "192.168.0.2"])
+        hints.expire(at: now.advanced(by: .seconds(12)))
+        precondition(hints.hosts == ["10.0.0.8"])
+        hints.expire(at: now.advanced(by: .seconds(18)))
+        precondition(hints.hosts.isEmpty)
+        let code = "https://10.0.0.8:9462/v1/snapshot#" + String(repeating: "b", count: 64)
+            + "." + String(repeating: "x", count: 43)
+        let paired = try Pairing(code)
+        precondition(paired.matchesDirectHost("10.0.0.8") && !paired.matchesDirectHost("10.0.0.9"))
+        let other = try Pairing(code.replacingOccurrences(of: ":9462", with: ":9463"))
+        precondition(!other.matchesDirectHost("10.0.0.8"))
+        var snapshot = Snapshot.demo(at: 1800000000)
+        precondition(!snapshot.direct)
+        snapshot.transport = "direct"
+        let data = try JSONEncoder().encode(snapshot)
+        let decoded = try JSONDecoder().decode(Snapshot.self, from: data).checked()
+        precondition(decoded.direct)
+        print("PASS private discovery, deduplication, expiry, pairing match and direct transport")
+    }
+
     static func checkIMU() throws {
         precondition(IMUSource.initial(connected: false, isPhone: true) == .device)
         precondition(IMUSource.initial(connected: false, isPhone: false) == .demo)
@@ -36,6 +75,7 @@ import simd
     }
 
     static func main() throws {
+        try checkDiscovery()
         try checkIMU()
         let sample = try Snapshot.demo(at:1800000000).checked()
         precondition(sample.clocks.count == 4 && sample.satellites.count == 23)

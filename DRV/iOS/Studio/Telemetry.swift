@@ -43,6 +43,8 @@ struct Snapshot: Codable {
     let clocks: [DeviceClock]
     let satellites: [Satellite]
     let warnings: [String]
+    var transport: String? = nil
+    var direct: Bool { transport == "direct" }
 
     func checked() throws -> Self {
         guard version == 1, clocks.count <= 64, satellites.count <= 128,

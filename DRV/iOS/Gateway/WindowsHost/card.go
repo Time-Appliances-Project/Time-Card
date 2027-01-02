@@ -153,6 +153,6 @@ func snapshot(ctx context.Context, service string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(map[string]any{"version": 1, "sampled": float64(time.Now().UnixMilli()) / 1000,
+	return json.Marshal(map[string]any{"version": 1, "transport": "direct", "sampled": float64(time.Now().UnixMilli()) / 1000,
 		"clocks": []any{row}, "satellites": []any{}, "warnings": []string{}})
 }

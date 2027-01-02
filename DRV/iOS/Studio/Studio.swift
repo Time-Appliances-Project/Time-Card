@@ -111,9 +111,9 @@ struct StudioView: View {
                     Button { pairing=true } label: {
                         HStack(spacing:7) {
                             Circle().fill(model.status == "Live" && !model.paused ? Color.mintSignal : .amber).frame(width:8,height:8)
-                            Text(model.paused ? "Paused" : (p == .clocks && showMotion ? "\(model.status) clocks" : model.status))
+                            Text(model.paused ? "Paused" : (p == .clocks && showMotion ? "Clocks: \(model.status)" : model.status))
                                 .fontWeight(.semibold)
-                            if let host=model.address { Text(host).lineLimit(1) }
+                            if let host=model.address, p != .clocks || !showMotion { Text(host).lineLimit(1) }
                             Image(systemName:"chevron.down").font(.caption2)
                         }.font(.caption).foregroundStyle(Color.white).padding(.horizontal,12).padding(.vertical,8)
                             .background(Color.white.opacity(0.08),in:Capsule())
@@ -150,7 +150,10 @@ struct StudioView: View {
                 case .sky: SkyView()
                 case .lab: ServoLab()
                 case .logs: Logbook()
-                case .settings: Connections(pairing:$pairing)
+                case .settings: Connections(pairing:$pairing, active: page == .settings && scene == .active && !pairing && !showingAlarms) {
+                    showMotion = true
+                    page = .clocks
+                }
                 }
             }.frame(maxWidth:1150).padding(.horizontal,16).padding(.bottom,24).frame(maxWidth:.infinity)
         }

@@ -21,7 +21,12 @@ motion sensors to display the model and readings. Without a gateway,
 transmit device motion readings. Sampling stops when you pause, switch
 sources, leave the motion view or put the app in the background.
 
-Live monitoring is optional. When you pair a gateway, the app verifies
+While Connect is open, the app listens on Wi-Fi for Time Card discovery
+notices. The Windows helper sends its private IP address and a protocol
+identifier to configured devices. Notices contain no access token or
+measurements. Selecting Paste uses the pairing code on your clipboard.
+
+Live monitoring is optional. When you pair a PC or gateway, the app verifies
 its certificate and sends authenticated requests over HTTPS to that
 gateway. The gateway can see your network address and receives the access
 token. The app displays the returned clock, host, receiver and optional

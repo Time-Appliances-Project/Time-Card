@@ -126,7 +126,15 @@ func run() error {
 		ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second,
 		IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0),
 	}
-	return srv.ListenAndServeTLS("", "")
+	listener, err := net.Listen("tcp4", srv.Addr)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go announce(ctx, ip, allowed)
+	return srv.ServeTLS(listener, "", "")
 }
 
 func main() {

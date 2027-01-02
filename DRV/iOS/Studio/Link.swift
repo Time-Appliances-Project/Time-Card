@@ -7,6 +7,28 @@ struct Pairing {
     let address: URL
     let fingerprint: String
     let token: String
+    // A discovered address may narrow which code we accept. Never substitute
+    // that address into a trusted code or send a token to an advertised URL.
+    func matchesDirectHost(_ host: String) -> Bool {
+        address.host == host && address.port == 9462
+    }
+
+    static func verified(_ text: String, direct: Bool = false, for host: String? = nil) async throws -> Pairing {
+        let config = try Pairing(text)
+        if direct && !CardHints.isPrivateHost(config.address.host ?? "") {
+            throw StudioIssue("Use the code from a Windows Time Card on your private network.")
+        }
+        if let host, !config.matchesDirectHost(host) {
+            throw StudioIssue("This code belongs to a different host. Copy the code from the selected PC.")
+        }
+        let snapshot = try await PinnedSession(config).fetch()
+        if (direct || host != nil) && !snapshot.direct {
+            throw StudioIssue("No direct Time Card found. For older hosts or gateways, choose Enter pairing code manually.")
+        }
+        try Task.checkCancellation()
+        return config
+    }
+
     init(_ value: String) throws {
         guard var parts = URLComponents(string:value.trimmingCharacters(in:.whitespacesAndNewlines)),
               parts.scheme == "https", parts.host != nil, parts.user == nil, parts.password == nil,
