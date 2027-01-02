@@ -1,14 +1,24 @@
 # Time Card Studio for iPhone and iPad
 
-The SwiftUI companion displays clocks and receiver data from a read-only gateway. It also works offline. It does not change host time, start PTP, write registers, flash hardware or send arbitrary commands.
+The SwiftUI companion displays clocks, receiver data and optional Time Card motion readings from a read-only gateway. It also works offline. It does not change host time, start PTP, write registers, flash hardware or send arbitrary commands.
 
 ## Run in Xcode
 
-1. Open [TimeCardStudio.xcodeproj](TimeCardStudio.xcodeproj) in Xcode. Choose the TimeCardStudio scheme and an iPhone or iPad running iOS or iPadOS 17 or newer.
+1. Open [TimeCardStudio.xcodeproj](TimeCardStudio.xcodeproj) in Xcode. Keep the sibling `DRV/Models` and `DRV/MacOS/App` directories in place for the shared model, textures and motion code. Choose the TimeCardStudio scheme and an iPhone or iPad running iOS or iPadOS 17 or newer.
 2. For a physical device, use your own signing team and a unique bundle identifier. The simulator needs no provisioning. Run the app.
 3. The **Demo** badge identifies synthetic data. Change the selected clock, drag a chart to inspect samples, and save a trace to Logbook. The iPad sidebar lists clocks and tools.
 4. In Servo lab, compare PI, linear regression and Kalman estimators under the same deterministic drift and noise. Save a simulation to compare it later. The experiment has a 500 ppb correction limit.
 5. In Logbook, import a CSV with header `time_s,te_ns` or a classic Ethernet pcap. Hold a record to delete it. Open it to inspect and share the original measurement series.
+
+## 3D card and IMU
+
+Open **Clocks > 3D & IMU**. The menu beside **Motion** selects the source:
+
+- **Simulated card** runs offline in Demo. The card uses synthetic readings. Reduce Motion keeps the demo still.
+- **This iPhone** or **This iPad** uses the device's motion sensors, even without a gateway. Allow motion access if asked. Tilt the device to move the model. The app keeps these readings on the device and stops sampling when paused, when you leave the view or when the app is in the background.
+- **Time Card** appears when connected. Select the clock attached to your card. The model follows that card's orientation at the gateway polling rate. A missing or stale sample shows a reference pose without readings.
+
+Drag to rotate the view, pinch to zoom or tap **Flip** to inspect the other side. **Reset** or a double tap recenters the view. These controls do not change the readings. Roll, pitch and yaw use sensor axes. The table shows available X/Y/Z values for acceleration, linear acceleration and gravity (m/s²), rotation (°/s) and magnetic field (µT). Temperature and calibration appear when supplied.
 
 ## Connect a real host
 
@@ -22,6 +32,11 @@ python3 Gateway/studio_gateway.py --linux timing-host --windows card-host
 ```
 
 Use either source or both. The Linux account needs read access to the PHC devices. Prefer a host account in its clock-reader group. The optional `--sudo` flag runs the fixed measurement probe via noninteractive sudo on an already authorized lab machine. Do not grant a general sudo rule for Python. Windows requires the [Time Card remote bridge](../Remote/README.md) in read-only mode. Its SSH alias must resolve the bridge executable. Use `--bridge` for an alternate path without spaces.
+
+For card motion, add `--imu` to the gateway command. For example, run `python3 Gateway/studio_gateway.py --linux timing-host --imu --check` and look for an `imu` object on the expected clock. Keep `--imu` and omit `--check` when starting the gateway. This enables read-only sensor queries with each new snapshot, even when the app is on another tab. Without the flag, the gateway skips sensor queries.
+
+- Linux requires one readable BNO055 or BNO08x IIO sensor on the same PCI card as the PHC, with a scalar-first (W, X, Y, Z) `in_rot_quaternion_raw`. Vector channels need their scale attributes.
+- Windows requires a read-only bridge advertising both `imu-read-v1` and `Fused IMU`. Older bridges still provide clock readings. The gateway does not start or configure IMU reporting.
 
 For a physical device, add `--bind` followed by the gateway computer’s specific private IPv4 address. Keep both devices on a trusted local network. The default is loopback only. Use `--port` to change port 9462. The service needs no Internet-facing port forwarding.
 
@@ -45,7 +60,7 @@ Treat the code as a credential. Anyone with that code and network access to the 
 ```sh
 mkdir -p .build
 python3 -B Tests/test_gateway.py
-xcrun swiftc -parse-as-library Studio/Link.swift Studio/Telemetry.swift Studio/Measurements.swift Tests/Checks.swift -o .build/checks
+xcrun swiftc -parse-as-library Studio/Link.swift Studio/Telemetry.swift Studio/Measurements.swift Studio/IMUReading.swift ../MacOS/App/MotionModels.swift Tests/Checks.swift -o .build/checks
 .build/checks
 xcodebuild -project TimeCardStudio.xcodeproj -scheme TimeCardStudio -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/sim CODE_SIGNING_ALLOWED=NO build
 ```

@@ -15,10 +15,16 @@ device backups according to your settings. Touch and hold a saved trace
 in Logbook to delete it. Deleting a trace leaves the original file and
 any copies you have shared in place.
 
+Choosing **This iPhone** or **This iPad** in **3D & IMU** uses this
+device's motion sensors to display the model and readings. The app does
+not save or transmit these readings. Sampling stops when you pause,
+leave the motion view or put the app in the background.
+
 Live monitoring is optional. When you pair a gateway, the app verifies
 its certificate and sends authenticated requests over HTTPS to that
 gateway. The gateway can see your network address and receives the access
-token. The app displays the returned clock, host and receiver readings.
+token. The app displays the returned clock, host, receiver and optional
+Time Card sensor readings.
 These requests and readings do not go to the app developer. Use a gateway
 you trust. Its operator controls access and any logging on that host.
 

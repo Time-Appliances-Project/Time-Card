@@ -1,7 +1,38 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import Foundation
+import simd
 @main struct Checks {
+    static func checkIMU() throws {
+        let reading = IMUReading.demo(seconds: 1)
+        precondition(reading.valid && abs(reading.gravity!.magnitude - 9.80665) < 1e-8)
+        let angles = reading.quaternion.eulerDegrees!
+        precondition(abs(angles.y - 0.46 * sin(0.38) * 180 / Double.pi) < 1e-6)
+        let tilted = MotionQuaternion(x: 0.5, y: 0.5, z: -0.5, w: 0.5)
+        let mounted = IMUReading(chip: "BNO08x", quaternion: tilted, wiwi: true)
+        let up = SIMD3<Double>(0, 1, 0)
+        precondition(simd_distance(mounted.frame.attitude(tilted)!.act(up), up) < 1e-8)
+        let now = Date()
+        precondition(IMUReading.isRecent(received: now, now: now, interval: 2))
+        precondition(!IMUReading.isRecent(received: now, now: now.addingTimeInterval(7), interval: 2))
+        precondition(!IMUReading.isRecent(received: nil, now: now, interval: 2))
+        let original = Snapshot.demo(at: 1800000000)
+        var cards = original.clocks
+        cards[0].imu = mounted
+        cards[1].imu = IMUReading(chip: "BNO055", quaternion: .init(x: 0, y: 0, z: 0, w: 0))
+        cards[2].imu = IMUReading(chip: "BNO055", quaternion: tilted, calibration: 4)
+        let data = try JSONEncoder().encode(Snapshot(version: 1, sampled: original.sampled,
+                                                    clocks: cards, satellites: [], warnings: []))
+        let decoded = try JSONDecoder().decode(Snapshot.self, from: data).checked()
+        precondition(decoded.clocks.count == 4 && decoded.clocks[0].imu?.frame == .wiwi)
+        precondition(decoded.clocks.dropFirst().allSatisfy { $0.imu == nil })
+        let malformed = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\"quaternion\"", with: "\"missing\"")
+        let partial = try JSONDecoder().decode(Snapshot.self, from: Data(malformed.utf8)).checked()
+        precondition(partial.clocks.count == 4 && partial.clocks.allSatisfy { $0.imu == nil })
+        print("PASS motion, sensor frames, stale readings, partial and legacy clock snapshots")
+    }
+
     static func main() throws {
+        try checkIMU()
         let sample = try Snapshot.demo(at:1800000000).checked()
         precondition(sample.clocks.count == 4 && sample.satellites.count == 23)
         let linear=(0..<64).map { Point(time:Double($0),ns:Double($0)*10+4) }

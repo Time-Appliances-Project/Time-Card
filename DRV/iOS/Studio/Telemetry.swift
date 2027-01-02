@@ -13,6 +13,16 @@ struct Frequency: Codable, Identifiable {
     let hz: Double?
     let state: String
 }
+
+// Keep decoding strict for timing data, but let older or malformed optional
+// sensor reports drop out without rejecting the entire clock snapshot.
+private extension KeyedDecodingContainer {
+    func decodeIfPresent(_ type: IMUReading.Type, forKey key: Key) -> IMUReading? {
+        guard let sample = try? decode(type, forKey: key), sample.valid else { return nil }
+        return sample
+    }
+}
+
 struct DeviceClock: Codable, Identifiable {
     var id, name, source: String
     var phase, width, epoch: Int64
@@ -25,6 +35,7 @@ struct DeviceClock: Codable, Identifiable {
     var pins: [String] = []
     var routes: [Route] = []
     var frequencies: [Frequency] = []
+    var imu: IMUReading?
 }
 struct Snapshot: Codable {
     let version: Int

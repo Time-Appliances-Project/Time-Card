@@ -18,6 +18,60 @@ import sys
 import threading
 import time
 
+# Sent with the fixed PHC probe only when the gateway operator enables --imu.
+LINUX_IMU = r"""
+import math, pathlib, re
+
+def card_motion(phc, sysfs=pathlib.Path('/sys')):
+    # Numeric IIO indices can change. Match both PHC and IMU to one Time Card.
+    phc = phc.resolve(strict=True)
+    cards = [p.resolve() for p in (sysfs/'class/timecard').glob('ocp[0-9]*')
+             if (p/'ptp').resolve() == phc]
+    if len(cards) != 1:
+        return None
+    pci = next((p for p in cards[0].parents if re.fullmatch(
+        r'[\da-f]{4}:[\da-f]{2}:[\da-f]{2}\.[0-7]', p.name)), None)
+    if pci is None or pci not in phc.parents:
+        return None
+    nodes = [p.resolve() for p in (sysfs/'bus/iio/devices').glob('iio:device*')
+             if pci in p.resolve().parents and (p/'in_rot_quaternion_raw').is_file()]
+    if len(nodes) != 1:
+        return None
+    node, = nodes
+    name = (node/'name').read_text().strip().lower()
+    # BNO055 and the Linux Studio WiWi path use scalar-first (w,x,y,z).
+    if name not in ('bno055', 'bno08x', 'bno080', 'bno085', 'bno086'):
+        return None
+    chip = 'BNO055' if name == 'bno055' else 'BNO08x'
+    values = (node/'in_rot_quaternion_raw').read_text().replace(',', ' ').split()
+    q = [float(x) for x in values]
+    if len(q) != 4 or not 1e-6 < math.hypot(*q) < 1e7:
+        return None
+    norm = math.hypot(*q)
+    data = dict(chip=chip, wiwi=chip == 'BNO08x' and (pci/'vendor').read_text().strip() == '0x2163',
+                quaternion=dict(zip('wxyz', (v / norm for v in q))))
+    for key, kind, scale, factor in (
+            ('acceleration','accel','accel',1), ('linear','accel_linear','accel',1),
+            ('gravity','gravity','gravity',1), ('gyro','anglvel','anglvel',180/math.pi),
+            ('magnetic','magn','magn',100)):
+        try:
+            multiplier = float((node/f'in_{scale}_scale').read_text()) * factor
+            if multiplier <= 0:
+                continue
+            vector = {a: float((node/f'in_{kind}_{a}_raw').read_text()) * multiplier for a in 'xyz'}
+            if math.hypot(*vector.values()) < 1e7:
+                data[key] = vector
+        except (OSError, ValueError, OverflowError):
+            pass
+    try:
+        temp = float((node/'in_temp_input').read_text()) / 1000
+        if math.isfinite(temp):
+            data['temperature'] = temp
+    except (OSError, ValueError):
+        pass
+    return data
+"""
+
 PROBE = r"""
 import os, time, json, glob, pathlib, re
 rows = []
@@ -40,6 +94,13 @@ for dev in sorted(glob.glob('/dev/ptp[0-9]*')):
             phase=delta, width=width, epoch=t, inputs=int(attr('n_external_timestamps') or 0),
             outputs=int(attr('n_periodic_outputs') or 0), pins=[p.name for p in sorted((root/'pins').glob('*'))],
             routes=[], frequencies=[], satellites=[]))
+        if 'card_motion' in globals():
+            try:
+                motion = card_motion(root)
+                if motion:
+                    rows[-1]['imu'] = motion
+            except (OSError, ValueError, OverflowError, RuntimeError):
+                pass
     finally: os.close(fd)
 print(json.dumps(rows))
 """
@@ -75,15 +136,58 @@ def nmea(path):
                 pass
     return [sat for group in groups.values() for sat in group.values()][:128]
 
-def run(host, command, payload):
+def run(host, command, payload, multiple=False):
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_@.:-]{0,180}', host):
         raise ValueError('Invalid SSH host')
     p = subprocess.run(['ssh', '-T', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes',
                         '-oConnectTimeout=4', host, command], input=payload, text=True,
-                       capture_output=True, timeout=12, check=True)
+                        capture_output=True, timeout=4 if multiple else 12, check=True)
+    if multiple:
+        return [json.loads(line) for line in p.stdout.splitlines() if line.strip()]
     return json.loads(p.stdout)
 
-def windows(host, bridge):
+def windows_motion(host, bridge, service):
+    # The selection and imu-read must be in the same read-only bridge session.
+    requests = [dict(op=op, service=service) for op in ('snapshot', 'imu-read')]
+    payload = ''.join(json.dumps(request) + '\n' for request in requests)
+    selected, reading = run(host, bridge, payload, multiple=True)
+    for response in (selected, reading):
+        if (response.get('protocol') != 1 or response.get('ok') is not True
+                or response['data']['service'] != service):
+            return None
+    card, sample = selected['data'], reading['data']
+    if not card.get('connected') or not supports_motion(card):
+        return None
+    chip = sample.get('chip')
+    if chip not in ('BNO08x', 'BNO055'):
+        return None
+    def vector(key, axes):
+        values = sample[key]
+        if (not isinstance(values, list) or len(values) != len(axes)
+                or not all(type(v) in (float, int) and math.isfinite(v) for v in values)):
+            raise ValueError('Invalid IMU vector')
+        return dict(zip(axes, values))
+    q = vector('quaternion', 'xyzw')
+    if not 0.8 <= math.hypot(*q.values()) <= 1.2:
+        return None
+    data = dict(chip=chip, wiwi=chip == 'BNO08x' and card.get('board_profile') == 4, quaternion=q)
+    for key in ('acceleration', 'linear', 'gravity', 'gyro', 'magnetic'):
+        if sample.get(key) is not None:
+            data[key] = vector(key, 'xyz')
+    temp, cal = sample.get('temperature'), sample.get('calibration')
+    if type(temp) in (float, int) and math.isfinite(temp):
+        data['temperature'] = temp
+    if type(cal) is int and 0 <= cal <= 3:
+        data['calibration'] = cal
+    return data
+
+def supports_motion(card):
+    features, capabilities = card.get('features'), card.get('capabilities')
+    return (card.get('platform') == 'windows'
+            and isinstance(features, list) and 'imu-read-v1' in features
+            and isinstance(capabilities, list) and 'Fused IMU' in capabilities)
+
+def windows(host, bridge, imu=False):
     if not re.fullmatch(r'[a-zA-Z0-9_:.\\/-]+', bridge):
         raise ValueError('Use a bridge alias or path without spaces')
     def snapshot(service=None):
@@ -96,6 +200,7 @@ def windows(host, bridge):
         return response['data']
     data = snapshot()
     result = []
+    motion_deadline = time.monotonic() + 4
     for item in data['cards'][:8]:
         if not item.get('accessible'):
             continue
@@ -117,6 +222,14 @@ def windows(host, bridge):
                     for v in d.get('sma',[])],
             frequencies=[dict(id=str(v['counter']), hz=v.get('measurement_hz'), state=v['state'])
                          for v in d.get('frequency',[])]))
+        if imu and supports_motion(d) and time.monotonic() < motion_deadline:
+            try:
+                motion = windows_motion(host, bridge, item['id'])
+                if motion and time.monotonic() <= motion_deadline:
+                    result[-1]['imu'] = motion
+            except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+                # An optional sensor fault must not hide an otherwise healthy PHC.
+                pass
     return result
 
 def collect(opt):
@@ -125,9 +238,9 @@ def collect(opt):
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         if opt.linux:
             cmd = ('sudo -n ' if opt.sudo else '') + 'python3 -I -B -'
-            jobs['Linux'] = pool.submit(run, opt.linux, cmd, PROBE)
+            jobs['Linux'] = pool.submit(run, opt.linux, cmd, (LINUX_IMU if opt.imu else '') + PROBE)
         if opt.windows:
-            jobs['Windows'] = pool.submit(windows, opt.windows, opt.bridge)
+            jobs['Windows'] = pool.submit(windows, opt.windows, opt.bridge, opt.imu)
         for label, job in jobs.items():
             try:
                 clocks = job.result()
@@ -170,6 +283,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--linux')
     p.add_argument('--windows')
+    p.add_argument('--imu', action='store_true', help='Include supported Time Card motion reports')
     p.add_argument('--bridge', default='TimeCardRemoteBridge.exe')
     p.add_argument('--sudo', action='store_true', help='Run the fixed Linux read probe through sudo -n')
     p.add_argument('--nmea', type=Path, help='Local tail of current NMEA sentences')
