@@ -7,7 +7,7 @@ struct SensorDashboard: View {
     @State private var selected = "board1"
 
     private var card: DeviceClock? {
-        model.connected ? model.device : model.snapshot.clocks.first
+        model.device
     }
 
     var body: some View {
@@ -31,6 +31,8 @@ struct SensorDashboard: View {
             } else {
                 ContentUnavailableView("No current sensor readings", systemImage: "sensor",
                     description: Text(model.paused ? "Resume monitoring to refresh the board." :
+                        model.oscillator == .mro50 ? "This ART card has not reported board measurements. See Atomic for its oscillator status." :
+                        !model.connected ? "Choose WiWi Time Card to explore the sensor demo." :
                         model.snapshot.telemetry == true ? "Waiting for a valid sample from this card." :
                         "Connect to a Windows Time Card with a telemetry-enabled helper."))
             }

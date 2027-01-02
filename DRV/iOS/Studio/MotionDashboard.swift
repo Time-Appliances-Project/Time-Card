@@ -48,19 +48,6 @@ struct MotionDashboard: View {
                     .accessibilityValue(sourceName)
             }
             if source == .card {
-                Menu {
-                    ForEach(model.snapshot.clocks) { clock in
-                        Button("\(clock.name) · \(clock.id)") { model.selection = clock.id }
-                    }
-                } label: {
-                    HStack {
-                        Text(model.device.map { model.snapshot.direct ? $0.name : "\($0.name) · \($0.id)" } ?? "Select clock")
-                        Spacer()
-                        Image(systemName: "chevron.up.chevron.down")
-                    }.font(.subheadline)
-                }
-            }
-            if source == .card {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     let stale = model.paused || model.status != "Live" || !IMUReading.isRecent(
                         received: model.receipt, now: .now, interval: model.interval)
@@ -113,6 +100,7 @@ struct MotionDashboard: View {
             if reading == nil {
                 Text(useDevice ? deviceIssue ?? "Waiting for device motion…" :
                         stale ? "Waiting for a fresh card snapshot." :
+                        model.snapshot.direct ? "This card is not reporting motion. Switch to a card with an IMU or choose This \(deviceName)." :
                         "No IMU for this clock. Select a supported card and enable --imu on the gateway.")
                     .font(.footnote).foregroundStyle(Color.amber)
             }

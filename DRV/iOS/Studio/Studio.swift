@@ -59,18 +59,10 @@ struct StudioView: View {
     @State private var showingAlarms = false
     @State private var window = 60
     @State private var instrument: Instrument = .timing
-    @State private var oscillator: Oscillator = .sa53
-    private var clocksAvailable: [Oscillator] {
-        model.connected ? model.snapshot.oscillators(for: model.device) : Oscillator.allCases
-    }
-    private var selectedClock: Oscillator? {
-        clocksAvailable.contains(oscillator) ? oscillator : clocksAvailable.first
-    }
-    private var showMotion: Bool { instrument == .motion }
     private var request: CardViewRequest {
         guard !pairing && !showingAlarms else { return .standard }
         if page == .sky { return .sky }
-        if page == .clocks && instrument == .atomic && selectedClock == .mro50 && model.snapshot.artAvailable { return .mro50 }
+        if page == .clocks && instrument == .atomic && model.oscillator == .mro50 { return .mro50 }
         if page == .clocks && instrument == .sensors { return .sensors }
         return .standard
     }
@@ -88,11 +80,12 @@ struct StudioView: View {
                             }
                         }
                         Section("Hardware") {
-                            ForEach(model.snapshot.clocks) { c in
-                                Button { model.selection=c.id; page = .clocks } label: {
-                                    VStack(alignment:.leading,spacing:5) {
-                                        Text(c.name).font(.headline).foregroundStyle(.white)
-                                        Text(model.reading(c)).monospacedDigit().foregroundStyle(Color.aqua)
+                            ForEach(model.sources) { c in
+                                Button { model.selection=c.id; if page != .sky { page = .clocks } } label: {
+                                    HStack {
+                                        Text(c.name).font(.subheadline.bold()).foregroundStyle(.white)
+                                        Spacer()
+                                        if model.selection == c.id { Image(systemName:"checkmark").foregroundStyle(Color.aqua) }
                                     }
                                 }
                             }
@@ -107,14 +100,12 @@ struct StudioView: View {
                 }
             }
         }
-        .task(id:"\(model.revision)-\(model.paused)-\(scene == .active)-\(request.rawValue)-\(model.interval)") {
+        .task(id:"\(model.revision)-\(model.selection)-\(model.paused)-\(scene == .active)-\(request.rawValue)-\(model.interval)") {
             if scene == .active && !model.paused { await model.stream(view:request) }
             else { model.cancelAtomic() }
         }
         .onChange(of: page) { _, _ in model.cancelAtomic() }
         .onChange(of: instrument) { _, _ in model.cancelAtomic() }
-        .onChange(of: oscillator) { _, _ in model.cancelAtomic() }
-        .onChange(of: model.revision) { _, _ in oscillator = .sa53 }
         .sheet(isPresented:$pairing) { PairView() }
         .sheet(isPresented:$showingAlarms) { AlarmView() }
         .alert("Time Card Studio",isPresented:Binding(get:{message != nil || model.issue != nil},set:{if !$0 { message=nil;model.issue=nil }})) {
@@ -125,7 +116,10 @@ struct StudioView: View {
             if let p = Page.allCases.first(where:{ProcessInfo.processInfo.arguments.contains("-"+$0.rawValue)}) { page=p }
             if ProcessInfo.processInfo.arguments.contains("-IMU") { instrument = .motion }
             if ProcessInfo.processInfo.arguments.contains("-SA53") { instrument = .atomic }
-            if ProcessInfo.processInfo.arguments.contains("-ART") { instrument = .atomic; oscillator = .mro50 }
+            if ProcessInfo.processInfo.arguments.contains("-ART") && !model.connected {
+                instrument = .atomic
+                model.selection = "ptp3"
+            }
             if ProcessInfo.processInfo.arguments.contains("-Sky") { page = .sky }
             if ProcessInfo.processInfo.arguments.contains("-Sensors") { instrument = .sensors }
         }
@@ -139,16 +133,16 @@ struct StudioView: View {
                     Button { pairing=true } label: {
                         HStack(spacing:7) {
                             Circle().fill(model.status == "Live" && !model.paused ? Color.mintSignal : .amber).frame(width:8,height:8)
-                            Text(model.paused ? "Paused" : (p == .clocks && showMotion ? "Clocks: \(model.status)" :
-                                model.status == "Live" && model.snapshot.direct ? "Direct" : model.status))
+                            Text(model.paused ? "Paused" :
+                                model.status == "Live" && model.snapshot.direct ? "Direct" : model.status)
                                 .fontWeight(.semibold)
-                            if let host=model.address, p != .clocks || !showMotion { Text(host).lineLimit(1) }
+                            if let host=model.address { Text(host).lineLimit(1).minimumScaleFactor(0.75) }
                             Image(systemName:"chevron.down").font(.caption2)
                         }.font(.caption).foregroundStyle(Color.white).padding(.horizontal,12).padding(.vertical,8)
                             .background(Color.white.opacity(0.08),in:Capsule())
                     }
                     Spacer()
-                    if let receipt=model.receipt, model.connected {
+                    if let receipt=model.receipt, model.connected, size == .regular {
                         Text(receipt,style:.time).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Button { showingAlarms=true } label: {
@@ -161,6 +155,9 @@ struct StudioView: View {
                         }.accessibilityLabel(model.paused ? "Resume" : "Pause")
                     }
                 }
+                if p == .clocks || p == .settings || (p == .sky && (model.snapshot.direct || !model.connected)) {
+                    CardSelector()
+                }
                 if let warning=model.warning {
                     Label(warning,systemImage:"exclamationmark.triangle").font(.callout).foregroundStyle(Color.amber)
                 }
@@ -171,28 +168,30 @@ struct StudioView: View {
                             Text(item.rawValue).tag(item)
                         }
                     }.pickerStyle(.segmented)
-                    switch instrument {
-                    case .motion:
-                        MotionDashboard(active: page == .clocks && scene == .active && !pairing && !showingAlarms)
-                            .id(model.revision)
-                    case .atomic:
-                        if clocksAvailable.count > 1 {
-                            Picker("Atomic clock", selection: $oscillator) {
-                                ForEach(clocksAvailable, id: \.self) { clock in
-                                    Text(clock == .sa53 ? "MAC · SA53" : "ART · mRO-50").tag(clock)
-                                }
-                            }.pickerStyle(.segmented)
+                    if model.clockOnly && instrument != .atomic {
+                        ClockOnlyNotice()
+                    } else {
+                        switch instrument {
+                        case .motion:
+                            MotionDashboard(active: page == .clocks && scene == .active && !pairing && !showingAlarms)
+                                .id("\(model.revision)-\(model.selection)")
+                        case .atomic:
+                            if let selectedClock = model.oscillator {
+                                AtomicDashboard(clock: selectedClock).id(model.selection)
+                            } else {
+                                ContentUnavailableView("Atomic clock unavailable", systemImage: "atom",
+                                    description: Text("Select a Time Card with a supported oscillator."))
+                            }
+                        case .sensors: SensorDashboard().id(model.selection)
+                        case .timing: clocks
                         }
-                        if let selectedClock {
-                            AtomicDashboard(clock: selectedClock).id(selectedClock)
-                        } else {
-                            ContentUnavailableView("Atomic clock unavailable", systemImage: "atom",
-                                description: Text("Connect to a supported Windows Time Card or try both clocks in Demo."))
-                        }
-                    case .sensors: SensorDashboard()
-                    case .timing: clocks
                     }
-                case .sky: SkyView().id(model.revision)
+                case .sky:
+                    if model.clockOnly { ClockOnlyNotice() }
+                    else if !model.connected && model.selection != "card" {
+                        ContentUnavailableView("No demo receiver", systemImage:"antenna.radiowaves.left.and.right",
+                            description:Text("Choose WiWi Time Card above to explore the sky map."))
+                    } else { SkyView().id("\(model.revision)-\(model.selection)") }
                 case .lab: ServoLab()
                 case .logs: Logbook()
                 case .settings: Connections(pairing:$pairing, active: page == .settings && scene == .active && !pairing && !showingAlarms) {
@@ -211,17 +210,7 @@ struct StudioView: View {
         if let card = model.device {
             let points = Array(model.points.suffix(window))
             VStack(alignment:.leading,spacing:12) {
-                HStack {
-                    Text("PHASE OFFSET").eyebrow()
-                    Spacer()
-                    Menu {
-                        ForEach(model.snapshot.clocks) { item in
-                            Button(item.name) { model.selection=item.id }
-                        }
-                    } label: {
-                        HStack(spacing:5) { Text(card.name).lineLimit(1);Image(systemName:"chevron.down") }.font(.subheadline.bold())
-                    }
-                }
+                Text("PHASE OFFSET").eyebrow()
                 Text(model.reading(card)).font(.system(size:41,weight:.medium,design:.rounded))
                     .lineLimit(1).minimumScaleFactor(0.54).monospacedDigit().foregroundStyle(.white).contentTransition(.numericText())
                 HStack {
@@ -257,7 +246,7 @@ struct StudioView: View {
             ContentUnavailableView("No selected clock",systemImage:"waveform.path.ecg",description:Text("Choose an available clock or check the gateway."))
         }
         LazyVGrid(columns:[GridItem(.adaptive(minimum:290),spacing:12)],spacing:12) {
-            ForEach(model.snapshot.clocks) { card in
+            ForEach(model.snapshot.direct ? [] : model.snapshot.clocks) { card in
                 Button { model.selection=card.id } label: {
                     HStack(spacing:11) {
                         Image(systemName:card.source.contains("Linux") || card.name.contains("Port") ? "network" : "cpu")
@@ -274,6 +263,59 @@ struct StudioView: View {
             }
         }
         if let c=model.device { HardwareDetails(card:c) }
+    }
+}
+
+private struct CardSelector: View {
+    @Environment(Monitor.self) private var model
+
+    private func subtitle(_ source: CardSource) -> String {
+        if source.role == .oscillatorOnly { return "mRO-50 · Atomic only" }
+        let instrument = source.oscillator?.rawValue ?? "PHC"
+        if source.role == .demo { return "\(instrument) · Demo" }
+        let id = source.id.hasPrefix("pci-") ? "PCI …\(source.id.suffix(6))" : source.id
+        return "\(instrument) · \(id)"
+    }
+
+    var body: some View {
+        if !model.sources.isEmpty {
+            Menu {
+                ForEach(model.sources) { source in
+                    Button { model.selection = source.id } label: {
+                        Label("\(source.name) · \(subtitle(source))",
+                              systemImage: model.selection == source.id ? "checkmark" : "cpu")
+                    }
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "cpu").font(.title2).foregroundStyle(Color.aqua)
+                        .frame(width: 40, height: 40).background(Color.aqua.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.source?.name ?? "Select a card").font(.headline).foregroundStyle(.white)
+                        if let selected = model.source {
+                            Text(subtitle(selected)).font(.caption.monospacedDigit()).foregroundStyle(Color.quiet)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    if model.sources.count > 1 {
+                        Label("Switch", systemImage: "chevron.up.chevron.down")
+                            .font(.caption.bold()).foregroundStyle(Color.aqua).fixedSize()
+                    }
+                }
+                .padding(12)
+                .background(Color.aqua.opacity(0.065), in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.aqua.opacity(0.25)))
+            }.disabled(model.sources.count < 2)
+                .accessibilityLabel("Selected card")
+                .accessibilityValue(model.source.map { "\($0.name), \(subtitle($0))" } ?? "None")
+        }
+    }
+}
+
+private struct ClockOnlyNotice: View {
+    var body: some View {
+        ContentUnavailableView("Atomic status only", systemImage: "atom",
+            description: Text("This host shares only the ART oscillator. Open Clocks › Atomic, or enable ART instruments on the Windows helper."))
     }
 }
 

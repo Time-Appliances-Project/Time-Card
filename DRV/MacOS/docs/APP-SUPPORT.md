@@ -39,6 +39,13 @@ gateway with `--imu` and select the clock for your card.
 If the card shows **NO DATA**, check the supported sensors
 and bridge requirements in the [setup guide](../../iOS/README.md#3d-card-and-imu).
 
+The **Direct** address identifies the PC. Use **Switch** below it to choose
+the card. **Connect** shows the full service ID. WiWi shows SA53 and ART
+shows mRO-50. An **Atomic only** label means the Windows host shares just
+the second oscillator. Enable `-art-instruments` on that host to share the
+second card's timing and supported instruments. A receiver must output
+NAV-SAT for a direct sky map. Some cards do not report board sensors.
+
 For the sky map and signal strengths, open **GNSS**. Open **Clocks > Sensors**
 to chart measurements or **Clocks > Atomic** for SA53 or ART mRO-50 status.
 Tap the diagram to enlarge it. History and Last valid are past readings.

@@ -74,9 +74,11 @@ struct SkyView:View {
             let now = Date()
             let ready = !model.paused && (!model.connected || (model.status == "Live" &&
                 model.sky.fresh(at: now, interval: model.interval)))
-            let receiver = model.snapshot.clocks.first { $0.fix != nil || $0.visible != nil } ?? model.device
-            let source = !model.connected ? "Demo receiver" : model.snapshot.direct ? receiver?.name ?? "Time Card" : "NMEA receiver"
+            let receiver = model.snapshot.direct || !model.connected ? model.device : nil
+            let source = !model.connected ? "Demo receiver" : model.snapshot.direct ? "GNSS · UART 0" : "Gateway · NMEA receiver"
             VStack(spacing: 14) {
+                if !ready { acquisition }
+                if !model.sky.satellites.isEmpty { sky(model.sky.satellites, ready: ready) }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Label(source, systemImage: "antenna.radiowaves.left.and.right").font(.subheadline.bold())
@@ -100,8 +102,6 @@ struct SkyView:View {
                         Text("Last verified sky map. Positions are not live.").foregroundStyle(Color.amber)
                     }
                 }.font(.caption.monospacedDigit()).panel()
-                if !ready { acquisition }
-                if !model.sky.satellites.isEmpty { sky(model.sky.satellites) }
             }
         }
     }
@@ -119,7 +119,7 @@ struct SkyView:View {
                         Text(model.sky.epoch == nil ? "Listening for satellite positions" : "Checking for a fresh report")
                             .font(.subheadline.bold())
                     }
-                    Text("Reading NAV-SAT on UART 0. If no positions appear, pause other serial readers and check the receiver output and UART speed.").font(.footnote)
+                    Text("No fresh NAV-SAT positions from \(model.source?.name ?? "this card"). Pause other serial readers and check the receiver output and UART speed.").font(.footnote)
                     Button("Retry sky map", systemImage: "arrow.clockwise") { model.retrySky() }
                 } else {
                     Text("Update the Windows mobile helper for direct satellite positions.")
@@ -130,7 +130,7 @@ struct SkyView:View {
         }.foregroundStyle(Color.quiet).panel()
     }
 
-    @ViewBuilder private func sky(_ all: [Satellite]) -> some View {
+    @ViewBuilder private func sky(_ all: [Satellite], ready: Bool) -> some View {
         let systems = Set(all.map(key)).sorted()
         let hasUsage = !all.isEmpty && all.allSatisfy { $0.used != nil }
         let satellites = all.filter { (!systems.contains(system) || key($0) == system) &&
@@ -145,7 +145,8 @@ struct SkyView:View {
             }.panel()
             VStack(alignment:.leading,spacing:15) {
                 HStack {
-                    Text(!model.connected ? "DEMO SKY" : model.snapshot.direct ? "NAV-SAT · UART 0" : "NMEA · GSV").eyebrow()
+                    InstrumentTag(title: model.paused ? "PAUSED" : !model.connected ? "DEMO SKY" :
+                        ready ? "LIVE SKY" : "HISTORY", tint: ready && model.connected ? .mintSignal : .amber)
                     Spacer()
                     Menu {
                         Button("All systems") { system="All" }

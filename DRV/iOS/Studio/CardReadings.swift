@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import Foundation
 
-enum CardViewRequest: String { case standard, sky, sensors, mro50 }
+enum CardViewRequest: String {
+    case standard, sky, sensors, mro50, art
+    case artSky = "art-sky", artSensors = "art-sensors", artClock = "art-mro50"
+}
 
 enum Oscillator: String, CaseIterable {
     case sa53 = "SA53"

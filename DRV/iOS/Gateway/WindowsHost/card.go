@@ -171,9 +171,16 @@ func supportsSA53(profile int) bool {
 	return profile == 1 || profile == 3 || profile == 4
 }
 
-func snapshot(ctx context.Context, service, view string, atomic bool, secondaryART string) ([]byte, error) {
+func snapshot(ctx context.Context, service, view string, atomic bool, secondaryART string, instruments bool) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
+	subview, secondary := artViews[view]
+	if secondary {
+		if !instruments || secondaryART == "" || secondaryART == service {
+			return nil, errors.New("secondary card not enabled")
+		}
+		service, view, atomic = secondaryART, subview, false
+	}
 	primaryView := view
 	if view == "mro50" {
 		primaryView = ""
@@ -181,6 +188,9 @@ func snapshot(ctx context.Context, service, view string, atomic bool, secondaryA
 	row, err := readView(ctx, service, primaryView)
 	if err != nil {
 		return nil, err
+	}
+	if secondary && row["profile"] != 2 {
+		return nil, errors.New("configured ART profile unavailable")
 	}
 	result := map[string]any{"version": 1, "transport": "direct", "sampled": float64(time.Now().UnixMilli()) / 1000,
 		"clocks": []any{row}, "satellites": []any{}, "warnings": []string{}, "telemetry": true,
@@ -191,6 +201,7 @@ func snapshot(ctx context.Context, service, view string, atomic bool, secondaryA
 	}
 	if art != "" {
 		result["artCard"] = "pci-" + art
+		result["artInstruments"] = instruments && secondaryART != "" && (secondary || service != art)
 		if view == "mro50" {
 			if status := readART(ctx, art); status != nil {
 				result["mro50"] = status

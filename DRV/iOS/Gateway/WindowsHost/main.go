@@ -20,15 +20,17 @@ import (
 )
 
 type endpoint struct {
-	clients       map[netip.Addr]bool
-	authorization string
-	read          func(context.Context, string) ([]byte, error)
-	atomic        func(context.Context) ([]byte, error)
-	lastAtomic    time.Time
-	lastView      string
-	mu            sync.Mutex
-	last          time.Time
-	cached        []byte
+	artInstruments bool
+	report         func(string, []byte)
+	clients        map[netip.Addr]bool
+	authorization  string
+	read           func(context.Context, string) ([]byte, error)
+	atomic         func(context.Context) ([]byte, error)
+	lastAtomic     time.Time
+	lastView       string
+	mu             sync.Mutex
+	last           time.Time
+	cached         []byte
 }
 
 func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +43,7 @@ func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	atomic := r.Method == "POST" && r.RequestURI == "/v1/sa53" && e.atomic != nil
 	view := r.Header.Get("X-TimeCard-View")
 	if (!atomic && (r.Method != "GET" || r.RequestURI != "/v1/snapshot")) || r.ContentLength != 0 ||
-		len(r.Header.Values("X-TimeCard-View")) > 1 || (view != "" && (atomic || workspaces[view] == "")) {
+		len(r.Header.Values("X-TimeCard-View")) > 1 || (view != "" && (atomic || !validView(view, e.artInstruments))) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -81,7 +83,20 @@ func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Write(body)
+	if n, err := w.Write(body); e.report != nil && err == nil && n == len(body) {
+		if atomic {
+			view = "sa53"
+		}
+		e.report(view, body)
+	}
+}
+
+// Secondary requests select a fixed role, never a caller-provided service ID.
+var artViews = map[string]string{"art": "", "art-sky": "sky", "art-sensors": "sensors", "art-mro50": "mro50"}
+
+func validView(view string, enabled bool) bool {
+	_, secondary := artViews[view]
+	return workspaces[view] != "" || enabled && secondary
 }
 
 type clients map[netip.Addr]bool
@@ -103,6 +118,8 @@ func run() error {
 	check := flag.Bool("check", false, "read the selected card once without starting a listener")
 	checkView := flag.String("check-view", "", "with -check: sky, sensors, mro50, or sa53 (requires -sa53); print one private JSON report")
 	art := flag.String("art-service", "", "optional fixed secondary ART service for read-only mRO-50 FPGA telemetry")
+	instruments := flag.Bool("art-instruments", false, "also enable art, art-sky, art-sensors and art-mro50 on the fixed secondary ART")
+	observe := flag.Int64("observe-until", 0, "temporary local response counts until Unix seconds (max 20 minutes)")
 	atomic := flag.Bool("sa53", false, "allow an explicit SA5x status query on UART 2 at 57600 baud")
 	allowed := clients{}
 	flag.Var(allowed, "client", "allowed phone IPv4 address (repeatable)")
@@ -117,15 +134,21 @@ func run() error {
 			return errors.New("specify a distinct numeric -art-service on the host or during a check")
 		}
 	}
+	if *instruments && *art == "" {
+		return errors.New("-art-instruments requires a fixed -art-service")
+	}
+	read := func(ctx context.Context, view string) ([]byte, error) {
+		return snapshot(ctx, *service, view, *atomic, *art, *instruments)
+	}
 	if *checkView != "" {
-		if !*check || (*checkView != "sa53" && workspaces[*checkView] == "") || (*checkView == "sa53" && !*atomic) {
+		if !*check || (*checkView != "sa53" && !validView(*checkView, *instruments)) || (*checkView == "sa53" && !*atomic) {
 			return errors.New("use -check with a valid view and -sa53 for an explicit oscillator read")
 		}
 		var data []byte
 		if *checkView == "sa53" {
 			data, err = readAtomic(context.Background(), *service)
 		} else {
-			data, err = snapshot(context.Background(), *service, *checkView, *atomic, *art)
+			data, err = read(context.Background(), *checkView)
 		}
 		if err != nil {
 			return err
@@ -161,11 +184,17 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	handler := &endpoint{clients: allowed, authorization: "Bearer " + token, read: func(ctx context.Context, view string) ([]byte, error) {
-		return snapshot(ctx, *service, view, *atomic, *art)
-	}}
+	handler := &endpoint{clients: allowed, authorization: "Bearer " + token, read: read, artInstruments: *instruments}
 	if *atomic {
 		handler.atomic = func(ctx context.Context) ([]byte, error) { return readAtomic(ctx, *service) }
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	if until := time.Unix(*observe, 0); until.After(time.Now()) {
+		if time.Until(until) > 20*time.Minute {
+			return errors.New("observation window exceeds 20 minutes")
+		}
+		handler.report = observeViews(ctx, until)
 	}
 	srv := &http.Server{
 		Addr: net.JoinHostPort(ip.String(), "9462"), Handler: handler,
@@ -178,8 +207,6 @@ func run() error {
 		return err
 	}
 	defer listener.Close()
-	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
 	go announce(ctx, ip, allowed)
 	return srv.ServeTLS(listener, "", "")
 }
