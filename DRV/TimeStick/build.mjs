@@ -17,6 +17,7 @@ await build({
   }
 });
 await copyFile('apps/studio/index.html', 'dist/index.html');
+await copyFile('Assets.xcassets/TimeStickMark.imageset/TimeStickMark.svg', 'dist/TimeStickMark.svg');
 await copyFile('NOTICE.md', 'dist/NOTICE.md');
 const licenses = [await readFile('apps/mobile/LICENSE','utf8')];
 const lock = JSON.parse(await readFile('package-lock.json', 'utf8'));

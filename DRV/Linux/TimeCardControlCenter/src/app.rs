@@ -1114,7 +1114,7 @@ fn build_ui(
         nav_buttons.push((page, button));
     }
 
-    let stick = nav_button("Time Stick", "drive-removable-media-symbolic");
+    let stick = time_stick_button();
     let parent = root.downgrade();
     stick.connect_clicked(move |button| {
         let launch = std::env::current_exe().and_then(|path| {
@@ -1712,12 +1712,37 @@ fn left_label(text: &str, class: &str) -> gtk::Label {
 }
 
 fn nav_button(title: &str, icon_name: &str) -> gtk::ToggleButton {
+    nav_button_with_icon(title, &gtk::Image::from_icon_name(icon_name))
+}
+
+fn time_stick_button() -> gtk::ToggleButton {
+    const SVG: &[u8] = include_bytes!(
+        "../../../TimeStick/Assets.xcassets/TimeStickMark.imageset/TimeStickMark.svg"
+    );
+    let Ok(mark) = gtk::gdk_pixbuf::Pixbuf::from_read(SVG) else {
+        return nav_button("Time Stick", "drive-removable-media-symbolic");
+    };
+    let icon = gtk::DrawingArea::new();
+    icon.set_size_request(20, 18);
+    icon.set_valign(gtk::Align::Center);
+    icon.set_draw_func(move |area, context, width, height| {
+        let scale = (width as f64 / mark.width() as f64).min(height as f64 / mark.height() as f64);
+        context.scale(scale, scale);
+        context.set_source_pixbuf(&mark, 0.0, 0.0);
+        let mask = context.source();
+        context.set_source_color(&area.style_context().color());
+        let _ = context.mask(mask);
+    });
+    nav_button_with_icon("Time Stick", &icon)
+}
+
+fn nav_button_with_icon(title: &str, icon: &impl IsA<gtk::Widget>) -> gtk::ToggleButton {
     let button = gtk::ToggleButton::new();
     button.add_css_class("nav-button");
     button.set_hexpand(true);
     button.set_tooltip_text(Some(title));
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    content.append(&gtk::Image::from_icon_name(icon_name));
+    content.append(icon);
     let title = left_label(title, "nav-label");
     title.set_hexpand(true);
     content.append(&title);
