@@ -5,7 +5,37 @@ import Observation
 @MainActor @Observable
 final class Monitor {
     var snapshot = Snapshot.demo(at:Date().timeIntervalSince1970)
-    var selection = "ptp1"
+    var selection = "card" {
+        didSet { if selection != oldValue { clearInstruments() } }
+    }
+    var sky = SkyCapture()
+    var environment: [EnvironmentSample] = []
+    var atomic: AtomicReading?
+    var atomicDate: Date?
+    var atomicProblem: String?
+    var readingAtomic = false
+    private var atomicRequested = false
+    private var instrumentGeneration = 0
+    func requestAtomic() {
+        guard !paused, !readingAtomic, connected, snapshot.direct, snapshot.sa53Enabled == true,
+              status == "Live", device != nil else { return }
+        atomicProblem = nil
+        atomicRequested = true
+        readingAtomic = true
+    }
+    func cancelAtomic() {
+        instrumentGeneration += 1
+        atomicRequested = false
+        readingAtomic = false
+    }
+    private func clearInstruments() {
+        cancelAtomic()
+        atomic = nil
+        atomicDate = nil
+        atomicProblem = nil
+        environment.removeAll()
+        sky = SkyCapture()
+    }
     var history: [String:[Point]] = [:]
     var alarms:[String] = []
     var recordings:[Recording] = []
@@ -55,6 +85,7 @@ final class Monitor {
     }
 
     private func reset() {
+        clearInstruments()
         revision += 1
         history.removeAll()
         alarms.removeAll()
@@ -79,7 +110,7 @@ final class Monitor {
         reset()
         session = nil
         address = nil
-        selection = "ptp1"
+        selection = "card"
         seed()
     }
 
@@ -98,12 +129,18 @@ final class Monitor {
     private func accept(_ data:Snapshot,alerts:Bool=true) {
         if data.sampled == snapshot.sampled { return }
         if connected && data.sampled < snapshot.sampled {
+            clearInstruments()
             history.removeAll()
             alarms.insert("Gateway clock changed. History restarted.", at:0)
         }
         snapshot = data
         if selection.isEmpty { selection = (data.clocks.first { $0.imu != nil } ?? data.clocks.first)?.id ?? "" }
         receipt = Date()
+        sky.ingest(data, now: .now)
+        if let values = (connected ? device : data.clocks.first)?.sensors, !values.isEmpty {
+            environment.append(EnvironmentSample(id:Date(timeIntervalSince1970:data.sampled),values:values))
+            if environment.count > 120 { environment.removeFirst(environment.count - 120) }
+        }
         let time = Date.now.formatted(date:.omitted,time:.standard)
         for item in data.clocks {
             guard item.epochPlausible else {
@@ -132,14 +169,34 @@ final class Monitor {
         alarms = Array(alarms.prefix(100))
     }
 
-    func stream() async {
+    func stream(view: CardViewRequest) async {
+        if connected && view == .sky { sky = SkyCapture() }
+        if connected && view == .sensors { environment.removeAll() }
         sequence += 1
         let run=sequence
         while !Task.isCancelled && run == sequence {
             if paused { return }
             if let connection=session {
+                if atomicRequested {
+                    let generation = instrumentGeneration
+                    let card = selection
+                    atomicRequested = false
+                    defer { if generation == instrumentGeneration { readingAtomic = false } }
+                    do {
+                        let sample = try await connection.readAtomic(card: card)
+                        guard !Task.isCancelled, run == sequence, session === connection, !paused else { return }
+                        guard generation == instrumentGeneration, selection == card else { continue }
+                        atomic = sample
+                        atomicDate = .now
+                    } catch {
+                        if !Task.isCancelled && generation == instrumentGeneration {
+                            atomicProblem = (error as? StudioIssue)?.errorDescription ?? "No verified reply from the clock."
+                        }
+                    }
+                    continue
+                }
                 do {
-                    let value = try await connection.fetch()
+                    let value = try await connection.fetch(view: snapshot.direct && snapshot.telemetry == true ? view : .standard)
                     guard !Task.isCancelled,run == sequence,session === connection,!paused else { return }
                     accept(value)
                     status = value.clocks.isEmpty && value.satellites.isEmpty ? "No data" : "Live"
@@ -150,9 +207,13 @@ final class Monitor {
                     warning = "No live updates. Check the gateway, local network access and pairing. Previous values may be stale."
                 }
             } else {
-                accept(.demo(at:Date().timeIntervalSince1970))
+                accept(.demo(at:Date().timeIntervalSince1970), alerts:false)
             }
-            try? await Task.sleep(for:.seconds(connected ? interval : 1))
+            let delay = connected ? interval : 1
+            for _ in 0..<(delay * 5) {
+                if Task.isCancelled || atomicRequested { break }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
         }
     }
     func persist(_ proposed:[Recording]) throws {

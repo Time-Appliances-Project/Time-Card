@@ -9,6 +9,7 @@ struct HardwareDetails:View {
         VStack(alignment:.leading,spacing:13) {
             Text("Clock details").font(.headline)
             LabeledContent("Clock",value:card.name)
+            if let reference = card.reference { LabeledContent("Reference",value:reference) }
             LabeledContent("Sample window",value:duration(Double(card.width)))
             if let driver=card.driver { LabeledContent("Driver",value:driver) }
             if let inputs=card.inputs { LabeledContent("External timestamps",value:String(inputs)) }
@@ -31,46 +32,107 @@ struct HardwareDetails:View {
     }
 }
 
+// Keep the dot at the reported position. Move only the label in dense clusters.
+private struct SkyMarker: Identifiable {
+    let satellite: Satellite
+    let point: CGPoint
+    let label: CGPoint?
+    var id: String { satellite.id }
+
+    static func layout(_ satellites: [Satellite], center: CGFloat, radius: CGFloat) -> [Self] {
+        var occupied: [CGPoint] = []
+        return satellites.sorted { $0.id < $1.id }.map { sat in
+            let angle = Double(sat.az) * .pi / 180
+            let distance = Double(90 - sat.el) / 90 * radius
+            let point = CGPoint(x: center + sin(angle) * distance, y: center - cos(angle) * distance)
+            for index in 0...24 {
+                let step = index == 0 ? 0.0 : index <= 12 ? 24.0 : 39.0
+                let direction = angle + Double(index) * .pi / 6
+                let label = CGPoint(x: point.x - step * sin(direction), y: point.y + step * cos(direction))
+                guard hypot(label.x - center, label.y - center) <= radius,
+                      !occupied.contains(where: { hypot(label.x - $0.x, label.y - $0.y) < 24 }) else { continue }
+                occupied.append(label)
+                return Self(satellite: sat, point: point, label: label)
+            }
+            return Self(satellite: sat, point: point, label: nil)
+        }
+    }
+}
+
 struct SkyView:View {
     @Environment(Monitor.self) private var model
     @State private var system = "All"
     @State private var chosen: String?
-    private let palette = ["GP":Color.aqua,"GA":Color.mintSignal,"GL":Color.amber,"GB":Color.lavender]
-    private let names = ["GP":"GPS","GA":"Galileo","GL":"GLONASS","GB":"BeiDou","GN":"Mixed"]
+    @State private var onlyUsed = false
+    private let palette = ["GP":Color.aqua,"GA":Color.mintSignal,"GL":Color.amber,"GB":Color.lavender,
+                           "SB":Color.pink,"QZ":Color.orange,"IN":Color.yellow,"IM":Color.indigo]
+    private let names = ["GP":"GPS","GA":"Galileo","GL":"GLONASS","GB":"BeiDou","GN":"Mixed",
+                         "SB":"SBAS","QZ":"QZSS","IN":"NavIC","IM":"IMES"]
     private func key(_ s:Satellite) -> String { String(s.id.prefix(2)) }
     var body:some View {
-        let all=model.snapshot.satellites
-        let satellites=all.filter { system == "All" || key($0) == system }
-        if let card=model.snapshot.clocks.first(where: { $0.fix != nil || $0.visible != nil }) ?? model.device {
-            VStack(alignment:.leading,spacing:12) {
-                Text(card.name).font(.headline)
-                HStack {
-                    Label(card.fix ?? "Fix unknown",systemImage:"location")
-                        .foregroundStyle(Color.quiet)
-                    Spacer()
-                    if let n=card.visible { Text("\(n) visible") }
-                    if let n=card.used { Text("\(n) used") }
-                }.font(.subheadline)
-            }.panel()
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let ready = !model.paused && (!model.connected ||
+                (model.status == "Live" && model.sky.fresh(at: context.date, interval: model.interval)))
+            VStack(spacing: 14) {
+                sky(ready ? model.sky.satellites : [])
+            }
         }
+    }
+
+    @ViewBuilder private func sky(_ all: [Satellite]) -> some View {
+        let systems = Set(all.map(key)).sorted()
+        let hasUsage = !all.isEmpty && all.allSatisfy { $0.used != nil }
+        let satellites = all.filter { (!systems.contains(system) || key($0) == system) &&
+            (!hasUsage || !onlyUsed || $0.used == true) }
         if all.isEmpty {
-            ContentUnavailableView("No satellite positions",systemImage:"antenna.radiowaves.left.and.right",description:Text("Provide a fresh NMEA GSV stream at the gateway. Receiver totals alone cannot locate satellites."))
+            if let receiver = model.snapshot.clocks.first(where: { $0.fix != nil || $0.visible != nil }),
+               !model.paused && model.status == "Live" {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(receiver.name).font(.headline)
+                    if let fix = receiver.fix { LabeledContent("Receiver",value:fix) }
+                    if let n = receiver.visible { LabeledContent("Seen",value:String(n)) }
+                    if let n = receiver.used { LabeledContent("Locked",value:String(n)) }
+                }.panel()
+            }
+            ContentUnavailableView(model.paused ? "Sky map paused" : "Waiting for fresh positions",
+                systemImage:"antenna.radiowaves.left.and.right",
+                description:Text(model.paused ? "Resume to read the receiver." : model.snapshot.direct ?
+                    "Confirming consecutive NAV-SAT reports on UART 0. If the map stays blank, check the baud rate and pause other serial readers." :
+                    "Provide a fresh NMEA GSV stream at the gateway. Receiver totals alone cannot locate satellites."))
         } else {
+            HStack(spacing: 12) {
+                InstrumentValue(title: "In view", value: String(all.count), tint: .aqua)
+                Divider()
+                InstrumentValue(title: "Used", value: hasUsage ? String(all.filter { $0.used == true }.count) : "N/A", tint: .mintSignal)
+                Divider()
+                InstrumentValue(title: "Systems", value: String(systems.count), tint: .lavender)
+            }.panel()
             VStack(alignment:.leading,spacing:15) {
                 HStack {
-                    Text(model.connected ? "GATEWAY RECEIVER" : "DEMO RECEIVER").eyebrow()
+                    Text(!model.connected ? "DEMO SKY" : model.snapshot.direct ? "NAV-SAT · UART 0" : "NMEA · GSV").eyebrow()
                     Spacer()
-                    Menu(names[system] ?? system) {
-                        Button("All") { system="All" }
-                        ForEach(Set(all.map(key)).sorted(),id:\.self) { code in
+                    Menu {
+                        Button("All systems") { system="All" }
+                        ForEach(systems,id:\.self) { code in
                             Button(names[code] ?? code) { system=code }
                         }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(systems.contains(system) ? names[system] ?? system : "All systems")
+                            Image(systemName:"chevron.down").font(.caption)
+                        }.font(.subheadline.bold())
                     }
                 }
                 GeometryReader { proxy in
                     let radius=proxy.size.width*0.43
                     let center=proxy.size.width/2
                     ZStack {
+                        Circle().fill(RadialGradient(colors: [Color.aqua.opacity(0.12), Color.ink],
+                            center: .center, startRadius: 1, endRadius: radius)).frame(width:radius*2)
+                        ForEach(0..<36,id:\.self) { index in
+                            Capsule().fill(Color.quiet.opacity(0.65)).frame(width:1.4,height: index % 3 == 0 ? 8 : 4)
+                                .offset(y: -radius + 5).rotationEffect(.degrees(Double(index)*10))
+                        }
                         ForEach(1...3,id:\.self) { n in
                             Circle().stroke(Color.quiet.opacity(0.32),style:.init(lineWidth:1,dash:n == 3 ? [] : [4,4]))
                                 .frame(width:radius*2*Double(n)/3)
@@ -83,36 +145,69 @@ struct SkyView:View {
                             Text(["N","E","S","W"][i]).font(.caption.bold())
                                 .position(x:center+sin(angle)*(radius+13),y:center-cos(angle)*(radius+13))
                         }
-                        ForEach(satellites) { sat in
-                            let angle=Double(sat.az)*Double.pi/180
-                            let distance=Double(90-sat.el)/90*radius
+                        ForEach(SkyMarker.layout(satellites, center: center, radius: radius)) { marker in
+                            let sat = marker.satellite
                             let color=palette[key(sat)] ?? .white
+                            let position = marker.label ?? marker.point
+                            let size: CGFloat = marker.label != nil || chosen == sat.id ? 21 : 7
+                            if position != marker.point {
+                                Path { path in
+                                    path.move(to: marker.point)
+                                    path.addLine(to: position)
+                                }.stroke(color.opacity(0.72), lineWidth: 1).allowsHitTesting(false)
+                                Circle().fill(color).frame(width: 5, height: 5)
+                                    .position(marker.point).allowsHitTesting(false)
+                            }
                             Button { chosen=sat.id } label: {
-                                Text(String(sat.id.dropFirst(2))).font(.system(size:10,weight:.bold,design:.rounded))
-                                    .foregroundStyle(sat.snr>0 ? Color.ink : color).frame(width:23,height:23)
-                                    .background(sat.snr>0 ? color : Color.ink,in:Circle())
+                                Text(size > 7 ? String(sat.id.dropFirst(2)) : "").font(.system(size:10,weight:.bold,design:.rounded))
+                                    .foregroundStyle((sat.used ?? (sat.snr>0)) ? Color.ink : color).frame(width:size,height:size)
+                                    .background((sat.used ?? (sat.snr>0)) ? color : Color.ink,in:Circle())
                                     .overlay(Circle().stroke(chosen == sat.id ? Color.white : color,lineWidth:chosen == sat.id ? 3 : 1))
-                            }.accessibilityLabel("\(sat.id), elevation \(sat.el), azimuth \(sat.az)")
-                                .position(x:center+sin(angle)*distance,y:center-cos(angle)*distance)
+                            }.accessibilityLabel("\(sat.id), elevation \(sat.el), azimuth \(sat.az), \(sat.snr) dB-Hz")
+                                .zIndex(chosen == sat.id ? 3 : sat.used == true ? 2 : 1)
+                                .position(position)
                         }
                     }.frame(width:proxy.size.width,height:proxy.size.width)
                 }.aspectRatio(1,contentMode:.fit).frame(maxWidth:460).frame(maxWidth:.infinity)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { legend(systems) }
+                    LazyVGrid(columns:[GridItem(.adaptive(minimum: 86))]) { legend(systems) }
+                }
+                if hasUsage {
+                    Toggle("Used in fix only",isOn:$onlyUsed).font(.subheadline)
+                }
                 if let s=satellites.first(where:{$0.id==chosen}) {
-                    Text("\(s.id)    Az \(s.az)°    El \(s.el)°    \(s.snr) dB-Hz").font(.callout.monospacedDigit())
+                    Text("\(s.id)   Az \(s.az)°   El \(s.el)°   \(s.snr) dB-Hz").font(.subheadline.monospacedDigit())
+                } else if satellites.isEmpty {
+                    Text("No satellites match these filters.").font(.caption).foregroundStyle(Color.quiet)
+                } else if hasUsage {
+                    Text("Filled markers are used in the fix. Tap for details.").font(.caption).foregroundStyle(Color.quiet)
                 } else { Text("Tap a satellite for azimuth and elevation.").font(.caption).foregroundStyle(Color.quiet) }
             }.panel()
             VStack(alignment:.leading,spacing:10) {
                 Text("SIGNAL STRENGTH · dB-Hz").eyebrow()
-                ForEach(satellites.sorted(by:{$0.snr>$1.snr})) { s in
+                ForEach(satellites.sorted(by:{$0.snr == $1.snr ? $0.id < $1.id : $0.snr > $1.snr})) { s in
                     Button { chosen=s.id } label: {
                         HStack {
                             Text(s.id).frame(width:55,alignment:.leading)
                             ProgressView(value:min(1,Double(s.snr)/55)).tint(palette[key(s)] ?? .white)
                             Text(String(s.snr)).frame(width:32)
-                        }.font(.subheadline.monospacedDigit())
+                        }.font(.subheadline.monospacedDigit()).frame(minHeight: 32)
+                        if chosen == s.id {
+                            Text("Azimuth \(s.az)° · Elevation \(s.el)°").font(.caption).foregroundStyle(Color.aqua)
+                        }
                     }.buttonStyle(.plain)
                 }
             }.panel()
+        }
+    }
+
+    @ViewBuilder private func legend(_ systems: [String]) -> some View {
+        ForEach(systems, id: \.self) { code in
+            HStack(spacing: 4) {
+                Circle().fill(palette[code] ?? Color.white).frame(width: 8, height: 8)
+                Text(names[code] ?? code).font(.caption).fixedSize()
+            }
         }
     }
 }

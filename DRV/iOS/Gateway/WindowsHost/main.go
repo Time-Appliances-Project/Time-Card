@@ -22,7 +22,10 @@ import (
 type endpoint struct {
 	clients       map[netip.Addr]bool
 	authorization string
-	read          func(context.Context) ([]byte, error)
+	read          func(context.Context, string) ([]byte, error)
+	atomic        func(context.Context) ([]byte, error)
+	lastAtomic    time.Time
+	lastView      string
 	mu            sync.Mutex
 	last          time.Time
 	cached        []byte
@@ -35,7 +38,10 @@ func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
-	if r.Method != "GET" || r.RequestURI != "/v1/snapshot" || r.ContentLength != 0 {
+	atomic := r.Method == "POST" && r.RequestURI == "/v1/sa53" && e.atomic != nil
+	view := r.Header.Get("X-TimeCard-View")
+	if (!atomic && (r.Method != "GET" || r.RequestURI != "/v1/snapshot")) || r.ContentLength != 0 ||
+		len(r.Header.Values("X-TimeCard-View")) > 1 || (view != "" && (atomic || workspaces[view] == "")) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -48,15 +54,28 @@ func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
-	if time.Since(e.last) >= time.Second {
-		data, err := e.read(r.Context())
+	defer e.mu.Unlock()
+	var body []byte
+	if atomic {
+		if time.Since(e.lastAtomic) < 10*time.Second {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		e.lastAtomic = time.Now()
+		data, err := e.atomic(r.Context())
+		if err == nil {
+			body = data
+		}
+	} else if view != e.lastView || time.Since(e.last) >= time.Second {
+		data, err := e.read(r.Context(), view)
 		if err != nil {
 			data = nil
 		}
-		e.cached, e.last = data, time.Now()
+		e.cached, e.last, e.lastView = data, time.Now(), view
+		body = data
+	} else {
+		body = e.cached
 	}
-	body := e.cached
-	e.mu.Unlock()
 	if len(body) == 0 {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
@@ -82,12 +101,30 @@ func run() error {
 	service := flag.String("service", "", "numeric Windows card service ID")
 	initPair := flag.Bool("init", false, "create a new private pairing in the current directory, then exit")
 	check := flag.Bool("check", false, "read the selected card once without starting a listener")
+	checkView := flag.String("check-view", "", "with -check: sky, sensors, or sa53 (requires -sa53); print one private JSON report")
+	atomic := flag.Bool("sa53", false, "allow an explicit SA5x status query on UART 2 at 57600 baud")
 	allowed := clients{}
 	flag.Var(allowed, "client", "allowed phone IPv4 address (repeatable)")
 	flag.Parse()
 	n, err := strconv.ParseUint(*service, 10, 64)
 	if err != nil || strconv.FormatUint(n, 10) != *service || flag.NArg() != 0 || (*initPair && *check) {
 		return errors.New("specify a numeric -service and a single operation")
+	}
+	if *checkView != "" {
+		if !*check || (*checkView != "sa53" && workspaces[*checkView] == "") || (*checkView == "sa53" && !*atomic) {
+			return errors.New("use -check with a valid view and -sa53 for an explicit oscillator read")
+		}
+		var data []byte
+		if *checkView == "sa53" {
+			data, err = readAtomic(context.Background(), *service)
+		} else {
+			data, err = snapshot(context.Background(), *service, *checkView, *atomic)
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Println(string(data))
+		return nil
 	}
 	if *check {
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
@@ -117,13 +154,16 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	handler := &endpoint{clients: allowed, authorization: "Bearer " + token, read: func(ctx context.Context) ([]byte, error) {
-		return snapshot(ctx, *service)
+	handler := &endpoint{clients: allowed, authorization: "Bearer " + token, read: func(ctx context.Context, view string) ([]byte, error) {
+		return snapshot(ctx, *service, view, *atomic)
 	}}
+	if *atomic {
+		handler.atomic = func(ctx context.Context) ([]byte, error) { return readAtomic(ctx, *service) }
+	}
 	srv := &http.Server{
 		Addr: net.JoinHostPort(ip.String(), "9462"), Handler: handler,
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
-		ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second,
+		ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 24 * time.Second,
 		IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0),
 	}
 	listener, err := net.Listen("tcp4", srv.Addr)

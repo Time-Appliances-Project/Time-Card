@@ -97,7 +97,17 @@ final class PinnedSession: NSObject, URLSessionTaskDelegate, @unchecked Sendable
         completionHandler(.useCredential,URLCredential(trust:trust))
     }
 
-    func fetch() async throws -> Snapshot {
+    func fetch(view: CardViewRequest = .standard) async throws -> Snapshot {
+        let data = try await request(view: view, atomic: false)
+        return try JSONDecoder().decode(Snapshot.self, from: data).checked()
+    }
+
+    func readAtomic(card: String) async throws -> AtomicReading {
+        let data = try await request(view: .standard, atomic: true)
+        return try JSONDecoder().decode(AtomicReading.self, from: data).checked(for: card)
+    }
+
+    private func request(view: CardViewRequest, atomic: Bool) async throws -> Data {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 30
@@ -105,10 +115,14 @@ final class PinnedSession: NSObject, URLSessionTaskDelegate, @unchecked Sendable
         config.httpCookieStorage = nil
         let session = URLSession(configuration: config, delegate:self, delegateQueue:nil)
         defer { session.invalidateAndCancel() }
-        var req = URLRequest(url:pairing.address)
+        var req = URLRequest(url: atomic ? pairing.address.deletingLastPathComponent().appendingPathComponent("sa53") : pairing.address)
+        if atomic { req.httpMethod = "POST" }
+        if view != .standard { req.setValue(view.rawValue, forHTTPHeaderField: "X-TimeCard-View") }
         req.setValue("Bearer " + pairing.token,forHTTPHeaderField:"Authorization")
         let (bytes, response) = try await session.bytes(for:req)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            if (response as? HTTPURLResponse)?.statusCode == 429 { throw StudioIssue("Wait 10 seconds between SA53 reads.") }
+            if atomic { throw StudioIssue("SA53 unavailable. Check the host option, UART 2 and other serial readers.") }
             throw StudioIssue("Gateway rejected the request. Check the pairing code.")
         }
         var payload = Data()
@@ -116,6 +130,6 @@ final class PinnedSession: NSObject, URLSessionTaskDelegate, @unchecked Sendable
             guard payload.count < 512*1024 else { throw StudioIssue("Gateway response too large.") }
             payload.append(byte)
         }
-        return try JSONDecoder().decode(Snapshot.self,from:payload).checked()
+        return payload
     }
 }

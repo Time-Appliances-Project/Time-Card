@@ -1,6 +1,6 @@
 # Direct Time Card monitoring on Windows
 
-Run this helper on the Windows PC containing the Time Card. It serves one card's clock and IMU readings to Time Card Studio on iPhone or iPad over HTTPS. No other computer needs to stay awake. The Python gateway remains available for multiple clocks, other hosts and receiver data.
+Run this helper on the Windows PC containing the Time Card. It serves one card's clock, IMU, sky map, board sensors and optional SA53 status to Time Card Studio on iPhone or iPad over HTTPS. No other computer needs to stay awake. The Python gateway remains available for multiple clocks and other hosts.
 
 ## Build and check
 
@@ -32,6 +32,22 @@ $phone = '10.0.0.7'
 .\TimeCardMobileHost.exe -bind $pc -service $card -client $phone
 ```
 
+## Optional instruments
+
+For an existing installation, stop the helper, back up its executable and replace only the executable. Keep the working directory, service ID, client restriction and pairing files unchanged. Do not repeat `-init`.
+
+Use a Studio Remote Bridge with workspace support (`workspaces-v1`, `gnss-sky-v1` for sky). A clock-only or IMU-only bridge is insufficient for these instruments. The following are private, single-read checks, not server startup commands:
+
+```powershell
+.\TimeCardMobileHost.exe -service $card -check -check-view sensors
+.\TimeCardMobileHost.exe -service $card -check -check-view sky
+.\TimeCardMobileHost.exe -service $card -check -check-view sa53 -sa53
+```
+
+- Sensors uses the bridge's board sensor report. The helper filters missing or invalid channels, including failed CRCs and rail overflow where applicable.
+- Sky consumes UART 0 data at the existing baud rate. Pause competing readers. The receiver needs to output UBX NAV-SAT and the card UART must match its rate (115200 on the tested WiWi system). Check this after reboot if necessary. A single check may return a buffered frame or no positions.
+- SA53 is off by default. For a supported SA5x and bridge with `review-v1`, add `-sa53` to the normal server command only if all paired clients may request status. The check above or **Read once** sets the local UART 2 to 57600 baud, clears pending bytes and queries status. Pause other serial readers first. No SA53 query runs at startup or during polling.
+
 ## Pair and operate
 
 1. Use a trusted network where the phone can reach the PC. If required, allow inbound TCP 9462 for this executable on the PC's specific interface and address, only from the phone's Wi-Fi IPv4 address. Do not forward the port to the internet.
@@ -42,6 +58,8 @@ $phone = '10.0.0.7'
 
 Every three seconds the helper sends a UDP notice on port 9463 to each configured phone IP. It contains only `TimeCardStudio/1` and the PC's private IPv4 address. No broadcast, inbound UDP rule on the PC, credentials or sensor readings are involved. The notice is not proof of identity. The app only connects using a trusted code. If routing blocks discovery, Paste still works without a notice as long as HTTPS is reachable.
 
-The server binds to one private IPv4 address. Only authenticated `GET /v1/snapshot` requests from configured clients trigger reads, with a one-second cache. Selection and IMU reads run in the same local bridge process. A missing or mismatched card does not fall back to another card. A missing motion report leaves the clock visible without an old pose. No SSH connection, remote command execution or clock controls are exposed.
+The server binds to one private IPv4 address. Configured clients must authenticate. `GET /v1/snapshot` uses a one-second cache scoped to the requested view. The optional `X-TimeCard-View` header selects only `sky` or `sensors`. Selection, IMU and the requested workspace run in the same local bridge process. A missing or mismatched card does not fall back to another card. A missing motion report leaves the clock visible without an old pose.
+
+When enabled, the only other endpoint is an empty `POST /v1/sa53`, limited to one attempt per ten seconds. The local bridge runs with `--control` for this fixed query only. The helper checks the selected card, hardware type, lease and reviewed operation before applying it. The phone cannot supply a command, port, service ID or review token. Only selected numeric results and an issue count are returned. No SSH access, arbitrary serial commands or clock tuning controls are exposed.
 
 The certificate lasts 180 days. To rotate a pairing, change the PC address or switch to a different card, stop the host, move the old identity and pairing together to private storage, initialize a new pairing and pair again. Initialization does not replace an existing identity.

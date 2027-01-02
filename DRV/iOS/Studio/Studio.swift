@@ -45,6 +45,10 @@ enum Page: String, CaseIterable, Identifiable {
     }
 }
 
+private enum Instrument: String, CaseIterable {
+    case timing = "Timing", motion = "3D & IMU", atomic = "SA53", sensors = "Sensors"
+}
+
 struct StudioView: View {
     @Environment(Monitor.self) private var model
     @Environment(\.horizontalSizeClass) private var size
@@ -54,7 +58,14 @@ struct StudioView: View {
     @State private var message: String?
     @State private var showingAlarms = false
     @State private var window = 60
-    @State private var showMotion = false
+    @State private var instrument: Instrument = .timing
+    private var showMotion: Bool { instrument == .motion }
+    private var request: CardViewRequest {
+        guard !pairing && !showingAlarms else { return .standard }
+        if page == .sky { return .sky }
+        if page == .clocks && instrument == .sensors { return .sensors }
+        return .standard
+    }
     var body: some View {
         @Bindable var model=model
         Group {
@@ -88,9 +99,12 @@ struct StudioView: View {
                 }
             }
         }
-        .task(id:"\(model.revision)-\(model.paused)-\(scene == .active)") {
-            if scene == .active && !model.paused { await model.stream() }
+        .task(id:"\(model.revision)-\(model.paused)-\(scene == .active)-\(request.rawValue)-\(model.interval)") {
+            if scene == .active && !model.paused { await model.stream(view:request) }
+            else { model.cancelAtomic() }
         }
+        .onChange(of: page) { _, _ in model.cancelAtomic() }
+        .onChange(of: instrument) { _, _ in model.cancelAtomic() }
         .sheet(isPresented:$pairing) { PairView() }
         .sheet(isPresented:$showingAlarms) { AlarmView() }
         .alert("Time Card Studio",isPresented:Binding(get:{message != nil || model.issue != nil},set:{if !$0 { message=nil;model.issue=nil }})) {
@@ -99,7 +113,9 @@ struct StudioView: View {
         #if DEBUG && targetEnvironment(simulator)
         .onAppear {
             if let p = Page.allCases.first(where:{ProcessInfo.processInfo.arguments.contains("-"+$0.rawValue)}) { page=p }
-            if ProcessInfo.processInfo.arguments.contains("-IMU") { showMotion = true }
+            if ProcessInfo.processInfo.arguments.contains("-IMU") { instrument = .motion }
+            if ProcessInfo.processInfo.arguments.contains("-SA53") { instrument = .atomic }
+            if ProcessInfo.processInfo.arguments.contains("-Sensors") { instrument = .sensors }
         }
         #endif
     }
@@ -137,21 +153,24 @@ struct StudioView: View {
                 }
                 switch p {
                 case .clocks:
-                    Picker("Clock view", selection: $showMotion) {
-                        Text("Timing").tag(false)
-                        Text("3D & IMU").tag(true)
+                    Picker("Clock view", selection: $instrument) {
+                        ForEach(Instrument.allCases, id: \.self) { item in
+                            Text(item.rawValue).tag(item)
+                        }
                     }.pickerStyle(.segmented)
-                    if showMotion {
+                    switch instrument {
+                    case .motion:
                         MotionDashboard(active: page == .clocks && scene == .active && !pairing && !showingAlarms)
                             .id(model.revision)
-                    } else {
-                        clocks
+                    case .atomic: AtomicDashboard()
+                    case .sensors: SensorDashboard()
+                    case .timing: clocks
                     }
-                case .sky: SkyView()
+                case .sky: SkyView().id(model.revision)
                 case .lab: ServoLab()
                 case .logs: Logbook()
                 case .settings: Connections(pairing:$pairing, active: page == .settings && scene == .active && !pairing && !showingAlarms) {
-                    showMotion = true
+                    instrument = .motion
                     page = .clocks
                 }
                 }

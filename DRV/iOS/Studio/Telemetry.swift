@@ -4,6 +4,7 @@ import Foundation
 struct Satellite: Codable, Identifiable {
     let id: String
     let el, az, snr: Int
+    var used: Bool?
 }
 struct Route: Codable, Identifiable {
     let id, direction, function: String
@@ -17,6 +18,11 @@ struct Frequency: Codable, Identifiable {
 // Keep decoding strict for timing data, but let older or malformed optional
 // sensor reports drop out without rejecting the entire clock snapshot.
 private extension KeyedDecodingContainer {
+    func decodeIfPresent(_ type: [String: Double].Type, forKey key: Key) -> [String: Double]? {
+        guard let values = try? decode(type, forKey: key), values.count <= 32 else { return nil }
+        return values.filter { SensorChannel.valid($0.key, $0.value) }
+    }
+
     func decodeIfPresent(_ type: IMUReading.Type, forKey key: Key) -> IMUReading? {
         guard let sample = try? decode(type, forKey: key), sample.valid else { return nil }
         return sample
@@ -36,6 +42,8 @@ struct DeviceClock: Codable, Identifiable {
     var routes: [Route] = []
     var frequencies: [Frequency] = []
     var imu: IMUReading?
+    var reference: String?
+    var sensors: [String: Double]?
 }
 struct Snapshot: Codable {
     let version: Int
@@ -44,15 +52,18 @@ struct Snapshot: Codable {
     let satellites: [Satellite]
     let warnings: [String]
     var transport: String? = nil
+    var telemetry: Bool?
+    var sa53Enabled: Bool?
+    var skyEpoch: Int?
     var direct: Bool { transport == "direct" }
 
     func checked() throws -> Self {
-        guard version == 1, clocks.count <= 64, satellites.count <= 128,
+        guard version == 1, sampled.isFinite, sampled > 0, clocks.count <= 64, satellites.count <= 128,
               Set(clocks.map(\.id)).count == clocks.count,
               Set(satellites.map(\.id)).count == satellites.count,
               clocks.allSatisfy({ !$0.id.isEmpty && $0.name.count < 256 && $0.width >= 0 &&
                   $0.epoch > 0 && $0.routes.count <= 32 && $0.frequencies.count <= 32 }),
-              satellites.allSatisfy({ (0...90).contains($0.el) && (0..<360).contains($0.az) && (0...99).contains($0.snr) })
+              satellites.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 12 && (0...90).contains($0.el) && (0..<360).contains($0.az) && (0...99).contains($0.snr) })
         else { throw StudioIssue("Invalid timing data. Check the gateway version.") }
         return self
     }
@@ -62,14 +73,15 @@ struct Snapshot: Codable {
         let satellites = (0..<23).map { i in
             Satellite(id: ["GP","GA","GL","GB"][i%4] + String(format:"%02d",i+1),
                       el: Int(12 + Double(i*37%70)), az: (i*137+Int(time/45))%360,
-                      snr: i%6 == 0 ? 0 : 27 + i*17%22)
+                      snr: i%6 == 0 ? 0 : 27 + i*17%22, used: i%6 != 0 && i < 20)
         }
         let first = DeviceClock(id:"card", name:"WiWi Time Card", source:"GNSS receiver", phase:Int64(16*sin(time/4)),
                                 width:930, epoch:tick, locked:true, fix:"3-D fix", visible:23, used:16,
                                 driver:"1.52", inputs:4, outputs:4, pins:[],
                                 routes:[Route(id:"1",direction:"output",function:"PPS"),
                                         Route(id:"2",direction:"input",function:"10 MHz")],
-                                frequencies:[Frequency(id:"1",hz:10000000.003,state:"measuring")])
+                                frequencies:[Frequency(id:"1",hz:10000000.003,state:"measuring")],
+                                reference:"External PPS", sensors: SensorChannel.demo(time))
         var clocks = [first]
         for i in 1...3 {
             let x = time + Double(i) * 3.1

@@ -34,6 +34,7 @@ type selection struct {
 	Before      int64  `json:"system_before_ns,string"`
 	After       int64  `json:"system_after_ns,string"`
 	Locked      *bool  `json:"clock_sync"`
+	Inventory
 }
 type reading struct {
 	Service, Chip                                             string
@@ -105,6 +106,10 @@ func (m reading) motion(card selection) map[string]any {
 
 func decodeReport(data []byte, service string) (map[string]any, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
+	return decodeCard(dec, service)
+}
+
+func decodeCard(dec *json.Decoder, service string) (map[string]any, error) {
 	var first frame[selection]
 	if dec.Decode(&first) != nil || !first.OK || first.Protocol != 1 || !first.Data.valid(service) {
 		return nil, errors.New("selected Time Card unavailable")
@@ -115,6 +120,8 @@ func decodeReport(data []byte, service string) (map[string]any, error) {
 	row := map[string]any{"id": "pci-" + service, "name": s.Board, "source": "Windows PHC", "driver": s.Driver,
 		"phase": epoch - (s.Before + width/2), "width": width, "epoch": epoch, "locked": s.Locked,
 		"pins": []string{}, "routes": []any{}, "frequencies": []any{}}
+	s.addInventory(row)
+	row["profile"] = s.BoardProfile
 	// Optional motion failures leave the PHC available, never the previous pose.
 	var second frame[reading]
 	if dec.Decode(&second) == nil && second.OK && second.Protocol == 1 {
@@ -125,12 +132,21 @@ func decodeReport(data []byte, service string) (map[string]any, error) {
 	return row, nil
 }
 
-// Select and read in one local, read-only bridge process. No network input
-// can select a service, supply a path or change the two operations.
+// The card and executable are fixed locally. Only named read-only
+// workspaces can be added to the two standard requests.
 func readCard(ctx context.Context, service string) (map[string]any, error) {
+	return readView(ctx, service, "")
+}
+
+func readView(ctx context.Context, service, view string) (map[string]any, error) {
 	var requests bytes.Buffer
 	for _, op := range []string{"snapshot", "imu-read"} {
 		if err := json.NewEncoder(&requests).Encode(map[string]string{"op": op, "service": service}); err != nil {
+			return nil, err
+		}
+	}
+	if name := workspaces[view]; name != "" {
+		if err := json.NewEncoder(&requests).Encode(map[string]string{"op": "workspace", "service": service, "workspace": name}); err != nil {
 			return nil, err
 		}
 	}
@@ -143,16 +159,28 @@ func readCard(ctx context.Context, service string) (map[string]any, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	return decodeReport(data, service)
+	dec := json.NewDecoder(bytes.NewReader(data))
+	row, err := decodeCard(dec, service)
+	if err == nil {
+		addWorkspace(dec, row, service, view)
+	}
+	return row, err
 }
 
-func snapshot(ctx context.Context, service string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+func snapshot(ctx context.Context, service, view string, atomic bool) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	row, err := readCard(ctx, service)
+	row, err := readView(ctx, service, view)
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(map[string]any{"version": 1, "transport": "direct", "sampled": float64(time.Now().UnixMilli()) / 1000,
-		"clocks": []any{row}, "satellites": []any{}, "warnings": []string{}})
+	result := map[string]any{"version": 1, "transport": "direct", "sampled": float64(time.Now().UnixMilli()) / 1000,
+		"clocks": []any{row}, "satellites": []any{}, "warnings": []string{}, "telemetry": true, "sa53Enabled": atomic}
+	for _, k := range []string{"skyEpoch", "satellites"} {
+		if v, ok := row[k]; ok {
+			result[k] = v
+			delete(row, k)
+		}
+	}
+	return json.Marshal(result)
 }

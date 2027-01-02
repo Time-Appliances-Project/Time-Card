@@ -39,6 +39,13 @@ gateway with `--imu` and select the clock for your card.
 If the card shows **NO DATA**, check the supported sensors
 and bridge requirements in the [setup guide](../../iOS/README.md#3d-card-and-imu).
 
+For GNSS positions and signal strength, open **Sky**. Open **Clocks > Sensors**
+to chart board measurements or **Clocks > SA53** for an oscillator snapshot.
+All three have offline examples. Direct readings require a compatible Windows
+helper and bridge. Pause other serial readers before using Sky or SA53.
+See [card instruments](../../iOS/README.md#card-instruments) for requirements
+and the optional SA53 UART settings.
+
 For live readings, follow the [gateway setup guide](../../iOS/README.md).
 For a Windows PC with the direct helper, open **Connect** on Wi-Fi,
 copy the trusted PC's private pairing code, and tap **Paste** under

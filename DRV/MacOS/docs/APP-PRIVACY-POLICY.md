@@ -30,7 +30,11 @@ Live monitoring is optional. When you pair a PC or gateway, the app verifies
 its certificate and sends authenticated requests over HTTPS to that
 gateway. The gateway can see your network address and receives the access
 token. The app displays the returned clock, host, receiver and optional
-Time Card sensor readings.
+Time Card sensor readings. A direct Windows connection can request satellite
+directions and signal strengths in Sky, board measurements in Sensors and
+an optional SA53 status snapshot after confirmation. These views do not use
+the phone's location. The helper does not send the oscillator serial number
+or raw serial traffic to the app.
 These requests and readings do not go to the app developer. Use a gateway
 you trust. Its operator controls access and any logging on that host.
 
