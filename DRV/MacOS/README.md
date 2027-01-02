@@ -35,6 +35,13 @@ from a snapshot or the neutral reference pose.
 
 ## Build and driver versions
 
+The Mac App Store release uses `Configuration/AppStoreMeta.xcconfig` (app
+0.2.0 build 101, driver 32). Its DriverKit personality and runtime checks
+limit PCIe access to the Meta card (1D9B:0400). The USB Time Stick workspace
+does not require a PCIe card. Use `Tests/StorePCIPermissions.py` with
+`--meta-only` to verify the exported Store package. The standard development
+configuration retains the complete set of board profiles.
+
 The combined installation was checked with signed **driver 28 / ABI v12**.
 The app signature, embedded driver, app launch and offline timing engine
 were verified. These checks did not exercise a PCIe card. The Xcode project

@@ -1,6 +1,6 @@
 name: time-card-studio
 title: Time Card Studio
-version: '0.6.0'
+version: '0.7.0'
 base: core24
 architectures: [amd64]
 summary: Monitor Time Cards and analyze precision clocks, GNSS and PTP

@@ -5,11 +5,18 @@ import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 
 const mobile = '.build/ios/TimeStick';
-const forbidden = /contest|leaderboard|scoreboard|servo sprint|request a time stick|sign[- ]in|\/v1\/(auth|events)\//i;
-const mobileCode = await readFile(mobile + '/stick.js', 'utf8');
-assert.ok(!forbidden.test(mobileCode), 'iOS must not contain conference screens or services');
-assert.ok(mobileCode.includes('firmwareFetch'));
-assert.ok((await readFile(mobile + '/index.html', 'utf8')).includes("connect-src 'none'"));
+const mac = '.build/TimeStick';
+const forbidden = /contest|leaderboard|scoreboard|servo sprint|request a time stick|timestick-request|sign[- ](in|out)|\/v1\/(auth|events)\//i;
+for (const dir of [mobile, mac, 'dist']) {
+  const code = await readFile(dir + '/stick.js', 'utf8');
+  assert.ok(!forbidden.test(code), dir + ' must not include conference screens or services');
+  assert.ok(code.includes('firmwareFetch'), dir + ' must retain native firmware downloads');
+  const html = await readFile(dir + '/index.html', 'utf8');
+  const expected = dir === 'dist' ? "connect-src 'self' ipc: http://ipc.localhost;" : "connect-src 'none';";
+  assert.ok(html.includes(expected), dir + ' must only enable the required local bridge');
+}
+const tauri = JSON.parse(await readFile('apps/windows/src-tauri/tauri.conf.json', 'utf8'));
+assert.ok(tauri.app.security.csp.includes("connect-src 'self' ipc: http://ipc.localhost;"));
 
 const browser = await chromium.launch(process.env.CHROME_PATH
   ? {executablePath:process.env.CHROME_PATH} : {channel:'chrome'});
@@ -42,7 +49,8 @@ try {
       }
     },platform);
     const ios = platform === 'iphone' || platform === 'ipad';
-    await page.goto(pathToFileURL(resolve(ios ? mobile : 'dist', 'index.html')).href);
+    const dir = ios ? mobile : platform === 'mac' ? mac : 'dist';
+    await page.goto(pathToFileURL(resolve(dir, 'index.html')).href);
     const mark = page.locator('img[src="./TimeStickMark.svg"]');
     await mark.waitFor();
     assert.equal(await mark.getAttribute('alt'), '');
@@ -58,26 +66,15 @@ try {
     }
     for(const name of ['Dashboard','Runs','Device','Firmware','GNSS serial','PPS settings',
       'Precision clock and pulses']) await click(name);
-    if (ios) {
-      await click('Simulation');
-      assert.equal(await page.getByText(forbidden).count(), 0);
-    } else {
-      for(const name of ['Contest and more','Servo contest','Run local challenge']) await click(name);
-      await label('Steady-state RMS').waitFor();
-      await click('‹ Back');
-      await click('Contest and more');
-      await click('Request a Time Stick');
-      await click('Sign in to request a Time Stick');
-      await label('Email').waitFor();
-      await click('‹ Back');
-      await click('‹ Back');
-      await click('Contest and more');
-    }
+    await click('Simulation');
+    assert.equal(await page.getByText(forbidden).count(), 0);
     await click('Practice in simulation');
     await click('Start simulation');
     await label('Visual Rep. running').waitFor();
     await click('Stop simulation');
     await click('Return to Time Stick');
+    await label('Device').waitFor();
+    assert.equal(await page.getByText(forbidden).count(), 0);
     const calls=await page.evaluate(()=>window.calls);
     assert.ok(calls.includes('midiSavedRuns')||calls.includes('savedRuns'));
     assert.ok(!calls.some(m=>/install|exchange|flash|community/i.test(m)));

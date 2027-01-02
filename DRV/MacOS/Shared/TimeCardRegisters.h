@@ -104,6 +104,7 @@ TimeCardBoardProfileForDevice(uint16_t vendorID, uint16_t deviceID)
     switch (TimeCardPCIPrimaryMatch(vendorID, deviceID)) {
     case kTimeCardPCIMatchFacebook:
         return kTimeCardBoardFacebook;
+#if !defined(TIMECARD_META_ONLY)
     case kTimeCardPCIMatchCelestica:
         return kTimeCardBoardCelestica;
     case kTimeCardPCIMatchOroliaART:
@@ -116,6 +117,7 @@ TimeCardBoardProfileForDevice(uint16_t vendorID, uint16_t deviceID)
         return kTimeCardBoardADVAX2;
     case kTimeCardPCIMatchWiWi:
         return kTimeCardBoardWiWi;
+#endif
     default:
         return kTimeCardBoardUnknown;
     }

@@ -4,7 +4,10 @@ Author: Ahmad Byagowi
 Open Time Card Studio from Start. Settings > Demo shows clearly labeled synthetic data
 without hardware or administrator access.
 
-Local hardware requires Windows 11 x64 and the separate Time Card Hardware
+To try Time Stick without a device, open Time Stick > Simulation and choose
+Practice in simulation, then Start simulation. No account is needed.
+
+Local PCIe and TGPIO hardware require Windows 11 x64 and the separate Time Card Hardware
 Setup package listed below. An administrator runs it once to install the
 hardware broker, the Microsoft-signed Time Card 1.52 driver (ABI 15) and,
 for a supported motherboard, the optional TGPIO driver. A PCIe Time Card

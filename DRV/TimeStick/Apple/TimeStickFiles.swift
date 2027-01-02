@@ -42,38 +42,3 @@ extension TimeStickWorkspace.Coordinator {
         #endif
     }
 }
-
-#if os(macOS)
-// WKWebView file origins are not web clients of the conference API. Only allow
-// the community workflow, without cookies, credential persistence or redirects.
-final class StickCommunity: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask,
-                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-                    completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
-
-    static func exchange(_ args: [Any]) async throws -> String {
-        guard let args = args as? [String], args.count == 4,
-              let url = URL(string: "https://api.ispcs.app" + args[0]),
-              url.host == "api.ispcs.app", url.scheme == "https", args[2].utf8.count < 131072,
-              ["GET","DELETE","POST"].contains(args[1]),
-              (["/v1/auth/password/sign-in", "/v1/auth/logout"].contains(url.path) && args[1] == "POST" ||
-              url.path.range(of: #"^/v1/events/ispcs-202[67]/timestick/(contest(/entries|/entry)?|orders(/[a-zA-Z0-9_-]+/cancel)?)$"#,
-                             options:.regularExpression) != nil) else {
-            throw TimeStickClockError("Invalid ISPCS request.")
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 18)
-        request.httpMethod = args[1]
-        request.setValue("application/json", forHTTPHeaderField:"Content-Type")
-        if !args[2].isEmpty { request.httpBody = Data(args[2].utf8) }
-        if !args[3].isEmpty { request.setValue("Bearer " + args[3], forHTTPHeaderField:"Authorization") }
-        let session = URLSession(configuration:.ephemeral, delegate:StickCommunity(), delegateQueue:nil)
-        defer { session.invalidateAndCancel() }
-        let (bytes, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-              bytes.count < 4 * 1024 * 1024, let text = String(data: bytes, encoding:.utf8) else {
-            throw TimeStickClockError("ISPCS request failed. Check your account and conference edition.")
-        }
-        return text
-    }
-}
-#endif

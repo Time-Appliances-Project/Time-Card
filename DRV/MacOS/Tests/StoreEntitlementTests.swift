@@ -11,6 +11,7 @@ let developmentDriver = try plist("Driver/TimeCardDriver.entitlements")
 
 // Exact allowlists fail if a future edit adds broad exceptions or privileges.
 let hostKeys: Set<String> = ["com.apple.security.app-sandbox", "com.apple.security.files.user-selected.read-write",
+    "com.apple.security.device.usb", "com.apple.security.network.client", "com.apple.security.network.server",
     "com.apple.security.device.serial", "com.apple.developer.driverkit.userclient-access", "com.apple.developer.system-extension.install"]
 precondition(Set(host.keys) == hostKeys)
 for key in hostKeys where key != "com.apple.developer.driverkit.userclient-access" { precondition(host[key] as? Bool == true) }
@@ -31,4 +32,8 @@ precondition(overlay.contains("CODE_SIGN_ENTITLEMENTS[sdk=driverkit*] = Driver/T
 precondition(overlay.contains("SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*] = $(inherited) APP_STORE"))
 precondition(overlay.contains("ENABLE_APP_SANDBOX[sdk=driverkit*] = YES"))
 precondition(overlay.contains("CURRENT_PROJECT_VERSION[sdk=macosx*] = 98"))
+let metaOverlay = try String(contentsOfFile: "Configuration/AppStoreMeta.xcconfig", encoding: .utf8)
+precondition(metaOverlay.contains("CURRENT_PROJECT_VERSION[sdk=macosx*] = 101"))
+precondition(metaOverlay.contains("CURRENT_PROJECT_VERSION[sdk=driverkit*] = 32"))
+precondition(metaOverlay.contains("TIMECARD_META_ONLY=1"))
 print("Store entitlement tests passed: exact sandbox allowlists, matching driver identities, SDK separation and seven exact PCI IDs.")

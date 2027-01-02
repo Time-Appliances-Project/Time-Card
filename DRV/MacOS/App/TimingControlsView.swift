@@ -157,7 +157,7 @@ struct TimingControlsView: View {
         guard let snapshot = monitor.snapshot else { return "Connect a supported card to read frequency measurements." }
         if snapshot.abiVersion < 10 { return "Frequency controls require DriverKit ABI 10. Activate the bundled update, then restart the Mac if the previous driver is still serving the card." }
         if snapshot.supportsFrequency { return "Reading counters from the validated LitePCIe register layout…" }
-        return "This card's image does not have a verified counter-presence contract. Original classic FPGA images can omit these cores entirely. Classic, ART, and ADVA counter addresses are not probed. The four-counter backend is enabled only for the supported Meta, Celestica or WiWi revision-02 LitePCIe layout."
+        return "This card's image does not have a verified counter-presence contract. Original classic FPGA images can omit these cores entirely. The four-counter backend requires a supported revision-02 LitePCIe layout."
     }
     private func exportSnapshot() {
         guard let snapshot = monitor.snapshot else { return }

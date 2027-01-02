@@ -1962,7 +1962,7 @@ enum TimeCardClient {
         guard mode <= 2 else { throw MotionError.invalid("Invalid motion operation.") }
         let snapshot = try readSnapshot(for: descriptor)
         guard snapshot.abiVersion >= 11, snapshot.capabilities & (1 << 11) != 0 else {
-            throw MotionError.invalid("Live motion requires active driver build 26 / ABI v11 and a supported Meta, Celestica or WiWi sensor route.")
+            throw MotionError.invalid("Live motion requires active driver build 26 / ABI v11 and a supported sensor route.")
         }
         let connection = try openConnection(for: descriptor)
         defer { closeConnection(connection) }

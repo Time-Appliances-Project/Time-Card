@@ -14,16 +14,15 @@ locally. Review exported files before sharing. The optional flashlight
 output uses the torch, not photos or video.
 
 Firmware requests go to api.ispcs.app and can include model, chip, hardware
-revision, compatibility and release information. The iPhone and iPad App Store
-version has no ISPCS account sign-in, leaderboard or hardware request forms.
-Local simulation does not require an account or an internet connection.
+revision, compatibility and release information. Simulation runs locally
+without an account or an internet connection.
 
-In desktop and earlier test builds that include ISPCS community features,
-sign-in is optional. ISPCS receives your sign-in details when you sign in. Studio keeps
-the account session in memory. Submitting an entry shares the chosen name,
-settings and results with conference attendees. Device requests share the
-submitted contact and delivery details with organizers and authorized ASIX
-staff. Each submission requires consent. See [ISPCS privacy](https://api.ispcs.app/privacy).
+**Earlier builds only:** If you used optional ISPCS community features,
+ISPCS received your sign-in details and Studio kept the session in memory.
+With your consent, entries shared your chosen name, settings and results
+with conference attendees. Device requests shared your contact and delivery
+details with organizers and authorized ASIX staff. See
+[ISPCS privacy](https://api.ispcs.app/privacy).
 
 ## iPhone and iPad
 
