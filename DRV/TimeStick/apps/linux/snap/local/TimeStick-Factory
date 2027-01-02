@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+unset PYTHONHOME
+export PYTHONPATH="$SNAP/usr/lib/python3/dist-packages"
+exec /usr/bin/python3 -B "$SNAP/usr/lib/timecard-stick/factory/factory74.py" "$@"

@@ -1,5 +1,9 @@
 # Time Card Studio for macOS
 
+Choose **Time Stick** in the sidebar for direct USB timing, independent
+of the selected local or remote Time Card. Before the first Xcode build,
+run `npm ci --ignore-scripts` in [DRV/TimeStick](../TimeStick/README.md).
+
 [GNSS clock calibration and drift diagnostics](../GNSS-Calibration.md) compare WiWi GNSS1 PPS, X1 PTM, Windows and the optional TGPIO counter on a Windows timing host.
 
 **Time Card Studio 0.2.0, build 98** is a universal development build for

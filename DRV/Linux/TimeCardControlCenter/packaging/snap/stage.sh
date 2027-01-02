@@ -8,6 +8,21 @@ mkdir -p "$out"/{bin,meta/gui,studio,Models,TimingStudio,licenses}
 cp packaging/snap/snap.yaml "$out/meta/"
 install -m755 packaging/snap/{instrument,launch} target/release/timecard-control-center{,-tui} /usr/bin/ssh /usr/sbin/{ptp4l,phc2sys,pmc,ts2phc,ethtool} "$out/bin/"
 strip "$out"/bin/timecard-control-center*
+# Tauri generates build metadata next to its manifest. Build from a writable
+# copy, leaving the bind-mounted Studio sources untouched.
+stick=$(mktemp -d)
+tar -C ../../TimeStick --exclude=node_modules --exclude=target --exclude=.build --exclude=dist -cf - . | tar -C "$stick" -xf -
+export CARGO_TARGET_DIR="$PWD/target/stick"
+bash "$stick/build-linux.sh" "$PWD/$out/bin"
+mkdir -p "$out/usr/lib/timecard-stick/ptm" "$out/usr/lib/python3/dist-packages" "$out/usr/lib/x86_64-linux-gnu" "$out/usr/sbin"
+install -m755 /usr/sbin/ptp4l "$out/usr/sbin/"
+cp -r "$stick/apps/linux/ptm/." "$out/usr/lib/timecard-stick/ptm/"
+mv "$out/bin/stick-factory" "$out/usr/lib/timecard-stick/factory"
+install -m755 "$stick/apps/linux/snap/local/TimeStick-Factory" "$out/bin/"
+cp -r /usr/lib/python3/dist-packages/{cryptography,usb} "$out/usr/lib/python3/dist-packages/"
+cp -L /usr/lib/x86_64-linux-gnu/libusb-1.0.so.0 "$out/usr/lib/x86_64-linux-gnu/"
+cp "$stick/NOTICE.md" "$out/licenses/TimeStick.md"
+cp "$stick/dist/licenses.txt" "$out/licenses/TimeStick.txt"
 cp ../../Windows/assets/timecard-app-icon.png "$out/meta/gui/icon.png"
 sed -e 's|^Exec=.*|Exec=time-card-studio|' -e 's|^Icon=.*|Icon=${SNAP}/meta/gui/icon.png|' packaging/*.desktop > "$out/meta/gui/time-card-studio.desktop"
 cp studio/*.py "$out/studio/"

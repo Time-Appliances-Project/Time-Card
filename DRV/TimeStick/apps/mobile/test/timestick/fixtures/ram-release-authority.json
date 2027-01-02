@@ -1,0 +1,8 @@
+{
+  "purpose": "Public verifier fixture only. Intentionally invalid as a package manifest.",
+  "keyId": "timestick-ram-2026-01",
+  "algorithm": "rsa-pss-sha256-3072",
+  "messageBase64": "VGltZVN0aWNrIFJBTSBmaXJtd2FyZSBwYWNrYWdlIHYxClJlbGVhc2UgYXV0aG9yaXR5IHZlcmlmaWNhdGlvbiBmaXh0dXJlLiBUaGlzIGlzIG5vdCBKU09OLCBub3QgYSBtYW5pZmVzdCwgYW5kIGNhbm5vdCBhdXRob3JpemUgYW55IGZpcm13YXJlIGltYWdlLgo=",
+  "signatureBase64": "M0sv6pG/htkBq0CiZwYfPeSwbsciTdcnmjwVXFwVDbs4LAzoTq+sCzG1DjwngRqFAGy5jFkT94Qh8/AIOF07E2c25HYkT6rc0QlCi0Olhpzdnb/6yWho0yX9sh7df0YrT9blFidjCZDWqEchdGNwzY+eRlxmIx6OdQrl7J7isfypO0ci6qcJXRiumWMgkMCsz8TfJtJMZ+gJTbTJDdAfFk6eOF/23mGEhtif7pqlf7U76UdTicW/45Oo4KtQ/byyoFXkZtoPJQo+dxCE3ZpGe0//YKQNl7g4x1sfHfhNn8Y32TN5GKfmrjtwGIgV9G8zeuUNe0CYZq3t25WpIG2PtT+p95rwWnz6qGDPuKL8OEw2wnhR45ENN26VCMIOg1tLwOGh/LFvEk0pUn4Kf+TFoN/kvebym6g2UOeF8BF/A/+eBr1BZM0UOJEI4EG3Zk2QkNRoxOx332vWdkerjJ52WXB7slWkShmxZexvkk2nANbelyREopkFom1r0zu/hcC+",
+  "messageSHA256": "03d6ff51562b80b7be84d7fe6f9fa4733ec7c7950fd335a93ec609c5b64868b1"
+}

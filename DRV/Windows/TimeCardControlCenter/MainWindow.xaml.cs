@@ -7858,6 +7858,34 @@ namespace TimeCardControlCenter
 
 #if STUDIO_TIMING
         private TimingWorkspace timingWorkspace;
+
+        private void OpenTimeStick_Click(object sender, RoutedEventArgs e)
+        {
+            string folder = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TimeStick");
+            string executable = System.IO.Path.Combine(folder, "timecard-stick.exe");
+            try
+            {
+                if (!System.IO.File.Exists(executable))
+                    throw new System.IO.FileNotFoundException("Install the Studio package that includes the Time Stick workspace.");
+                var child = new System.Diagnostics.Process {
+                    StartInfo = new System.Diagnostics.ProcessStartInfo(executable) {
+                        WorkingDirectory = folder, UseShellExecute = false
+                    }, EnableRaisingEvents = true
+                };
+                child.Exited += (source, args) => {
+                    child.Dispose();
+                    if (!Dispatcher.HasShutdownStarted)
+                        Dispatcher.BeginInvoke(new Action(() => TimeStickButton.IsEnabled = true));
+                };
+                TimeStickButton.IsEnabled = false;
+                if (!child.Start()) throw new InvalidOperationException("Time Stick could not start.");
+            }
+            catch (Exception error)
+            {
+                TimeStickButton.IsEnabled = true;
+                MessageBox.Show(this, error.Message, "Time Stick", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
 #endif
         private void ShowPage(string name)
         {

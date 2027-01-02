@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-timestick"
+description = "Access the bounded Time Stick protocol and private Time Stick storage."
+commands.allow = ["timestick"]

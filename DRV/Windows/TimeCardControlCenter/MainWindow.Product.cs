@@ -2104,6 +2104,7 @@ namespace TimeCardControlCenter
                 return;
             bool compact = productSettings.CompactNavigation || ActualWidth < 1280;
             RemoteTimeCardLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            TimeStickLabel.Visibility = RemoteTimeCardLabel.Visibility;
             SidebarColumn.Width = new GridLength(compact ? 82 : 240);
             TitleBrandColumn.Width = new GridLength(compact ? 82 : 240);
             SidebarLogoPanel.Width = compact ? 160 : 239;

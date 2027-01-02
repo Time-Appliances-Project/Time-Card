@@ -1,0 +1,47 @@
+[package]
+name = "timecard-stick"
+version = "1.1.17"
+edition = "2021"
+default-run = "timecard-stick"
+description = "Time Card Studio Time Stick workspace"
+license = "UNLICENSED"
+
+[lib]
+name = "timecard_stick"
+crate-type = ["rlib"]
+
+[features]
+bench = []
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
+base64 = "0.22"
+crc32fast = "1"
+ring = "0.17"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = ["Devices_Enumeration", "Devices_Midi", "Storage_Streams", "Foundation_Collections", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_System_WinRT", "Win32_System_Com"] }
+windows-collections = "0.2"
+windows-future = "0.2"
+rfd = "0.15"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

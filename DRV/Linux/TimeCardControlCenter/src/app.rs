@@ -1114,6 +1114,42 @@ fn build_ui(
         nav_buttons.push((page, button));
     }
 
+    let stick = nav_button("Time Stick", "drive-removable-media-symbolic");
+    let parent = root.downgrade();
+    stick.connect_clicked(move |button| {
+        let launch = std::env::current_exe().and_then(|path| {
+            std::process::Command::new(path.with_file_name("timecard-stick")).spawn()
+        });
+        match launch {
+            Ok(mut child) => {
+                button.set_sensitive(false);
+                let weak = button.downgrade();
+                gtk::glib::MainContext::default().spawn_local(async move {
+                    let _ = gtk::gio::spawn_blocking(move || child.wait()).await;
+                    if let Some(button) = weak.upgrade() {
+                        button.set_sensitive(true);
+                    }
+                });
+            }
+            Err(error) => {
+                if let Some(window) = parent.upgrade() {
+                    let dialog = gtk::MessageDialog::builder()
+                        .transient_for(&window)
+                        .modal(true)
+                        .text("Unable to open the Time Stick workspace")
+                        .secondary_text(format!(
+                            "Install the Time Stick component beside Studio. {error}"
+                        ))
+                        .buttons(gtk::ButtonsType::Close)
+                        .build();
+                    dialog.connect_response(|dialog, _| dialog.close());
+                    dialog.present();
+                }
+            }
+        }
+    });
+    sidebar.append(&stick);
+
     if let Some(helper) = std::env::var_os("STUDIO_TOOLS") {
         sidebar.append(&left_label("INSTRUMENTS", "eyebrow"));
         for (tool, title, icon) in [

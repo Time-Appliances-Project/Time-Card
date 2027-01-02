@@ -25,12 +25,13 @@ extension View {
 }
 
 enum Page: String, CaseIterable, Identifiable {
-    case clocks = "Clocks", sky = "GNSS", lab = "Servo lab", logs = "Logbook", settings = "Connect"
+    case clocks = "Clocks", sky = "GNSS", stick = "Time Stick", lab = "Servo lab", logs = "Logbook", settings = "Connect"
     var id: String { rawValue }
     var icon:String {
         switch self {
         case .clocks: "waveform.path.ecg"
         case .sky: "antenna.radiowaves.left.and.right"
+        case .stick: "cable.connector"
         case .lab: "slider.horizontal.3"
         case .logs: "tray.full.fill"
         case .settings: "point.3.connected.trianglepath.dotted"
@@ -94,14 +95,14 @@ struct StudioView: View {
                 } detail: { NavigationStack { screen(page) } }
             } else {
                 TabView(selection:$page) {
-                    ForEach(Page.allCases) { p in
+                    ForEach(Page.allCases.filter { $0 != .lab }) { p in
                         NavigationStack { screen(p) }.tabItem { Label(p.rawValue,systemImage:p.icon) }.tag(p)
                     }
                 }
             }
         }
-        .task(id:"\(model.revision)-\(model.selection)-\(model.paused)-\(scene == .active)-\(request.rawValue)-\(model.interval)") {
-            if scene == .active && !model.paused { await model.stream(view:request) }
+        .task(id:"\(model.revision)-\(model.selection)-\(model.paused)-\(scene == .active)-\(request.rawValue)-\(model.interval)-\(page == .stick)") {
+            if scene == .active && !model.paused && page != .stick { await model.stream(view:request) }
             else { model.cancelAtomic() }
         }
         .onChange(of: page) { _, _ in model.cancelAtomic() }
@@ -126,7 +127,15 @@ struct StudioView: View {
         #endif
     }
 
-    private func screen(_ p:Page) -> some View {
+    @ViewBuilder private func screen(_ p:Page) -> some View {
+        if p == .stick {
+            if page == .stick { TimeStickWorkspace().toolbar(.hidden, for: .navigationBar) }
+        } else {
+            cardScreen(p)
+        }
+    }
+
+    private func cardScreen(_ p:Page) -> some View {
         ScrollView {
             VStack(alignment:.leading,spacing:16) {
                 HStack {
@@ -193,7 +202,14 @@ struct StudioView: View {
                             description:Text("Choose WiWi Time Card above to explore the sky map."))
                     } else { SkyView().id("\(model.revision)-\(model.selection)") }
                 case .lab: ServoLab()
-                case .logs: Logbook()
+                case .stick: EmptyView()
+                case .logs:
+                    if size != .regular {
+                        NavigationLink { ScrollView { ServoLab().padding() }.navigationTitle(Page.lab.rawValue) } label: {
+                            Label(Page.lab.rawValue, systemImage: Page.lab.icon)
+                        }
+                    }
+                    Logbook()
                 case .settings: Connections(pairing:$pairing, active: page == .settings && scene == .active && !pairing && !showingAlarms) {
                     instrument = .motion
                     page = .clocks

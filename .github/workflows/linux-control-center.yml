@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "DRV/Linux/TimeCardControlCenter/**"
+      - "DRV/TimeStick/**"
       - "DRV/Remote/**"
       - "Software/TimingStudio/**"
       - "DRV/Models/**"
@@ -12,6 +13,7 @@ on:
   pull_request:
     paths:
       - "DRV/Linux/TimeCardControlCenter/**"
+      - "DRV/TimeStick/**"
       - "DRV/Remote/**"
       - "Software/TimingStudio/**"
       - "DRV/Models/**"
@@ -241,7 +243,7 @@ jobs:
 
   linux-snap:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - name: Build the strictly confined Linux Snap

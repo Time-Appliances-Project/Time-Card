@@ -7,16 +7,32 @@ summary: Monitor Time Cards and analyze precision clocks, GNSS and PTP
 description: |
   Explore Time Card telemetry, compare clock drift, design timing networks
   and analyze servo behavior. Use the built-in simulator without hardware
-  or connect to a supported timing host over SSH. Includes a terminal UI.
+  or connect to a supported timing host over SSH. Includes a terminal UI,
+  a local Time Stick USB workspace and optional TimeNIC services.
   Hardware visibility depends on kernel drivers and device permissions.
   See the Linux guide for optional interfaces and host setup.
-license: MIT
+license: MIT AND GPL-2.0-only AND Proprietary
 grade: stable
 confinement: strict
 apps:
   time-card-studio:
     command: bin/launch desktop
-    plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, network-bind, home, hardware-observe, ptp, ssh-keys, serial-port, alsa]
+    plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, network-bind, home, hardware-observe, ptp, ssh-keys, serial-port, alsa, raw-usb, audio-playback]
+  ptm-status:
+    command: bin/timecard-usb-clock --status
+    plugs: [hardware-observe, network]
+  usb-clock:
+    command: bin/timecard-usb-clock
+    daemon: simple
+    install-mode: disable
+    restart-condition: on-failure
+    plugs: [hardware-observe, network-bind]
+  timenic:
+    command: bin/timecard-timenic
+    daemon: simple
+    install-mode: disable
+    restart-condition: on-failure
+    plugs: [ptp, network, network-bind, network-control, hardware-observe, time-control]
   console:
     command: bin/launch console
     plugs: [desktop, desktop-legacy, x11, wayland, gsettings, opengl, network, home, hardware-observe, ptp, ssh-keys, serial-port]

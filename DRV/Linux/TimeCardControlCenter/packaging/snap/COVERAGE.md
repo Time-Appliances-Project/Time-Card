@@ -16,7 +16,7 @@ These notes apply to the Linux 0.6.0 development build. The [Snap guide](README.
 | Firmware | OCPC header, PCI ID, bounds, CRC, SHA-256, simulated erase and verify, staged host programming through ptp_ocp and full payload comparison | Requires supported card, host access to devlink and read access to the matching MTD. No physical flash validation or automatic recovery |
 | PTP and measurements | Designer, LinuxPTP, servo comparison, analysis, time transfer, logging and isolated PTP tests | Accuracy and steering require a physical network. Optional PTPBox console and research servos need a separately supplied bundle |
 | TGPIO and NIC PPS | PHC capture, periodic output with phase or absolute start, pulse width and signed interval analysis | Requires a configured PHC channel. Check physical pins, polarity, suspend and resume on a supported host |
-| Time Stick | Optional embedded controls, Linux MIDI transport, recording, firmware catalog and verified download | Requires the separate SDK and verifier. Test device update and recovery on a physical stick |
+| Time Stick | Dedicated USB MIDI workspace, PTP roles, servo, GNSS, PPS, runs, firmware, simulation and TimeNIC | Check device permissions and optional services. Physical device update and recovery need validation. |
 | Platform setup | Access diagnostics, themes, terminal, desktop simulation and SSH | Linux uses kernel modules and device permissions. Windows driver installation and broker operations are platform-specific |
 
 ## Interpreting the tests
