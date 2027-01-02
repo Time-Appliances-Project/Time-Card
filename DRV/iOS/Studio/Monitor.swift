@@ -9,7 +9,12 @@ final class Monitor {
         didSet { if selection != oldValue { clearInstruments() } }
     }
     var sky = SkyCapture()
-    var environment: [EnvironmentSample] = []
+    private var skyRetry = false
+    func retrySky() {
+        sky.restart()
+        skyRetry = true
+    }
+    var sensors = SensorHistory()
     var atomic: AtomicReading?
     var atomicDate: Date?
     var atomicProblem: String?
@@ -18,7 +23,7 @@ final class Monitor {
     private var instrumentGeneration = 0
     func requestAtomic() {
         guard !paused, !readingAtomic, connected, snapshot.direct, snapshot.sa53Enabled == true,
-              status == "Live", device != nil else { return }
+              status == "Live", snapshot.oscillators(for: device).contains(.sa53) else { return }
         atomicProblem = nil
         atomicRequested = true
         readingAtomic = true
@@ -33,7 +38,8 @@ final class Monitor {
         atomic = nil
         atomicDate = nil
         atomicProblem = nil
-        environment.removeAll()
+        sensors = SensorHistory()
+        skyRetry = false
         sky = SkyCapture()
     }
     var history: [String:[Point]] = [:]
@@ -135,12 +141,10 @@ final class Monitor {
         }
         snapshot = data
         if selection.isEmpty { selection = (data.clocks.first { $0.imu != nil } ?? data.clocks.first)?.id ?? "" }
-        receipt = Date()
-        sky.ingest(data, now: .now)
-        if let values = (connected ? device : data.clocks.first)?.sensors, !values.isEmpty {
-            environment.append(EnvironmentSample(id:Date(timeIntervalSince1970:data.sampled),values:values))
-            if environment.count > 120 { environment.removeFirst(environment.count - 120) }
-        }
+        let now = Date()
+        receipt = now
+        sky.ingest(data, now: now)
+        sensors.ingest((connected ? device : data.clocks.first)?.sensors, sampled: data.sampled, now: now)
         let time = Date.now.formatted(date:.omitted,time:.standard)
         for item in data.clocks {
             guard item.epochPlausible else {
@@ -170,12 +174,14 @@ final class Monitor {
     }
 
     func stream(view: CardViewRequest) async {
-        if connected && view == .sky { sky = SkyCapture() }
-        if connected && view == .sensors { environment.removeAll() }
+        guard !Task.isCancelled else { return }
+        if connected && view == .sky { sky.restart() }
         sequence += 1
         let run=sequence
+        var attempts = 0
         while !Task.isCancelled && run == sequence {
             if paused { return }
+            if skyRetry { attempts = 0; skyRetry = false }
             if let connection=session {
                 if atomicRequested {
                     let generation = instrumentGeneration
@@ -196,7 +202,8 @@ final class Monitor {
                     continue
                 }
                 do {
-                    let value = try await connection.fetch(view: snapshot.direct && snapshot.telemetry == true ? view : .standard)
+                    let supported = snapshot.direct && snapshot.telemetry == true && (view != .mro50 || snapshot.artAvailable)
+                    let value = try await connection.fetch(view: supported ? view : .standard)
                     guard !Task.isCancelled,run == sequence,session === connection,!paused else { return }
                     accept(value)
                     status = value.clocks.isEmpty && value.satellites.isEmpty ? "No data" : "Live"
@@ -209,9 +216,13 @@ final class Monitor {
             } else {
                 accept(.demo(at:Date().timeIntervalSince1970), alerts:false)
             }
-            let delay = connected ? interval : 1
+            // Drain a buffered first report quickly, even with a long user interval.
+            let acquiring = view == .sky && snapshot.direct && snapshot.telemetry == true &&
+                status == "Live" && !sky.fresh(at: .now, interval: interval)
+            attempts = acquiring ? attempts + 1 : 0
+            let delay = !connected || (acquiring && attempts <= 5) ? 1 : interval
             for _ in 0..<(delay * 5) {
-                if Task.isCancelled || atomicRequested { break }
+                if Task.isCancelled || atomicRequested || skyRetry { break }
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }

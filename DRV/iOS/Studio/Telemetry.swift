@@ -44,6 +44,7 @@ struct DeviceClock: Codable, Identifiable {
     var imu: IMUReading?
     var reference: String?
     var sensors: [String: Double]?
+    var profile: Int?
 }
 struct Snapshot: Codable {
     let version: Int
@@ -55,7 +56,26 @@ struct Snapshot: Codable {
     var telemetry: Bool?
     var sa53Enabled: Bool?
     var skyEpoch: Int?
+    var artCard: String?
+    var mro50: ARTReading?
     var direct: Bool { transport == "direct" }
+
+    var artAvailable: Bool {
+        guard direct, let artCard, let primary = clocks.first else { return false }
+        return artCard.hasPrefix("pci-") && (5...24).contains(artCard.count) &&
+            UInt64(artCard.dropFirst(4)) != nil && (primary.profile == 2) == (primary.id == artCard)
+    }
+
+    func oscillators(for card: DeviceClock?) -> [Oscillator] {
+        guard direct, let card else { return [] }
+        if card.profile == 2 { return [.mro50] }
+        var choices: [Oscillator] = []
+        if [1,3,4].contains(card.profile ?? 0) || (card.profile == nil && sa53Enabled == true) {
+            choices.append(.sa53)
+        }
+        if artAvailable { choices.append(.mro50) }
+        return choices
+    }
 
     func checked() throws -> Self {
         guard version == 1, sampled.isFinite, sampled > 0, clocks.count <= 64, satellites.count <= 128,

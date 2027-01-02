@@ -25,25 +25,90 @@ struct InstrumentTag: View {
 }
 
 struct AtomicDashboard: View {
+    let clock: Oscillator
     @Environment(Monitor.self) private var model
     @State private var confirm = false
     private var demo: Bool { !model.connected }
     private var sample: AtomicReading? { demo ? .demo : model.atomic }
     private var canQuery: Bool {
         model.snapshot.direct && model.snapshot.sa53Enabled == true &&
-        model.status == "Live" && !model.paused && !model.readingAtomic && model.device != nil
+        model.status == "Live" && !model.paused && !model.readingAtomic &&
+        model.snapshot.oscillators(for: model.device).contains(.sa53)
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let date = model.atomicDate ?? context.date
+        if clock == .mro50 {
+            artPanel
+        } else {
+            sa53Panel
+        }
+    }
+
+    private var artPanel: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let art = demo ? ARTReading.demo : model.snapshot.artAvailable ? model.snapshot.mro50 : nil
+            let fresh = !model.paused && model.status == "Live" &&
+                IMUReading.isRecent(received: model.receipt, now: .now, interval: model.interval)
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Label("ART · mRO-50", systemImage: "atom").font(.headline)
+                        Spacer()
+                        InstrumentTag(title: demo ? "DEMO" : art == nil ? "FPGA" : fresh ? "LIVE" : "HISTORY",
+                                      tint: fresh && art != nil ? .mintSignal : .amber)
+                    }
+                    if let art {
+                        HStack {
+                            InstrumentValue(title: "Rubidium lock", value: art.locked.map { $0 ? "Locked" : "Unlocked" } ?? "Unknown",
+                                tint: (fresh || demo) && art.locked == true ? .mintSignal : .quiet)
+                            InstrumentValue(title: "Oscillator", value: flag(art.enabled), tint: .aqua)
+                        }
+                        if let time = model.receipt, !demo {
+                            Text("Received \(time.formatted(date: .abbreviated, time: .standard))")
+                                .font(.caption.monospacedDigit()).foregroundStyle(Color.quiet)
+                        }
+                    } else {
+                        Text(model.snapshot.artAvailable ? "Waiting for the ART FPGA to report oscillator status." :
+                            "Update the Windows mobile helper to read the ART FPGA bridge.")
+                            .font(.subheadline).foregroundStyle(Color.quiet)
+                    }
+                }.panel()
+                ClockSchematic(clock: clock)
+                if let art {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("FPGA readback").font(.headline)
+                        HStack {
+                            InstrumentValue(title: "Fine code", value: art.fine.map(String.init) ?? "N/A", tint: .aqua)
+                            InstrumentValue(title: "Coarse code", value: art.coarse.map(String.init) ?? "N/A", tint: .lavender)
+                        }
+                        Divider()
+                        LabeledContent("Temperature code", value: art.temperature.map(String.init) ?? "Unavailable")
+                        LabeledContent("Serial route", value: flag(art.serialRoute))
+                        LabeledContent("Phase meter", value: flag(art.phaseEnabled))
+                        if let phase = art.phase { LabeledContent("Paired PPS phase", value: duration(phase)) }
+                    }.font(.subheadline.monospacedDigit()).panel()
+                }
+                Text(demo ? "Simulated ART oscillator." : "Read-only ART bridge. This view does not send serial commands or adjust the clock.")
+                    .font(.footnote).foregroundStyle(Color.quiet)
+            }
+        }
+    }
+
+    private func flag(_ value: Bool?) -> String {
+        value.map { $0 ? "On" : "Off" } ?? "Unknown"
+    }
+
+    private var sa53Panel: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let now = Date()
+            let date = model.atomicDate ?? now
             let reading = sample?.snapshot(at: date)
             let fresh = !demo && !model.paused && model.status == "Live" && model.atomicProblem == nil &&
-                reading?.isFresh(at: context.date) == true
+                reading?.isFresh(at: now) == true
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Label("SA53 atomic clock", systemImage: "atom").font(.headline)
+                        Label("MAC · SA53", systemImage: "atom").font(.headline)
                         Spacer()
                         InstrumentTag(title: demo ? "DEMO" : reading == nil ? "UART 2" : fresh ? "SNAPSHOT" : "HISTORY",
                                       tint: fresh ? .mintSignal : .amber)
@@ -77,6 +142,7 @@ struct AtomicDashboard: View {
                         }
                     }
                 }.panel(Color(red: 0.08, green: 0.15, blue: 0.25))
+                ClockSchematic(clock: clock)
                 if let sample, let reading {
                     details(reading, issues: sample.issues)
                 }
@@ -148,6 +214,64 @@ struct AtomicDashboard: View {
     }
 
     private func state(_ s: SA53Snapshot, _ key: String) -> String {
-        s.boolean(key).map { $0 ? "On" : "Off" } ?? "Unknown"
+        flag(s.boolean(key))
+    }
+}
+
+private struct ClockSchematic: View {
+    let clock: Oscillator
+    @State private var expanded = false
+    private var title: String { clock.rawValue + " control loop" }
+    private var explanation: String {
+        clock == .mro50
+            ? "The crystal drives a microwave synthesizer. Light through the rubidium cell feeds a detector, and the servo corrects the crystal frequency. The ART FPGA supplies the fine and coarse adjustment codes. Output alone does not prove lock."
+            : "A modulated laser probes the rubidium vapor. A photodiode feeds the servo that steers the crystal. The clock divides 10 MHz to produce 1 PPS. Internal lock and external PPS discipline are separate."
+    }
+    private static let drawings: [Oscillator: UIImage] = {
+        var images: [Oscillator: UIImage] = [:]
+        for clock in Oscillator.allCases {
+            let name = clock == .mro50 ? "Mro50Loop" : "Sa53Loop"
+            if let path = Bundle.main.path(forResource: name, ofType: "png") {
+                images[clock] = UIImage(contentsOfFile: path)
+            }
+        }
+        return images
+    }()
+    @ViewBuilder private var image: some View {
+        if let drawing = Self.drawings[clock] {
+            Image(uiImage: drawing).resizable().interpolation(.high).scaledToFit()
+                .accessibilityLabel(title).accessibilityHint(explanation)
+        } else {
+            Text(explanation).font(.footnote)
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { expanded = true } label: {
+                VStack(spacing: 8) {
+                    HStack {
+                        Text(title.uppercased()).eyebrow()
+                        Spacer()
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    }
+                    image
+                }
+            }.accessibilityLabel("Enlarge " + title)
+            DisclosureGroup("How it works") {
+                Text(explanation).foregroundStyle(Color.quiet).padding(.top, 6)
+            }.font(.footnote)
+        }.panel()
+        .fullScreenCover(isPresented: $expanded) {
+            NavigationStack {
+                GeometryReader { proxy in
+                    let width = max(proxy.size.width, min(proxy.size.height * 960 / 310, 1080))
+                    ScrollView(.horizontal) {
+                        image.frame(width: width, height: proxy.size.height)
+                    }
+                }
+                .background(Color.ink).navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Done") { expanded = false } }
+            }.preferredColorScheme(.dark)
+        }
     }
 }

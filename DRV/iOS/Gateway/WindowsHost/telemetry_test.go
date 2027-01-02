@@ -44,6 +44,34 @@ func TestWorkspace(t *testing.T) {
 	}
 }
 
+func TestARTStatus(t *testing.T) {
+	first := strings.Replace(clockFrame, `"board_profile":4`, `"board_profile":2`, 1)
+	status := first + `
+	{"ok":true,"protocol":1,"data":{"service":"8","workspace":"atomic",
+	"cap":{"BoardProfile":2,"HasDirectMro50":true,"OscillatorType":2},
+	"Oscillator":{"IsPresent":true,"IsEnabled":true,"IsLocked":false,"IsFineValid":true,"FineAdjustment":0,
+	"IsCoarseValid":false,"CoarseAdjustment":55,"TemperatureRaw":1711,"IsSerialRouteEnabled":false},
+	"Phase":{"IsPresent":true,"IsEnabled":false,"IsPhaseValid":true,"PhaseNanoseconds":15.2}}}`
+	row := decodeART([]byte(status), "8")
+	if row == nil || *row["locked"].(*bool) || *row["fine"].(*uint32) != 0 || row["coarse"] != nil || row["phaseNS"] != nil {
+		t.Fatal("invalid ART validity handling")
+	}
+	valid := strings.Replace(status, `"IsEnabled":false`, `"IsEnabled":true`, 1)
+	if *decodeART([]byte(valid), "8")["phaseNS"].(*float64) != 15.2 {
+		t.Fatal("paired phase missing")
+	}
+	for _, bad := range []string{strings.Replace(status, first, clockFrame, 1),
+		strings.Replace(status, `"BoardProfile":2`, `"BoardProfile":4`, 1),
+		strings.Replace(status, `"service":"8","workspace"`, `"service":"9","workspace"`, 1),
+		strings.Replace(status, `"HasDirectMro50":true`, `"HasDirectMro50":false`, 1),
+		strings.Replace(status, `"IsPresent":true`, `"IsPresent":false`, 1),
+		strings.Replace(status, `"atomic"`, `"leds"`, 1)} {
+		if decodeART([]byte(bad), "8") != nil {
+			t.Fatal("wrong ART identity or workspace was accepted")
+		}
+	}
+}
+
 func TestFixedAtomicRead(t *testing.T) {
 	start := strings.Replace(clockFrame, `"imu-read-v1"`, `"imu-read-v1","review-v1"`, 1)
 	start = strings.Replace(start, `"connected":true`, `"connected":true,"actions":["sa53"],"control":true`, 1)
@@ -52,6 +80,11 @@ func TestFixedAtomicRead(t *testing.T) {
     {"ok":true,"protocol":1,"data":{"review":{"service":"8","summary":"Query SA5x identity and telemetry on UART 2","token":"fixture"}}}
     {"ok":true,"protocol":1,"data":{"service":"8","page":"atomic","operation":"sa53","readback":{"Device":"sa5x","serial?":"private","Temperature":"58900","Locked":"1","PpsInDetected":"1","Phase":"13","JamSyncing":"0","Disciplining":"0","PhaseMetering":"0","issues":["invalid reply"]}}}`
 	var input bytes.Buffer
+	art := strings.Replace(frames, `"board_profile":4`, `"board_profile":2`, 1)
+	if _, err := atomicQuery(&input, strings.NewReader(art), "8"); err == nil || strings.Count(input.String(), "\n") != 1 {
+		t.Fatal("SA53 read should stop at inventory for ART")
+	}
+	input.Reset()
 	data, err := atomicQuery(&input, strings.NewReader(frames), "8")
 	if err != nil || !strings.Contains(string(data), `"Temperature":58900`) || strings.Contains(string(data), `"Phase":`) || strings.Contains(string(data), "private") || strings.Contains(string(data), "fixture") || strings.Count(input.String(), "\n") != 4 {
 		t.Fatal("unexpected SA53 read", err)
@@ -91,12 +124,12 @@ func TestTelemetryEndpoint(t *testing.T) {
 		req("POST", sa, "", a) != 200 || req("POST", sa, "", a) != 429 || calls != 1 {
 		t.Fatal("SA53 gating")
 	}
-	for _, v := range []string{"", "sky", "sky", "sensors", ""} {
+	for _, v := range []string{"", "sky", "sky", "sensors", "mro50", ""} {
 		if req("GET", snap, v, a) != 200 {
 			t.Fatal("view")
 		}
 	}
-	if calls != 5 {
+	if calls != 6 {
 		t.Fatal("cross-view cache")
 	}
 }

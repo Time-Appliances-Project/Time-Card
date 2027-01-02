@@ -1,6 +1,6 @@
 # Time Card Studio for iPhone and iPad
 
-The SwiftUI companion displays clocks, GNSS, motion, board sensors and SA53 diagnostics. It works offline in Demo, with a read-only gateway or with a direct Windows companion. It cannot adjust the oscillator, change host time, start PTP, flash hardware or send arbitrary commands. The optional SA53 query uses the local serial port as described below.
+The SwiftUI companion displays clocks, GNSS, motion, board sensors and SA53 or ART mRO-50 diagnostics. It works offline in Demo, with a read-only gateway or with a direct Windows companion. It cannot adjust the oscillator, change host time, start PTP, flash hardware or send arbitrary commands. The optional SA53 query uses the local serial port as described below.
 
 ## Run in Xcode
 
@@ -26,9 +26,11 @@ Drag to rotate the view, pinch to zoom or tap **Flip** to inspect the other side
 
 Try all three views offline in Demo. For live hardware, update the [Windows mobile host](Gateway/WindowsHost/README.md) and keep the same pairing files. The PC needs a compatible Studio bridge and the corresponding hardware.
 
-- **Sky**: filter by constellation, show satellites used in the fix and tap a marker or signal bar for azimuth, elevation and signal strength. The direct host consumes UBX NAV-SAT on UART 0 while this view is open. Pause other readers. The app waits for advancing reports, handles week rollover and hides expired positions. If the map stays blank, check receiver output and the card UART rate (115200 on the tested WiWi setup). The app does not reconfigure the receiver.
-- **Clocks > Sensors**: tap a measurement to see its recent range and history. Available readings include board and probe temperatures, humidity, pressure, dew point and power rails. Unsupported and invalid values are omitted. Live history restarts when you reopen this view.
-- **Clocks > SA53**: requires the host's optional `-sa53` flag. Pause other UART 2 readers, then select **Read SA53 > Read once**. This sets the local UART to 57600 baud, clears pending serial bytes and queries status once. It does not tune the oscillator. Internal lock, discipline lock and PPS detection are distinct. Phase is withheld without PPS, known inactive jam sync and either disciplining or phase metering. A snapshot becomes history after 15 seconds.
+- **GNSS**: inspect receiver status, filter the sky map by constellation and tap a satellite or signal bar for azimuth, elevation and signal strength. The direct host consumes UBX NAV-SAT on UART 0 while this tab is open. Pause other readers. The app checks advancing reports and briefly polls at one-second intervals during acquisition. A prior verified map can remain visible as **History**. If no new positions appear, confirm **Direct** and the PC address, check receiver output and the card UART rate (115200 on the tested WiWi setup), then tap **Retry sky map**. No receiver settings change.
+- **Clocks > Sensors**: tap a measurement to chart recent values. The app keeps the last valid reading per channel, with its receipt time and a clock icon when no longer current. A gap does not insert a zero or duplicate a sample. Card or connection changes clear this history.
+- **Clocks > Atomic**: tap the internal diagram to enlarge it. Demo offers both clock types. On a supported direct host, the selector appears when both clocks are configured.
+  - **MAC · SA53** requires the host's optional `-sa53` flag. Pause other UART 2 readers, then select **Read SA53 > Read once**. This sets the local UART to 57600 baud, clears pending serial bytes and queries status once. Internal lock, discipline lock and PPS detection are distinct. Phase requires PPS, inactive jam sync and either disciplining or phase metering. A snapshot becomes history after 15 seconds.
+  - **ART · mRO-50** reads the FPGA bridge while visible. Fine, coarse and temperature are raw codes, not physical units. Paired PPS phase requires an enabled meter and a valid measurement. No SA53 commands are sent to ART.
 
 **Clocks > Timing** also shows the active reference, SMA routes and counter status when reported. Older hosts retain their existing features.
 
@@ -76,7 +78,7 @@ Treat the code as a credential. Anyone with that code and network access to the 
 
 - A clock reading is the PHC minus the midpoint of its own host’s system-time bracket. Different hosts may use different epochs. Apply a whole-second correction only when the timescale is known. A clock reading before 2000 is marked **Epoch unset** and excluded from statistics.
 - A narrow bracket does not guarantee clock accuracy. Mobile packet delivery and display updates are independent of the measurement instant. Drift is a least-squares slope in ns/s, numerically equal to ppb. The phase alarm uses absolute corrected phase. Alerts are in-app only.
-- With the Python gateway, **Sky** uses reported receiver totals when available. For satellite positions, provide `--nmea /path/to/current.log` with a live, checksummed GSV feed. The sky plot describes that feed. Signal strength does not establish that a satellite was used for a fix.
+- With the Python gateway, **GNSS** uses reported receiver totals when available. For satellite positions, provide `--nmea /path/to/current.log` with a live, checksummed GSV feed. The sky plot describes that feed. Signal strength does not establish that a satellite was used for a fix.
 - Logbook accepts 2 to 10,000 increasing phase samples in a CSV up to 2 MB. For at least five samples spaced within 2% of their mean interval, it displays maximum time interval error and overlapping Allan deviation at powers of two. These are exploratory statistics.
 - Classic Ethernet captures up to 8 MB support PTP v2 over Ethernet or UDP/IPv4, including VLAN tags. The analyzer chooses the busiest Sync stream by domain and source port identity. It counts matching Follow_Up messages by sequence and shows domain-wide delay message totals. The chart uses the last 10,000 Sync gaps relative to the stream median. Packet spacing cannot establish end-to-end PPS accuracy.
 

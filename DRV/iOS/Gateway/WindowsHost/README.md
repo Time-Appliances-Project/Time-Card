@@ -1,6 +1,6 @@
 # Direct Time Card monitoring on Windows
 
-Run this helper on the Windows PC containing the Time Card. It serves one card's clock, IMU, sky map, board sensors and optional SA53 status to Time Card Studio on iPhone or iPad over HTTPS. No other computer needs to stay awake. The Python gateway remains available for multiple clocks and other hosts.
+Run this helper on the Windows PC containing the Time Card. It serves a primary card's clock, IMU, sky map, board sensors and supported atomic diagnostics to iPhone or iPad over HTTPS. An optional secondary ART card can supply read-only mRO-50 status. No other computer needs to stay awake.
 
 ## Build and check
 
@@ -48,6 +48,18 @@ Use a Studio Remote Bridge with workspace support (`workspaces-v1`, `gnss-sky-v1
 - Sky consumes UART 0 data at the existing baud rate. Pause competing readers. The receiver needs to output UBX NAV-SAT and the card UART must match its rate (115200 on the tested WiWi system). Check this after reboot if necessary. A single check may return a buffered frame or no positions.
 - SA53 is off by default. For a supported SA5x and bridge with `review-v1`, add `-sa53` to the normal server command only if all paired clients may request status. The check above or **Read once** sets the local UART 2 to 57600 baud, clears pending bytes and queries status. Pause other serial readers first. No SA53 query runs at startup or during polling.
 
+### ART and dual-clock hosts
+
+If the primary card is ART, its mRO-50 uses the read-only FPGA bridge without any SA53 option. To keep another card as primary and offer a specific ART to all paired clients, use its exact numeric service ID from the inventory above. Replace the example ID before use:
+
+```powershell
+$art = '67890'
+.\TimeCardMobileHost.exe -service $card -art-service $art -check -check-view mro50
+.\TimeCardMobileHost.exe -bind $pc -service $card -client $phone -art-service $art -sa53
+```
+
+Omit `-sa53` unless you intend to allow a confirmed read on the non-ART primary. The phone cannot choose an arbitrary card ID. Opening the ART instrument reads only the fixed ART service's oscillator status and paired phase through a separate read-only bridge. No adjustment, serial command or automatic fallback to another card is performed.
+
 ## Pair and operate
 
 1. Use a trusted network where the phone can reach the PC. If required, allow inbound TCP 9462 for this executable on the PC's specific interface and address, only from the phone's Wi-Fi IPv4 address. Do not forward the port to the internet.
@@ -58,7 +70,7 @@ Use a Studio Remote Bridge with workspace support (`workspaces-v1`, `gnss-sky-v1
 
 Every three seconds the helper sends a UDP notice on port 9463 to each configured phone IP. It contains only `TimeCardStudio/1` and the PC's private IPv4 address. No broadcast, inbound UDP rule on the PC, credentials or sensor readings are involved. The notice is not proof of identity. The app only connects using a trusted code. If routing blocks discovery, Paste still works without a notice as long as HTTPS is reachable.
 
-The server binds to one private IPv4 address. Configured clients must authenticate. `GET /v1/snapshot` uses a one-second cache scoped to the requested view. The optional `X-TimeCard-View` header selects only `sky` or `sensors`. Selection, IMU and the requested workspace run in the same local bridge process. A missing or mismatched card does not fall back to another card. A missing motion report leaves the clock visible without an old pose.
+The server binds to one private IPv4 address. Configured clients must authenticate. `GET /v1/snapshot` uses a one-second cache scoped to the requested view. The optional `X-TimeCard-View` header selects only `sky`, `sensors` or `mro50`. A missing or mismatched card does not fall back to another card. A missing motion report leaves the clock visible without an old pose.
 
 When enabled, the only other endpoint is an empty `POST /v1/sa53`, limited to one attempt per ten seconds. The local bridge runs with `--control` for this fixed query only. The helper checks the selected card, hardware type, lease and reviewed operation before applying it. The phone cannot supply a command, port, service ID or review token. Only selected numeric results and an issue count are returned. No SSH access, arbitrary serial commands or clock tuning controls are exposed.
 

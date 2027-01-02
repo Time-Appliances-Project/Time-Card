@@ -31,8 +31,9 @@ its certificate and sends authenticated requests over HTTPS to that
 gateway. The gateway can see your network address and receives the access
 token. The app displays the returned clock, host, receiver and optional
 Time Card sensor readings. A direct Windows connection can request satellite
-directions and signal strengths in Sky, board measurements in Sensors and
-an optional SA53 status snapshot after confirmation. These views do not use
+directions and signal strengths in GNSS, board measurements in Sensors,
+read-only ART oscillator status from the primary or a configured second card,
+and an optional SA53 status snapshot after confirmation. These views do not use
 the phone's location. The helper does not send the oscillator serial number
 or raw serial traffic to the app.
 These requests and readings do not go to the app developer. Use a gateway

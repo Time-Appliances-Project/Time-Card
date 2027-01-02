@@ -167,15 +167,38 @@ func readView(ctx context.Context, service, view string) (map[string]any, error)
 	return row, err
 }
 
-func snapshot(ctx context.Context, service, view string, atomic bool) ([]byte, error) {
+func supportsSA53(profile int) bool {
+	return profile == 1 || profile == 3 || profile == 4
+}
+
+func snapshot(ctx context.Context, service, view string, atomic bool, secondaryART string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	row, err := readView(ctx, service, view)
+	primaryView := view
+	if view == "mro50" {
+		primaryView = ""
+	}
+	row, err := readView(ctx, service, primaryView)
 	if err != nil {
 		return nil, err
 	}
 	result := map[string]any{"version": 1, "transport": "direct", "sampled": float64(time.Now().UnixMilli()) / 1000,
-		"clocks": []any{row}, "satellites": []any{}, "warnings": []string{}, "telemetry": true, "sa53Enabled": atomic}
+		"clocks": []any{row}, "satellites": []any{}, "warnings": []string{}, "telemetry": true,
+		"sa53Enabled": atomic && supportsSA53(row["profile"].(int))}
+	art := secondaryART
+	if row["profile"] == 2 {
+		art = service
+	}
+	if art != "" {
+		result["artCard"] = "pci-" + art
+		if view == "mro50" {
+			if status := readART(ctx, art); status != nil {
+				result["mro50"] = status
+			} else {
+				result["warnings"] = []string{"ART FPGA readback unavailable. Check the selected card and bridge."}
+			}
+		}
+	}
 	for _, k := range []string{"skyEpoch", "satellites"} {
 		if v, ok := row[k]; ok {
 			result[k] = v

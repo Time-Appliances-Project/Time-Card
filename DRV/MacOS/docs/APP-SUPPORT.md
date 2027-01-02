@@ -24,7 +24,7 @@ you do not want to share. Avoid posting private diagnostics in public issues.
 
 ## iPhone and iPad
 
-Requires iOS or iPadOS 17 or later. Open **Clocks** or **Sky** to explore
+Requires iOS or iPadOS 17 or later. Open **Clocks** or **GNSS** to explore
 simulated readings in Demo. Compare controllers in **Servo lab**. To study
 your own data, import a CSV or classic Ethernet capture in **Logbook**.
 Touch and hold a saved trace to delete it.
@@ -39,10 +39,11 @@ gateway with `--imu` and select the clock for your card.
 If the card shows **NO DATA**, check the supported sensors
 and bridge requirements in the [setup guide](../../iOS/README.md#3d-card-and-imu).
 
-For GNSS positions and signal strength, open **Sky**. Open **Clocks > Sensors**
-to chart board measurements or **Clocks > SA53** for an oscillator snapshot.
+For the sky map and signal strengths, open **GNSS**. Open **Clocks > Sensors**
+to chart measurements or **Clocks > Atomic** for SA53 or ART mRO-50 status.
+Tap the diagram to enlarge it. History and Last valid are past readings.
 All three have offline examples. Direct readings require a compatible Windows
-helper and bridge. Pause other serial readers before using Sky or SA53.
+helper and bridge. Pause other serial readers before using GNSS or SA53.
 See [card instruments](../../iOS/README.md#card-instruments) for requirements
 and the optional SA53 UART settings.
 
