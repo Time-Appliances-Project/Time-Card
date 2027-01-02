@@ -70,13 +70,64 @@ struct SkyView:View {
                          "SB":"SBAS","QZ":"QZSS","IN":"NavIC","IM":"IMES"]
     private func key(_ s:Satellite) -> String { String(s.id.prefix(2)) }
     var body:some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let ready = !model.paused && (!model.connected ||
-                (model.status == "Live" && model.sky.fresh(at: context.date, interval: model.interval)))
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let now = Date()
+            let ready = !model.paused && (!model.connected || (model.status == "Live" &&
+                model.sky.fresh(at: now, interval: model.interval)))
+            let receiver = model.snapshot.clocks.first { $0.fix != nil || $0.visible != nil } ?? model.device
+            let source = !model.connected ? "Demo receiver" : model.snapshot.direct ? receiver?.name ?? "Time Card" : "NMEA receiver"
             VStack(spacing: 14) {
-                sky(ready ? model.sky.satellites : [])
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Label(source, systemImage: "antenna.radiowaves.left.and.right").font(.subheadline.bold())
+                        Spacer()
+                        InstrumentTag(title: model.paused ? "PAUSED" : !model.connected ? "DEMO" :
+                            ready ? "LIVE" : model.sky.satellites.isEmpty ? "WAITING" : "HISTORY",
+                            tint: ready && model.connected ? .mintSignal : .amber)
+                    }
+                    if let fix = receiver?.fix { LabeledContent("Receiver fix", value: fix) }
+                    if model.sky.satellites.isEmpty {
+                        if let seen = receiver?.visible { LabeledContent("Receiver satellites", value: String(seen)) }
+                        if let used = receiver?.used { LabeledContent("Receiver locked", value: String(used)) }
+                    } else if let peak = model.sky.satellites.max(by: { $0.snr < $1.snr }), peak.snr > 0 {
+                        LabeledContent("Strongest signal", value: "\(peak.id) · \(peak.snr) dB-Hz")
+                    }
+                    if let time = model.sky.received, model.connected {
+                        Text("Positions received \(time.formatted(date: .abbreviated, time: .standard))")
+                            .foregroundStyle(ready ? Color.quiet : Color.amber)
+                    }
+                    if !ready && !model.sky.satellites.isEmpty {
+                        Text("Last verified sky map. Positions are not live.").foregroundStyle(Color.amber)
+                    }
+                }.font(.caption.monospacedDigit()).panel()
+                if !ready { acquisition }
+                if !model.sky.satellites.isEmpty { sky(model.sky.satellites) }
             }
         }
+    }
+
+    private var acquisition: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if model.paused {
+                Button("Resume GNSS", systemImage: "play.fill") { model.paused = false }
+            } else if model.status == "Offline" || model.status == "Connecting" {
+                Label("Waiting for the paired host", systemImage: "wifi.exclamationmark")
+            } else if model.snapshot.direct {
+                if model.snapshot.telemetry == true {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text(model.sky.epoch == nil ? "Listening for satellite positions" : "Checking for a fresh report")
+                            .font(.subheadline.bold())
+                    }
+                    Text("Reading NAV-SAT on UART 0. If no positions appear, pause other serial readers and check the receiver output and UART speed.").font(.footnote)
+                    Button("Retry sky map", systemImage: "arrow.clockwise") { model.retrySky() }
+                } else {
+                    Text("Update the Windows mobile helper for direct satellite positions.")
+                }
+            } else {
+                Text("This gateway needs a fresh NMEA GSV feed. For a Windows card, open Connect and select its direct PC connection.")
+            }
+        }.foregroundStyle(Color.quiet).panel()
     }
 
     @ViewBuilder private func sky(_ all: [Satellite]) -> some View {
@@ -84,22 +135,7 @@ struct SkyView:View {
         let hasUsage = !all.isEmpty && all.allSatisfy { $0.used != nil }
         let satellites = all.filter { (!systems.contains(system) || key($0) == system) &&
             (!hasUsage || !onlyUsed || $0.used == true) }
-        if all.isEmpty {
-            if let receiver = model.snapshot.clocks.first(where: { $0.fix != nil || $0.visible != nil }),
-               !model.paused && model.status == "Live" {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(receiver.name).font(.headline)
-                    if let fix = receiver.fix { LabeledContent("Receiver",value:fix) }
-                    if let n = receiver.visible { LabeledContent("Seen",value:String(n)) }
-                    if let n = receiver.used { LabeledContent("Locked",value:String(n)) }
-                }.panel()
-            }
-            ContentUnavailableView(model.paused ? "Sky map paused" : "Waiting for fresh positions",
-                systemImage:"antenna.radiowaves.left.and.right",
-                description:Text(model.paused ? "Resume to read the receiver." : model.snapshot.direct ?
-                    "Confirming consecutive NAV-SAT reports on UART 0. If the map stays blank, check the baud rate and pause other serial readers." :
-                    "Provide a fresh NMEA GSV stream at the gateway. Receiver totals alone cannot locate satellites."))
-        } else {
+        Group {
             HStack(spacing: 12) {
                 InstrumentValue(title: "In view", value: String(all.count), tint: .aqua)
                 Divider()

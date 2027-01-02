@@ -58,7 +58,7 @@ func (s Inventory) addInventory(row map[string]any) {
 	}
 }
 
-var workspaces = map[string]string{"sky": "gnss-sky", "sensors": "leds"}
+var workspaces = map[string]string{"sky": "gnss-sky", "sensors": "leds", "mro50": "atomic"}
 
 type environment struct {
 	IsPresent, IsValid, HasValidCrc, HasCompensatedPressure, HasHumidity, HasOverflow, IsConversionReady bool

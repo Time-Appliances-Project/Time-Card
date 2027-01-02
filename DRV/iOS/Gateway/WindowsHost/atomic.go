@@ -54,7 +54,7 @@ func atomicQuery(input io.Writer, output io.Reader, service string) ([]byte, err
 		Actions []string
 		Control bool
 	}
-	if !query(map[string]any{"op": "snapshot"}, &card) || !card.valid(service) || !card.Control ||
+	if !query(map[string]any{"op": "snapshot"}, &card) || !card.valid(service) || !supportsSA53(card.BoardProfile) || !card.Control ||
 		!slices.Contains(card.Actions, "sa53") || !slices.Contains(card.Features, "review-v1") {
 		return nil, unavailable
 	}

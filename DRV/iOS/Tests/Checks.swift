@@ -91,7 +91,44 @@ import simd
         report(0, 10)
         report(604798000, 12)
         precondition(!sky.fresh(at: start.addingTimeInterval(15), interval: 2))
+        report(14000, 16)
+        precondition(sky.fresh(at: start.addingTimeInterval(16), interval: 2))
+        sky.restart()
+        precondition(sky.satellites.count == 23 && !sky.fresh(at: start.addingTimeInterval(16), interval: 2))
+        report(20000, 17)
+        report(4255000, 18)
+        precondition(!sky.fresh(at: start.addingTimeInterval(19), interval: 2))
+        report(4257000, 20)
+        precondition(sky.fresh(at: start.addingTimeInterval(20), interval: 2))
+
+        var sensors = SensorHistory()
+        sensors.ingest(["board1": 42, "humidity": 0], sampled: 2, now: start)
+        sensors.ingest(nil, sampled: 3, now: start.addingTimeInterval(1))
+        sensors.ingest([:], sampled: 4, now: start.addingTimeInterval(2))
+        precondition(sensors.samples.count == 1 && sensors.values["board1"] == 42)
+        precondition(!sensors.current("board1", sampled: 4, at: start.addingTimeInterval(2), interval: 2))
+        let next = start.addingTimeInterval(3)
+        sensors.ingest(["board1": 43], sampled: 5, now: next)
+        precondition(sensors.current("board1", sampled: 5, at: next, interval: 2))
+        precondition(!sensors.current("board1", sampled: 5, at: next.addingTimeInterval(8), interval: 2))
+        precondition(sensors.values["humidity"] == 0 && !sensors.current("humidity", sampled: 5, at: next, interval: 2))
+        precondition(sensors.samples.count == 2 && sensors.latest["humidity"]?.received == start)
+
         var card = data.clocks[0]
+        card.profile = 4
+        card.id = "pci-8"
+        var dual = Snapshot(version: 1, sampled: data.sampled, clocks: [card], satellites: [], warnings: [],
+                            transport: "direct", telemetry: true, sa53Enabled: true, artCard: "pci-9", mro50: .demo)
+        let dualData = try JSONEncoder().encode(dual)
+        let decodedPair = try JSONDecoder().decode(Snapshot.self, from: dualData).checked()
+        precondition(decodedPair.oscillators(for: card) == [.sa53, .mro50] && decodedPair.mro50?.fine == 2450)
+        dual.artCard = "pci-8"
+        precondition(!dual.artAvailable && dual.oscillators(for: card) == [.sa53])
+        card.profile = 2
+        precondition(dual.oscillators(for: card) == [.mro50])
+        dual.transport = nil
+        precondition(dual.oscillators(for: card).isEmpty)
+        print("PASS GNSS reacquisition, last-valid sensor history, ART and dual-clock selection")
         card.sensors = ["humidity": 101, "v12": 12.1, "board1": 0, "bogus": 1]
         let packet = Snapshot(version: 1, sampled: data.sampled, clocks: [card], satellites: [], warnings: [])
         let bytes = try JSONEncoder().encode(packet)

@@ -101,7 +101,8 @@ func run() error {
 	service := flag.String("service", "", "numeric Windows card service ID")
 	initPair := flag.Bool("init", false, "create a new private pairing in the current directory, then exit")
 	check := flag.Bool("check", false, "read the selected card once without starting a listener")
-	checkView := flag.String("check-view", "", "with -check: sky, sensors, or sa53 (requires -sa53); print one private JSON report")
+	checkView := flag.String("check-view", "", "with -check: sky, sensors, mro50, or sa53 (requires -sa53); print one private JSON report")
+	art := flag.String("art-service", "", "optional fixed secondary ART service for read-only mRO-50 FPGA telemetry")
 	atomic := flag.Bool("sa53", false, "allow an explicit SA5x status query on UART 2 at 57600 baud")
 	allowed := clients{}
 	flag.Var(allowed, "client", "allowed phone IPv4 address (repeatable)")
@@ -109,6 +110,12 @@ func run() error {
 	n, err := strconv.ParseUint(*service, 10, 64)
 	if err != nil || strconv.FormatUint(n, 10) != *service || flag.NArg() != 0 || (*initPair && *check) {
 		return errors.New("specify a numeric -service and a single operation")
+	}
+	if *art != "" {
+		id, parseErr := strconv.ParseUint(*art, 10, 64)
+		if parseErr != nil || strconv.FormatUint(id, 10) != *art || *art == *service || *initPair {
+			return errors.New("specify a distinct numeric -art-service on the host or during a check")
+		}
 	}
 	if *checkView != "" {
 		if !*check || (*checkView != "sa53" && workspaces[*checkView] == "") || (*checkView == "sa53" && !*atomic) {
@@ -118,7 +125,7 @@ func run() error {
 		if *checkView == "sa53" {
 			data, err = readAtomic(context.Background(), *service)
 		} else {
-			data, err = snapshot(context.Background(), *service, *checkView, *atomic)
+			data, err = snapshot(context.Background(), *service, *checkView, *atomic, *art)
 		}
 		if err != nil {
 			return err
@@ -155,7 +162,7 @@ func run() error {
 		return err
 	}
 	handler := &endpoint{clients: allowed, authorization: "Bearer " + token, read: func(ctx context.Context, view string) ([]byte, error) {
-		return snapshot(ctx, *service, view, *atomic)
+		return snapshot(ctx, *service, view, *atomic, *art)
 	}}
 	if *atomic {
 		handler.atomic = func(ctx context.Context) ([]byte, error) { return readAtomic(ctx, *service) }

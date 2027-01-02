@@ -61,9 +61,9 @@ struct MotionDashboard: View {
                 }
             }
             if source == .card {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
                     let stale = model.paused || model.status != "Live" || !IMUReading.isRecent(
-                        received: model.receipt, now: context.date, interval: model.interval)
+                        received: model.receipt, now: .now, interval: model.interval)
                     instruments(stale ? nil : model.device?.imu, stale: stale)
                 }
             } else {

@@ -25,7 +25,7 @@ extension View {
 }
 
 enum Page: String, CaseIterable, Identifiable {
-    case clocks = "Clocks", sky = "Sky", lab = "Servo lab", logs = "Logbook", settings = "Connect"
+    case clocks = "Clocks", sky = "GNSS", lab = "Servo lab", logs = "Logbook", settings = "Connect"
     var id: String { rawValue }
     var icon:String {
         switch self {
@@ -46,7 +46,7 @@ enum Page: String, CaseIterable, Identifiable {
 }
 
 private enum Instrument: String, CaseIterable {
-    case timing = "Timing", motion = "3D & IMU", atomic = "SA53", sensors = "Sensors"
+    case timing = "Timing", motion = "3D & IMU", atomic = "Atomic", sensors = "Sensors"
 }
 
 struct StudioView: View {
@@ -59,10 +59,18 @@ struct StudioView: View {
     @State private var showingAlarms = false
     @State private var window = 60
     @State private var instrument: Instrument = .timing
+    @State private var oscillator: Oscillator = .sa53
+    private var clocksAvailable: [Oscillator] {
+        model.connected ? model.snapshot.oscillators(for: model.device) : Oscillator.allCases
+    }
+    private var selectedClock: Oscillator? {
+        clocksAvailable.contains(oscillator) ? oscillator : clocksAvailable.first
+    }
     private var showMotion: Bool { instrument == .motion }
     private var request: CardViewRequest {
         guard !pairing && !showingAlarms else { return .standard }
         if page == .sky { return .sky }
+        if page == .clocks && instrument == .atomic && selectedClock == .mro50 && model.snapshot.artAvailable { return .mro50 }
         if page == .clocks && instrument == .sensors { return .sensors }
         return .standard
     }
@@ -105,6 +113,8 @@ struct StudioView: View {
         }
         .onChange(of: page) { _, _ in model.cancelAtomic() }
         .onChange(of: instrument) { _, _ in model.cancelAtomic() }
+        .onChange(of: oscillator) { _, _ in model.cancelAtomic() }
+        .onChange(of: model.revision) { _, _ in oscillator = .sa53 }
         .sheet(isPresented:$pairing) { PairView() }
         .sheet(isPresented:$showingAlarms) { AlarmView() }
         .alert("Time Card Studio",isPresented:Binding(get:{message != nil || model.issue != nil},set:{if !$0 { message=nil;model.issue=nil }})) {
@@ -115,6 +125,8 @@ struct StudioView: View {
             if let p = Page.allCases.first(where:{ProcessInfo.processInfo.arguments.contains("-"+$0.rawValue)}) { page=p }
             if ProcessInfo.processInfo.arguments.contains("-IMU") { instrument = .motion }
             if ProcessInfo.processInfo.arguments.contains("-SA53") { instrument = .atomic }
+            if ProcessInfo.processInfo.arguments.contains("-ART") { instrument = .atomic; oscillator = .mro50 }
+            if ProcessInfo.processInfo.arguments.contains("-Sky") { page = .sky }
             if ProcessInfo.processInfo.arguments.contains("-Sensors") { instrument = .sensors }
         }
         #endif
@@ -127,7 +139,8 @@ struct StudioView: View {
                     Button { pairing=true } label: {
                         HStack(spacing:7) {
                             Circle().fill(model.status == "Live" && !model.paused ? Color.mintSignal : .amber).frame(width:8,height:8)
-                            Text(model.paused ? "Paused" : (p == .clocks && showMotion ? "Clocks: \(model.status)" : model.status))
+                            Text(model.paused ? "Paused" : (p == .clocks && showMotion ? "Clocks: \(model.status)" :
+                                model.status == "Live" && model.snapshot.direct ? "Direct" : model.status))
                                 .fontWeight(.semibold)
                             if let host=model.address, p != .clocks || !showMotion { Text(host).lineLimit(1) }
                             Image(systemName:"chevron.down").font(.caption2)
@@ -162,7 +175,20 @@ struct StudioView: View {
                     case .motion:
                         MotionDashboard(active: page == .clocks && scene == .active && !pairing && !showingAlarms)
                             .id(model.revision)
-                    case .atomic: AtomicDashboard()
+                    case .atomic:
+                        if clocksAvailable.count > 1 {
+                            Picker("Atomic clock", selection: $oscillator) {
+                                ForEach(clocksAvailable, id: \.self) { clock in
+                                    Text(clock == .sa53 ? "MAC · SA53" : "ART · mRO-50").tag(clock)
+                                }
+                            }.pickerStyle(.segmented)
+                        }
+                        if let selectedClock {
+                            AtomicDashboard(clock: selectedClock).id(selectedClock)
+                        } else {
+                            ContentUnavailableView("Atomic clock unavailable", systemImage: "atom",
+                                description: Text("Connect to a supported Windows Time Card or try both clocks in Demo."))
+                        }
                     case .sensors: SensorDashboard()
                     case .timing: clocks
                     }
@@ -177,7 +203,7 @@ struct StudioView: View {
             }.frame(maxWidth:1150).padding(.horizontal,16).padding(.bottom,24).frame(maxWidth:.infinity)
         }
         .background(Color.ink.ignoresSafeArea())
-        .navigationTitle(p == .clocks ? "Time Card Studio" : p == .sky ? "GNSS sky" : p.rawValue)
+        .navigationTitle(p == .clocks ? "Time Card Studio" : p == .sky ? "GNSS & Sky Map" : p.rawValue)
         .navigationBarTitleDisplayMode(.inline)
     }
 

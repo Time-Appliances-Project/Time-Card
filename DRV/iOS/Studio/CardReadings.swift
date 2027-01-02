@@ -1,7 +1,24 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import Foundation
 
-enum CardViewRequest: String { case standard, sky, sensors }
+enum CardViewRequest: String { case standard, sky, sensors, mro50 }
+
+enum Oscillator: String, CaseIterable {
+    case sa53 = "SA53"
+    case mro50 = "mRO-50"
+}
+
+struct ARTReading: Codable {
+    let locked, enabled, serialRoute: Bool?
+    let fine, coarse, temperature: UInt32?
+    let phaseEnabled: Bool?
+    let phaseNS: Double?
+
+    var phase: Double? { phaseEnabled == true ? phaseNS : nil }
+    static let demo = ARTReading(locked: true, enabled: true, serialRoute: false,
+                                 fine: 2450, coarse: 4186543, temperature: 1749,
+                                 phaseEnabled: false, phaseNS: nil)
+}
 
 struct AtomicReading: Codable {
     let card: String
@@ -64,6 +81,15 @@ struct SkyCapture {
     private var epochArrival: Date?
     private(set) var received: Date?
     private(set) var satellites: [Satellite] = []
+    private(set) var qualifying = false
+
+    // A previous visit may have left a valid plot. Keep it as history, but
+    // requalify the receiver after a pause, reconnect or clock discontinuity.
+    mutating func restart() {
+        epoch = nil
+        epochArrival = nil
+        qualifying = true
+    }
 
     mutating func ingest(_ snapshot: Snapshot, now: Date) {
         if snapshot.direct {
@@ -72,22 +98,30 @@ struct SkyCapture {
             // An idle UART can contain an old but valid frame. Require two
             // advancing epochs at a plausible rate before displaying geometry.
             guard let previous = epoch, let arrival = epochArrival else {
+                qualifying = true
                 epoch = next
                 epochArrival = now
                 return
             }
             let elapsed = (next - previous + 604800000) % 604800000
-            guard elapsed > 0, elapsed < 302400000 else { return }
+            // Ignore a late frame instead of moving the baseline backwards.
+            // After a receiver reset allow a new baseline once the old one expires.
+            guard elapsed > 0 else { return }
+            let delta = now.timeIntervalSince(arrival)
+            if elapsed >= 302400000 && delta < 15 { return }
             epoch = next
             epochArrival = now
-            let delta = now.timeIntervalSince(arrival)
-            guard delta >= 0, abs(Double(elapsed) / 1000 - delta) <= 7 else { return }
+            guard delta >= 0, elapsed < 302400000, abs(Double(elapsed) / 1000 - delta) <= 7 else {
+                qualifying = true
+                return
+            }
         }
+        qualifying = false
         satellites = snapshot.satellites
         received = now
     }
     func fresh(at now: Date, interval: Int) -> Bool {
-        guard let received else { return false }
+        guard !qualifying, let received else { return false }
         return (0...Double(max(10, interval + 4))).contains(now.timeIntervalSince(received))
     }
 }
@@ -95,4 +129,29 @@ struct SkyCapture {
 struct EnvironmentSample: Identifiable {
     let id: Date
     let values: [String: Double]
+    let received: Date
+}
+
+// Never synthesize samples for missing probes. Retain the last real value
+// for each channel separately, including its original capture and receipt.
+struct SensorHistory {
+    private(set) var samples: [EnvironmentSample] = []
+    private(set) var latest: [String: EnvironmentSample] = [:]
+    var values: [String: Double] {
+        latest.reduce(into: [:]) { $0[$1.key] = $1.value.values[$1.key] }
+    }
+
+    mutating func ingest(_ values: [String: Double]?, sampled: Double, now: Date) {
+        guard let values, !values.isEmpty else { return }
+        let sample = EnvironmentSample(id: Date(timeIntervalSince1970: sampled), values: values, received: now)
+        if let last = samples.last, sample.id <= last.id { return }
+        samples.append(sample)
+        if samples.count > 120 { samples.removeFirst(samples.count - 120) }
+        for key in values.keys { latest[key] = sample }
+    }
+
+    func current(_ key: String, sampled: Double, at now: Date, interval: Int) -> Bool {
+        guard let sample = latest[key], sample.id == Date(timeIntervalSince1970: sampled) else { return false }
+        return IMUReading.isRecent(received: sample.received, now: now, interval: interval)
+    }
 }
