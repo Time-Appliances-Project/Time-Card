@@ -2,6 +2,15 @@
 import Foundation
 import simd
 
+enum IMUSource: String {
+    case demo, device, card
+
+    static func initial(connected: Bool, isPhone: Bool) -> Self {
+        if connected { return .card }
+        return isPhone ? .device : .demo
+    }
+}
+
 // The gateway sends physical units and the same sensor axes as the desktop.
 struct IMUReading: Codable {
     let chip: String

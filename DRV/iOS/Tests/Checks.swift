@@ -3,6 +3,10 @@ import Foundation
 import simd
 @main struct Checks {
     static func checkIMU() throws {
+        precondition(IMUSource.initial(connected: false, isPhone: true) == .device)
+        precondition(IMUSource.initial(connected: false, isPhone: false) == .demo)
+        precondition(IMUSource.initial(connected: true, isPhone: true) == .card)
+        precondition(IMUSource.initial(connected: true, isPhone: false) == .card)
         let reading = IMUReading.demo(seconds: 1)
         precondition(reading.valid && abs(reading.gravity!.magnitude - 9.80665) < 1e-8)
         let angles = reading.quaternion.eulerDegrees!

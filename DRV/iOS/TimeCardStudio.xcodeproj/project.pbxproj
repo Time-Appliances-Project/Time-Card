@@ -34,7 +34,7 @@
                 INFOPLIST_KEY_CFBundleDisplayName = "Time Card Studio";
                 INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
                 INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to your paired timing gateway to view clock, receiver and card sensor measurements.";
-                INFOPLIST_KEY_NSMotionUsageDescription = "Use this device’s motion sensors to rotate the 3D Time Card and show local readings when you select this device.";
+                INFOPLIST_KEY_NSMotionUsageDescription = "Use this device’s motion sensors in the 3D & IMU view to rotate the Time Card and show live readings on this device.";
                 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
                 INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
                 INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -57,7 +57,7 @@
                 INFOPLIST_KEY_CFBundleDisplayName = "Time Card Studio";
                 INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
                 INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to your paired timing gateway to view clock, receiver and card sensor measurements.";
-                INFOPLIST_KEY_NSMotionUsageDescription = "Use this device’s motion sensors to rotate the 3D Time Card and show local readings when you select this device.";
+                INFOPLIST_KEY_NSMotionUsageDescription = "Use this device’s motion sensors in the 3D & IMU view to rotate the Time Card and show live readings on this device.";
                 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
                 INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
                 INFOPLIST_KEY_UILaunchScreen_Generation = YES;

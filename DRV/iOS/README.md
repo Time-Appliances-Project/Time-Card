@@ -12,10 +12,12 @@ The SwiftUI companion displays clocks, receiver data and optional Time Card moti
 
 ## 3D card and IMU
 
-Open **Clocks > 3D & IMU**. The menu beside **Motion** selects the source:
+Open **Clocks > 3D & IMU**. With no gateway connected, the model starts with **This iPhone** on iPhone and **Simulated card** on iPad. With a gateway connected, it starts with **Time Card** on both devices. The **Demo clocks** badge describes the clocks, not the motion source.
 
-- **Simulated card** runs offline in Demo. The card uses synthetic readings. Reduce Motion keeps the demo still.
+Use the menu beside **Motion** to change the source:
+
 - **This iPhone** or **This iPad** uses the device's motion sensors, even without a gateway. Allow motion access if asked. Tilt the device to move the model. The app keeps these readings on the device and stops sampling when paused, when you leave the view or when the app is in the background.
+- **Simulated card** runs offline in Demo. Choose it to preview the model in the iPhone simulator or without motion sensors. Reduce Motion keeps the demo still.
 - **Time Card** appears when connected. Select the clock attached to your card. The model follows that card's orientation at the gateway polling rate. A missing or stale sample shows a reference pose without readings.
 
 Drag to rotate the view, pinch to zoom or tap **Flip** to inspect the other side. **Reset** or a double tap recenters the view. These controls do not change the readings. Roll, pitch and yaw use sensor axes. The table shows available X/Y/Z values for acceleration, linear acceleration and gravity (m/s²), rotation (°/s) and magnetic field (µT). Temperature and calibration appear when supplied.

@@ -3,23 +3,29 @@ import CoreMotion
 import SceneKit
 import SwiftUI
 
-private enum IMUSource: String {
-    case demo, device, card
-}
-
 struct MotionDashboard: View {
     @Environment(Monitor.self) private var model
     let active: Bool
-    @State private var useDevice = false
+    @State private var selectedSource: IMUSource?
     @State private var local: IMUReading?
     @State private var deviceIssue: String?
     @State private var elapsed = 0.0
     @State private var preview: IMUReading = .demo(seconds: 0)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var source: IMUSource { useDevice ? .device : model.connected ? .card : .demo }
+    private var source: IMUSource {
+        selectedSource ?? .initial(connected: model.connected, isPhone: UIDevice.current.userInterfaceIdiom == .phone)
+    }
+    private var useDevice: Bool { source == .device }
     private var running: Bool { active && !model.paused }
     private var deviceName: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
+    private var sourceName: String {
+        switch source {
+        case .device: "This \(deviceName)"
+        case .demo: "Simulated card"
+        case .card: "Time Card"
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -28,18 +34,18 @@ struct MotionDashboard: View {
                 Spacer()
                 Menu {
                     Button(model.connected ? "Time Card" : "Simulated card") {
-                        useDevice = false
+                        selectedSource = model.connected ? .card : .demo
                         local = nil
                         deviceIssue = nil
                     }
-                    Button("This \(deviceName)") { useDevice = true }
+                    Button("This \(deviceName)") { selectedSource = .device }
                 } label: {
                     HStack(spacing: 5) {
-                        Text(useDevice ? "This \(deviceName)" : model.connected ? "Time Card" : "Simulated card")
+                        Text(sourceName)
                         Image(systemName: "chevron.down")
                     }.font(.subheadline.bold())
                 }.accessibilityLabel("Motion source")
-                    .accessibilityValue(useDevice ? "This \(deviceName)" : model.connected ? "Time Card" : "Simulated card")
+                    .accessibilityValue(sourceName)
             }
             if source == .card {
                 Menu {

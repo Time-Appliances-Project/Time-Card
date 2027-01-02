@@ -8,17 +8,18 @@ cross-app tracking, usage analytics or custom crash upload service.
 
 ## iPhone and iPad
 
-Demo mode and Servo lab use simulated data. Logbook processes imported
+Demo clocks and Servo lab use simulated data. Logbook processes imported
 CSV files and packet captures on the device. Saved traces and packet
 summaries stay in the app's Documents folder and may be included in
 device backups according to your settings. Touch and hold a saved trace
 in Logbook to delete it. Deleting a trace leaves the original file and
 any copies you have shared in place.
 
-Choosing **This iPhone** or **This iPad** in **3D & IMU** uses this
-device's motion sensors to display the model and readings. The app does
-not save or transmit these readings. Sampling stops when you pause,
-leave the motion view or put the app in the background.
+In **3D & IMU**, **This iPhone** or **This iPad** uses the device's
+motion sensors to display the model and readings. Without a gateway,
+**This iPhone** is the default on iPhone. The app does not save or
+transmit device motion readings. Sampling stops when you pause, switch
+sources, leave the motion view or put the app in the background.
 
 Live monitoring is optional. When you pair a gateway, the app verifies
 its certificate and sends authenticated requests over HTTPS to that
