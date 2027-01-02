@@ -3,9 +3,13 @@ import { cp, copyFile, mkdir, readFile, writeFile, readdir } from 'node:fs/promi
 
 const native = 'apps/mobile/modules/timestick-native/ios/FactoryFirmware';
 const alias = (name) => './apps/studio/' + name;
+// Keep desktop and iOS outputs separate, including for concurrent Xcode builds.
+const ios = process.argv.includes('--ios');
+const out = ios ? '.build/ios/TimeStick' : 'dist';
 await build({
-  entryPoints: ['apps/studio/index.tsx'], bundle: true, minify: true, jsx: 'automatic',
-  target: ['safari17', 'chrome104', 'firefox115'], outfile: 'dist/stick.js',
+  entryPoints: [ios ? 'apps/studio/index.ios.tsx' : 'apps/studio/index.tsx'],
+  bundle: true, minify: true, jsx: 'automatic',
+  target: ['safari17', 'chrome104', 'firefox115'], outfile: out + '/stick.js',
   define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false' },
   resolveExtensions: ['.web.ts', '.web.tsx', '.ts', '.tsx', '.js', '.json'],
   alias: {
@@ -16,9 +20,11 @@ await build({
       .map(name => [name, alias('basic.tsx')]))
   }
 });
-await copyFile('apps/studio/index.html', 'dist/index.html');
-await copyFile('Assets.xcassets/TimeStickMark.imageset/TimeStickMark.svg', 'dist/TimeStickMark.svg');
-await copyFile('NOTICE.md', 'dist/NOTICE.md');
+const html = await readFile('apps/studio/index.html', 'utf8');
+// iOS firmware downloads use the native, firmware-only transport.
+await writeFile(out + '/index.html', ios ? html.replace(/connect-src [^;]+;/, "connect-src 'none';") : html);
+await copyFile('Assets.xcassets/TimeStickMark.imageset/TimeStickMark.svg', out + '/TimeStickMark.svg');
+await copyFile('NOTICE.md', out + '/NOTICE.md');
 const licenses = [await readFile('apps/mobile/LICENSE','utf8')];
 const lock = JSON.parse(await readFile('package-lock.json', 'utf8'));
 for (const [path, pkg] of Object.entries(lock.packages)) {
@@ -27,7 +33,10 @@ for (const [path, pkg] of Object.entries(lock.packages)) {
   licenses.push(path.slice(13) + ' ' + pkg.version + '\n' + (name
     ? await readFile(path + '/' + name, 'utf8') : [pkg.license,pkg.resolved].join(' ')));
 }
-await writeFile('dist/licenses.txt', licenses.join('\n\n'));
-await mkdir('.build/TimeStick', {recursive:true});
-await cp('dist', '.build/TimeStick', { recursive: true });
-await cp(native, '.build/TimeStick/FactoryFirmware', { recursive: true });
+await writeFile(out + '/licenses.txt', licenses.join('\n\n'));
+const appleDir = ios ? out : '.build/TimeStick';
+if (!ios) {
+  await mkdir(appleDir, {recursive:true});
+  await cp(out, appleDir, { recursive: true });
+}
+await cp(native, appleDir + '/FactoryFirmware', { recursive: true });

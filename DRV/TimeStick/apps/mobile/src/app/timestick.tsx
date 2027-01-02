@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -29,7 +29,8 @@ import { PTPProgressPanel } from '@/features/timestick/ptp-progress-panel';
 
 type Tab = 'Device' | 'Dashboard' | 'Runs';
 const tabs: Tab[] = ['Device', 'Dashboard', 'Runs'];
-export default function TimeStickScreen() {
+type CommunityTools = { title: string; subtitle: string; render: (disabled: boolean) => ReactNode };
+export default function TimeStickScreen({ community }: { community?: CommunityTools }) {
   const wide = useWindowDimensions().width >= 1000;
   const lab = useTimeStick('simulation');
   const midi = useMIDITiming(), session = midiSession(midi.status);
@@ -105,15 +106,12 @@ export default function TimeStickScreen() {
         })} /> : null}
       </Panel><SavedPPSCaptures capture={ppsCapture} /></> : null}
     </>}
-    <Disclosure title="Contest and more" subtitle="Scoreboard, practice and Time Stick requests">
-      <View style={s.wrap}>
-        <ActionButton label="Servo contest" kind="secondary" icon="trophy-outline" disabled={session.unsettled || midi.busy} onPress={() => router.push('/timestick-contest')} />
-        <ActionButton label="Scoreboard" kind="secondary" icon="podium-outline" disabled={session.unsettled || midi.busy} onPress={() => router.push({ pathname: '/timestick-contest', params: { view: 'scoreboard' } })} />
-        <ActionButton label="Request a Time Stick" kind="secondary" icon="cube-outline" disabled={session.unsettled || midi.busy} onPress={() => router.push('/timestick-request')} />
-      </View>
+    {mode === 'hardware' && <Disclosure title={community?.title ?? 'Simulation'}
+      subtitle={community?.subtitle ?? 'Try a timing session without hardware'}>
+      {community?.render(session.unsettled || midi.busy)}
       <ActionButton label="Practice in simulation" kind="secondary" disabled={midi.busy || session.unsettled || midi.status?.gnss?.mayOwnIO || midi.status?.gnss?.mayOwnRX}
         onPress={() => { void midi.disconnect(); setMode('simulation'); }} />
-    </Disclosure>
+    </Disclosure>}
   </Screen>;
 }
 const styles = StyleSheet.create({

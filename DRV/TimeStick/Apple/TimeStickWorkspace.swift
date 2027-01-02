@@ -97,7 +97,9 @@ struct TimeStickWorkspace: StickRepresentable {
                     let value: Any
                     switch method {
                     case "keys", "read", "write", "remove": value = try storage(method, args)
+                    #if os(macOS)
                     case "community": value = try await StickCommunity.exchange(args)
+                    #endif
                     case "share":
                         try share(args, from: message.webView)
                         value = NSNull()

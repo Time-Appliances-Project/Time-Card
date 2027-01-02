@@ -29,7 +29,9 @@ review the confirmation before installing or changing firmware.
   persistent updates. Firmware requests can send compatibility fields to
   api.ispcs.app. Installed firmware, hardware revision and recovery support
   determine the operations shown. Do not interrupt a pending installation.
-- **Contest and more**: run a simulation or the local servo challenge without
+- **Simulation** on iPhone and iPad: practice without hardware or an account.
+  The iOS workspace has no leaderboard, device requests or sign-in.
+- **Contest and more** on desktop: run a simulation or the local servo challenge without
   an account. Sign in only to use the ISPCS leaderboard or request a device.
   The session is in memory. Sharing an entry or contact and delivery details
   requires explicit consent. No submission is needed for local timing.
@@ -101,7 +103,8 @@ approved timing host. No service or kernel module is needed for simulation.
 - `npm test` runs the TypeScript protocol, firmware, presentation and simulation
   fixtures. The optional C updater peer tests require `TIMESTICK_UPDATER_PEER`
   pointing at the in-memory test executable, never a physical device.
-- `node tests/workspace.mjs` after building runs five UI profiles with mocked
+- Run `node build.mjs --ios` and `npm run build` to build both variants.
+  `node tests/workspace.mjs` runs five UI profiles with mocked
   native replies and blocked external HTTPS. Install Chrome or set `CHROME_PATH`.
 - `node tests/receiver.mjs` on macOS runs the Swift MIDI/role, GNSS, servo,
   signed RAM, shutdown and archive fixtures with isolated temporary app storage.
