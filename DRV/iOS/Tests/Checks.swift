@@ -74,7 +74,45 @@ import simd
         print("PASS motion, sensor frames, stale readings, partial and legacy clock snapshots")
     }
 
+    static func checkInstruments() throws {
+        let start = Date(timeIntervalSince1970: 1800000000)
+        var data = Snapshot.demo(at: start.timeIntervalSince1970)
+        data.transport = "direct"
+        var sky = SkyCapture()
+        func report(_ epoch: Int, _ seconds: Double) {
+            data.skyEpoch = epoch
+            sky.ingest(data, now: start.addingTimeInterval(seconds))
+        }
+        report(604408000, 0)
+        report(604798000, 2)
+        precondition(sky.received == nil && sky.satellites.isEmpty)
+        report(0, 4)
+        precondition(sky.satellites.count == 23 && sky.fresh(at: start.addingTimeInterval(5), interval: 2))
+        report(0, 10)
+        report(604798000, 12)
+        precondition(!sky.fresh(at: start.addingTimeInterval(15), interval: 2))
+        var card = data.clocks[0]
+        card.sensors = ["humidity": 101, "v12": 12.1, "board1": 0, "bogus": 1]
+        let packet = Snapshot(version: 1, sampled: data.sampled, clocks: [card], satellites: [], warnings: [])
+        let bytes = try JSONEncoder().encode(packet)
+        let decoded = try JSONDecoder().decode(Snapshot.self, from: bytes).checked()
+        precondition(decoded.clocks[0].sensors == ["v12": 12.1, "board1": 0])
+        let broken = String(decoding: bytes, as: UTF8.self).replacingOccurrences(of: "12.1", with: "\"invalid\"")
+        let partial = try JSONDecoder().decode(Snapshot.self, from: Data(broken.utf8)).checked()
+        precondition(partial.clocks[0].sensors == nil)
+        let reading = try AtomicReading.demo.checked(for: "card")
+        precondition((try? reading.checked(for: "other")) == nil)
+        precondition(reading.snapshot(at: start).phaseMeasurement == 3.2)
+        for change in [["PpsInDetected": 0.0], ["JamSyncing": 1], ["Disciplining": 0, "PhaseMetering": 0]] {
+            let fields = reading.values.merging(change) { _, replacement in replacement }
+            let held = AtomicReading(card: "card", values: fields, issues: 0)
+            precondition(held.snapshot(at: start).phaseMeasurement == nil)
+        }
+        print("PASS satellite freshness and rollover, sensor validity, card identity and phase qualification")
+    }
+
     static func main() throws {
+        try checkInstruments()
         try checkDiscovery()
         try checkIMU()
         let sample = try Snapshot.demo(at:1800000000).checked()

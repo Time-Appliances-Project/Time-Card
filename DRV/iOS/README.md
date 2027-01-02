@@ -1,6 +1,6 @@
 # Time Card Studio for iPhone and iPad
 
-The SwiftUI companion displays clocks, receiver data and optional Time Card motion readings from a read-only gateway. It also works offline. It does not change host time, start PTP, write registers, flash hardware or send arbitrary commands.
+The SwiftUI companion displays clocks, GNSS, motion, board sensors and SA53 diagnostics. It works offline in Demo, with a read-only gateway or with a direct Windows companion. It cannot adjust the oscillator, change host time, start PTP, flash hardware or send arbitrary commands. The optional SA53 query uses the local serial port as described below.
 
 ## Run in Xcode
 
@@ -21,6 +21,16 @@ Use **IMU source** to change the source:
 - **Time Card** appears when connected. Select the clock attached to your card. The model follows that card's orientation at the gateway polling rate. A missing or stale sample shows a reference pose without readings.
 
 Drag to rotate the view, pinch to zoom or tap **Flip** to inspect the other side. **Reset** or a double tap recenters the view. These controls do not change the readings. Roll, pitch and yaw use sensor axes. The table shows available X/Y/Z values for acceleration, linear acceleration and gravity (m/s²), rotation (°/s) and magnetic field (µT). Temperature and calibration appear when supplied.
+
+## Card instruments
+
+Try all three views offline in Demo. For live hardware, update the [Windows mobile host](Gateway/WindowsHost/README.md) and keep the same pairing files. The PC needs a compatible Studio bridge and the corresponding hardware.
+
+- **Sky**: filter by constellation, show satellites used in the fix and tap a marker or signal bar for azimuth, elevation and signal strength. The direct host consumes UBX NAV-SAT on UART 0 while this view is open. Pause other readers. The app waits for advancing reports, handles week rollover and hides expired positions. If the map stays blank, check receiver output and the card UART rate (115200 on the tested WiWi setup). The app does not reconfigure the receiver.
+- **Clocks > Sensors**: tap a measurement to see its recent range and history. Available readings include board and probe temperatures, humidity, pressure, dew point and power rails. Unsupported and invalid values are omitted. Live history restarts when you reopen this view.
+- **Clocks > SA53**: requires the host's optional `-sa53` flag. Pause other UART 2 readers, then select **Read SA53 > Read once**. This sets the local UART to 57600 baud, clears pending serial bytes and queries status once. It does not tune the oscillator. Internal lock, discipline lock and PPS detection are distinct. Phase is withheld without PPS, known inactive jam sync and either disciplining or phase metering. A snapshot becomes history after 15 seconds.
+
+**Clocks > Timing** also shows the active reference, SMA routes and counter status when reported. Older hosts retain their existing features.
 
 ## Connect a real host
 
@@ -66,7 +76,7 @@ Treat the code as a credential. Anyone with that code and network access to the 
 
 - A clock reading is the PHC minus the midpoint of its own host’s system-time bracket. Different hosts may use different epochs. Apply a whole-second correction only when the timescale is known. A clock reading before 2000 is marked **Epoch unset** and excluded from statistics.
 - A narrow bracket does not guarantee clock accuracy. Mobile packet delivery and display updates are independent of the measurement instant. Drift is a least-squares slope in ns/s, numerically equal to ppb. The phase alarm uses absolute corrected phase. Alerts are in-app only.
-- **Sky** uses reported receiver totals when available. For satellite positions, provide `--nmea /path/to/current.log` on the gateway with a live, checksummed GSV feed. The sky plot describes that feed. Signal strength does not establish that a satellite was used for a fix.
+- With the Python gateway, **Sky** uses reported receiver totals when available. For satellite positions, provide `--nmea /path/to/current.log` with a live, checksummed GSV feed. The sky plot describes that feed. Signal strength does not establish that a satellite was used for a fix.
 - Logbook accepts 2 to 10,000 increasing phase samples in a CSV up to 2 MB. For at least five samples spaced within 2% of their mean interval, it displays maximum time interval error and overlapping Allan deviation at powers of two. These are exploratory statistics.
 - Classic Ethernet captures up to 8 MB support PTP v2 over Ethernet or UDP/IPv4, including VLAN tags. The analyzer chooses the busiest Sync stream by domain and source port identity. It counts matching Follow_Up messages by sequence and shows domain-wide delay message totals. The chart uses the last 10,000 Sync gaps relative to the stream median. Packet spacing cannot establish end-to-end PPS accuracy.
 
@@ -75,7 +85,7 @@ Treat the code as a credential. Anyone with that code and network access to the 
 ```sh
 mkdir -p .build
 python3 -B Tests/test_gateway.py
-xcrun swiftc -parse-as-library Studio/Link.swift Studio/CardDiscovery.swift Studio/Telemetry.swift Studio/Measurements.swift Studio/IMUReading.swift ../MacOS/App/MotionModels.swift Tests/Checks.swift -o .build/checks
+xcrun swiftc -parse-as-library Studio/Link.swift Studio/CardDiscovery.swift Studio/Telemetry.swift Studio/CardReadings.swift ../MacOS/App/AtomicClockModels.swift Studio/Measurements.swift Studio/IMUReading.swift ../MacOS/App/MotionModels.swift Tests/Checks.swift -o .build/checks
 .build/checks
 xcodebuild -project TimeCardStudio.xcodeproj -scheme TimeCardStudio -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/sim CODE_SIGNING_ALLOWED=NO build
 ```

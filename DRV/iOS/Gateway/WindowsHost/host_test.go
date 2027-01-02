@@ -57,7 +57,7 @@ func TestPinnedCard(t *testing.T) {
 
 func TestPhone(t *testing.T) {
 	calls := 0
-	e := endpoint{clients: clients{netip.MustParseAddr("10.0.0.7"): true}, authorization: "Bearer sample", read: func(context.Context) ([]byte, error) {
+	e := endpoint{clients: clients{netip.MustParseAddr("10.0.0.7"): true}, authorization: "Bearer sample", read: func(context.Context, string) ([]byte, error) {
 		calls++
 		if calls > 1 {
 			return nil, errors.New("no hardware")
