@@ -299,6 +299,7 @@ begin
                     end if;
 
                 when SelectClk_St =>
+                    ClkSelected_Dat <= (others => '0'); -- external clock, if no other clock is available
                     for i in 0 to NumberOfClocks_Con-1 loop
                         if (ClockAvailable_Dat(i) = '1') then
                             ClkSelected_Dat <= (others => '0');
