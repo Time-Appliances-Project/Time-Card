@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+const browser = await chromium.launch(process.env.CHROME_PATH
+  ? {executablePath:process.env.CHROME_PATH} : {channel:'chrome'});
+try {
+  for (const platform of ['iphone','ipad','mac','windows','linux']) {
+    const width = {iphone:390,ipad:820,mac:1180,windows:1366,linux:1280}[platform];
+    const page=await browser.newPage({viewport:{width,height:860}});
+    page.setDefaultTimeout(4000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('https://**',r=>r.abort());
+    await page.addInitScript(platform=>{
+      window.calls=[];
+      if (platform==='windows' || platform==='linux') {
+        Object.defineProperty(navigator,'platform',{value:platform==='windows'?'Win32':'Linux x86_64'});
+        window.__TAURI_INTERNALS__={invoke:async(_, {method})=>{
+          window.calls.push(method);
+          if(method==='pulseStatus') return JSON.stringify({active:false,ready:false,scheduled:0,audioPlayedBack:0});
+          if(method==='clockNow') return JSON.stringify({now:String(Math.round(performance.now()*1e6))});
+          return JSON.stringify(['list','ethernetAdapters','savedRuns','timeNICAdapters'].includes(method)?[]:null);
+        }};
+      } else {
+        window.studioMac=platform==='mac';
+        window.webkit={messageHandlers:{timeStick:{postMessage:async({method})=>{
+          window.calls.push(method);
+          return ({midiStatus:{connected:false,records:[],exchanges:[],frames:0,receiving:false},
+            midiSources:[],midiSavedRuns:[],keys:[],factorySetupDevices:{available:false,devices:[]},
+            snapshot:{wiredInterfaces:[],interfaces:[]}})[method]??null;
+        }}}};
+      }
+    },platform);
+    await page.goto(pathToFileURL(resolve('dist/index.html')).href);
+    const label=name=>page.getByText(name,{exact:true}).first();
+    const click=name=>label(name).click();
+    if(platform==='windows'||platform==='linux') {
+      await click('TimeNIC');
+      await label('Start PTP').waitFor();
+      await click('‹ Back');
+    }
+    for(const name of ['Dashboard','Runs','Device','Firmware','GNSS serial','PPS settings',
+      'Precision clock and pulses','Contest and more','Servo contest','Run local challenge']) await click(name);
+    await label('Steady-state RMS').waitFor();
+    await click('‹ Back');
+    await click('Contest and more');
+    await click('Request a Time Stick');
+    await click('Sign in to request a Time Stick');
+    await label('Email').waitFor();
+    await click('‹ Back');
+    await click('‹ Back');
+    await click('Contest and more');
+    await click('Practice in simulation');
+    await click('Start simulation');
+    await label('Visual Rep. running').waitFor();
+    await click('Stop simulation');
+    await click('Return to Time Stick');
+    const calls=await page.evaluate(()=>window.calls);
+    assert.ok(calls.includes('midiSavedRuns')||calls.includes('savedRuns'));
+    assert.ok(!calls.some(m=>/install|exchange|flash|community/i.test(m)));
+    assert.deepEqual(errors,[]);
+    console.log(platform+': passed');
+    await page.close();
+  }
+} finally {await browser.close();}

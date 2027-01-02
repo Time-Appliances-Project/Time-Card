@@ -183,5 +183,9 @@
     <EmbeddedResource Include="..\..\Models\Sa53Loop.png"><LogicalName>TimeCard.Model.Sa53Loop.png</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\Models\Mro50Loop.png"><LogicalName>TimeCard.Model.Mro50Loop.png</LogicalName></EmbeddedResource>
   </ItemGroup>
+  <Target Name="StageTimeStick" AfterTargets="Build" Condition="'$(SkipTimeStick)' != 'true' and '$(BundleHardwareSetup)' != 'true' and '$(GITHUB_WORKFLOW)' != 'Time Card Studio offline signing'">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)\..\..\TimeStick"
+          Command="powershell.exe -NoProfile -File build-windows.ps1 -Destination &quot;$(TargetDir)TimeStick&quot;" />
+  </Target>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

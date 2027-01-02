@@ -51,6 +51,7 @@ $out=Join-Path $PSScriptRoot 'out'
 $null=New-Item -ItemType Directory -Path $out -Force
 $stage=Join-Path $out ('msix-stage-'+[guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path (Join-Path $stage 'Assets') -Force
+Copy-Item (Join-Path $release 'TimeStick') $stage -Recurse
 Copy-Item $exe,($exe+'.config'),(Join-Path $release 'THIRD_PARTY_NOTICES.md'),(Join-Path $release 'MINICOD-LICENSE.txt') $stage
 if ($app.GetReferencedAssemblies().Name -contains 'Microsoft.Web.WebView2.Wpf') {
     $timing = Join-Path $release 'Timing'

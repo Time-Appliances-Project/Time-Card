@@ -1,0 +1,21 @@
+{
+  "name": "time-card-studio-stick",
+  "private": true,
+  "version": "1.1.17",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "cd apps/mobile && vitest run --maxWorkers=4"
+  },
+  "dependencies": {
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native-web": "0.21.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.0",
+    "playwright-core": "^1.66.1",
+    "vite": "^7.3.1",
+    "vitest": "^4.1.11"
+  }
+}

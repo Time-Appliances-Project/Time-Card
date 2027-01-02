@@ -65,17 +65,23 @@ if (Test-Path -LiteralPath $oldStandalone) {
 if (Test-Path -LiteralPath $archivePath) {
     Remove-Item -LiteralPath $archivePath -Force
 }
-Compress-Archive -LiteralPath $inputs -DestinationPath $archivePath `
+$stickFiles = @('timecard-stick.exe','TimeStick-Ethernet-Peer.exe','TimeStick-Factory.exe','licenses.txt','NOTICE.md')
+$stickDir = Join-Path $release 'TimeStick'
+if (Compare-Object $stickFiles @(Get-ChildItem $stickDir | ForEach-Object { $_.Name })) {
+    throw 'Unexpected or missing Time Stick components.'
+}
+Compress-Archive -LiteralPath ($inputs + @($stickDir)) -DestinationPath $archivePath `
     -CompressionLevel Optimal
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($archivePath)
 try {
-    $actual = @($archive.Entries | ForEach-Object { $_.FullName } |
+    $actual = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\','/') } |
         Sort-Object)
     $expected = @('LICENSE.md', 'MINICOD-LICENSE.txt', 'README.md',
         'THIRD_PARTY_NOTICES.md', 'TimeCardControlCenter.exe',
         'TimeCardControlCenter.exe.config') | Sort-Object
+    $expected += @($stickFiles | ForEach-Object { "TimeStick/$_" })
     if (Compare-Object -ReferenceObject $expected -DifferenceObject $actual) {
         throw 'The Control Center archive has unexpected or missing files.'
     }

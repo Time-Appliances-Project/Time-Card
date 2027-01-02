@@ -1,12 +1,14 @@
 Time Card Studio privacy policy
-Effective date: 9 December 2026
+Development version including the Time Stick workspace
 Author and contact: Ahmad Byagowi, clk@wiwistamp.com
 
 Time Card Studio displays and configures supported Time Card and local motherboard TGPIO hardware on your computer or a hardware host you explicitly connect to. The application does not contain an advertising service, an analytics service, or an automatic upload facility.
 
 Hardware information is processed locally. Depending on the connected hardware and selected workspace, this can include device identifiers, clock readings, sensor readings, GNSS coordinates and satellite data, serial traffic, and diagnostic messages. Settings and profiles are stored in your Windows user profile. Native oscillator support caches its bundled library and per-card parameters in your local Windows profile. The separately installed hardware service keeps its executable and account authorization policy in administrator-protected Windows locations. The app communicates with that service over a local authenticated named pipe; the broker does not listen on a network port.
 
-Recording, capture, diagnostic exports, and support bundles create files only when you request them. These files can contain sensitive device, location, and session information. Review exported files before sharing them. Delete files you no longer need using Windows file management. Removing the app may leave exported files and shared service data in place.
+Time Stick automatically saves measured sessions locally. Sessions may include device identifiers, serial data and timing measurements. Studio can also store profiles, PPS captures, device setup backups and verified firmware locally. Firmware checks and downloads contact api.ispcs.app with product and release information. Optional ISPCS sign-in sends account details to that service. The session stays in memory. Sharing a contest entry (name, settings and results) with attendees or requesting a device (contact and delivery details for organizers and authorized ASIX staff) requires explicit consent. See https://api.ispcs.app/privacy.
+
+Capture, diagnostic exports, and support bundles can contain sensitive device, location, and session information. Review exported files before sharing them. Delete files you no longer need using Windows file management tools.
 
 The optional Remote Time Card feature uses the Windows OpenSSH client to connect to the hardware host you specify. Authentication uses your existing SSH keys and known-host verification. Passwords are not requested or stored by this feature. Requests include the selected card identifier and requested status or reviewed configuration operation. Responses can include device identifiers, clock and GNSS information, sensor readings and other telemetry supported by that host. This data is exchanged between your client and the selected hardware host. The Windows helper included in the package runs only when explicitly invoked and does not create a network listener. SSH must be configured separately by the host administrator. Remote snapshots are exported only on request.
 

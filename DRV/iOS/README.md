@@ -1,8 +1,12 @@
 # Time Card Studio for iPhone and iPad
 
-The SwiftUI companion displays clocks, GNSS, motion, board sensors and SA53 or ART mRO-50 diagnostics. It works offline in Demo, with a read-only gateway or with a direct Windows companion. It cannot adjust the oscillator, change host time, start PTP, flash hardware or send arbitrary commands. The optional SA53 query uses the local serial port as described below.
+The SwiftUI companion displays clocks, GNSS, motion, board sensors and SA53 or ART mRO-50 diagnostics. It works offline in Demo, with a read-only gateway or with a direct Windows companion. The Time Card connection cannot adjust the oscillator, change host time, start PTP, flash hardware or send arbitrary commands. The optional SA53 query uses the local serial port as described below.
+
+The separate **Time Stick** tab controls a directly attached USB device, including PTP, PPS, GNSS and supported signed firmware operations. No PC pairing is required. On iPhone, Servo lab is now under Logbook. See the [Time Stick guide](../TimeStick/README.md).
 
 ## Run in Xcode
+
+Before the first build, run `npm ci --ignore-scripts` in `DRV/TimeStick`. Xcode builds the offline workspace from those dependencies.
 
 1. Open [TimeCardStudio.xcodeproj](TimeCardStudio.xcodeproj) in Xcode. Keep the sibling `DRV/Models` and `DRV/MacOS/App` directories in place for the shared model, textures and motion code. Choose the TimeCardStudio scheme and an iPhone or iPad running iOS or iPadOS 17 or newer.
 2. For a physical device, use your own signing team and a unique bundle identifier. The simulator needs no provisioning. Run the app.

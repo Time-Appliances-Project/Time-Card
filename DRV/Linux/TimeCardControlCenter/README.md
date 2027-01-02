@@ -1,5 +1,9 @@
 # Time Card Studio for Linux
 
+**Time Stick** opens the direct USB workspace. The Snap build stages it
+automatically. For a standalone build, follow the [Time Stick build and
+device guide](../../TimeStick/README.md#linux).
+
 Use the [Linux Snap guide](packaging/snap/README.md) for installation,
 clock comparisons, SSH, GNSS calibration, the 3D card and timing experiments.
 See [Windows feature coverage](packaging/snap/COVERAGE.md) for hardware requirements and gaps.

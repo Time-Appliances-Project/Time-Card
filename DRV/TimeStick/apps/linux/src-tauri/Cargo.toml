@@ -1,0 +1,19 @@
+[package]
+name = "timecard-stick-services"
+version = "1.1.17"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "timecard-usb-clock"
+path = "src/usb_clock.rs"
+
+[[bin]]
+name = "timecard-timenic"
+path = "src/timenic.rs"
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+crc32fast = "1"

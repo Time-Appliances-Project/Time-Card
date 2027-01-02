@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Time Card Studio Time Stick",
+  "version": "1.1.17",
+  "identifier": "org.opentimeserver.timecard.stick",
+  "build": { "frontendDist": "../../../dist" },
+  "app": {
+    "windows": [{
+      "label": "main", "title": "Time Card Studio | Time Stick",
+      "width": 1200, "height": 840, "minWidth": 380, "minHeight": 500
+    }],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://api.ispcs.app; object-src 'none'; base-uri 'none'; frame-src 'none'",
+      "capabilities": ["main-window"]
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.png", "icons/icon.ico"] }
+}

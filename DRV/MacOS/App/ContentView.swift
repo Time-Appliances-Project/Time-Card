@@ -13,6 +13,7 @@ private enum SMADirectionColors {
 enum ControlCenterPage: String, CaseIterable, Identifiable {
     case overview = "Overview"
     case workspace = "Timing workspace"
+    case stick = "Time Stick"
     case timeFlow = "Time Flow"
     case dynamics = "System Dynamics"
     case clock = "Precision Clock"
@@ -52,6 +53,7 @@ enum ControlCenterPage: String, CaseIterable, Identifiable {
         switch self {
         case .overview: "gauge.with.dots.needle.67percent"
         case .workspace: "point.3.filled.connected.trianglepath.dotted"
+        case .stick: "cable.connector"
         case .timeFlow: "arrow.triangle.branch"
         case .dynamics: "point.3.connected.trianglepath.dotted"
         case .clock: "clock.badge.checkmark"
@@ -165,10 +167,12 @@ struct ContentView: View {
             .navigationSplitViewColumnWidth(min: 210, ideal: 235)
         } detail: {
             Group {
-                if remote.selected && selectedPage != .workspace {
+                if remote.selected && selectedPage != .workspace && selectedPage != .stick {
                     RemoteControlCenterView(page: selectedPage)
                 } else {
                 switch selectedPage {
+                case .stick:
+                    TimeStickWorkspace()
                 case .overview:
                     OverviewView(navigate: { selectedPage = $0 })
                 case .workspace:

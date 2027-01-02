@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "Local Time Stick workspace only. Remote pages receive no native permissions.",
+  "windows": ["main"],
+  "permissions": ["core:default", "allow-timestick"]
+}

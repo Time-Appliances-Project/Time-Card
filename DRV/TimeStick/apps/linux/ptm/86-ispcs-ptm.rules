@@ -1,0 +1,3 @@
+# Driver verifies the direct root topology, active USB profile and timing
+# snapshot. No user access to raw PCI or USB device files is granted here.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0b95", ATTR{idProduct}=="1790", ATTR{bcdDevice}=="0500|0581", ATTR{speed}=="5000|10000|20000", RUN{builtin}+="kmod load timestick_ptm_host"

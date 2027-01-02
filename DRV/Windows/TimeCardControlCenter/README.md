@@ -1,5 +1,9 @@
 # Time Card Studio
 
+**Time Stick** opens the direct USB workspace, including the TimeNIC
+instrument. See [Time Stick build requirements](../../TimeStick/README.md#windows)
+before building the complete Studio package.
+
 [GNSS clock calibration and drift diagnostics](../../GNSS-Calibration.md) compare WiWi GNSS1 PPS, X1 PTM, Windows and the optional TGPIO counter on a Windows timing host.
 
 Windows application author: Ahmad Byagowi

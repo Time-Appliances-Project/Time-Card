@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.build/
+target/
+__pycache__/
+**/gen/schemas/
+*.pyc
+apps/windows/bench/*.exe
+apps/windows/bench/*.obj
