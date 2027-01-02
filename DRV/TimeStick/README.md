@@ -29,12 +29,9 @@ review the confirmation before installing or changing firmware.
   persistent updates. Firmware requests can send compatibility fields to
   api.ispcs.app. Installed firmware, hardware revision and recovery support
   determine the operations shown. Do not interrupt a pending installation.
-- **Simulation** on iPhone and iPad: practice without hardware or an account.
-  The iOS workspace has no leaderboard, device requests or sign-in.
-- **Contest and more** on desktop: run a simulation or the local servo challenge without
-  an account. Sign in only to use the ISPCS leaderboard or request a device.
-  The session is in memory. Sharing an entry or contact and delivery details
-  requires explicit consent. No submission is needed for local timing.
+- **Simulation**: choose **Practice in simulation**, then **Start simulation**.
+  Practice runs locally without hardware, an account or an internet connection.
+  Choose **Stop simulation**, then **Return to Time Stick** to reconnect a device.
 - **TimeNIC** on Windows and Linux: separate USB-independent timing over a
   supported host adapter. Check the selected adapter and permissions before
   starting. Do not run competing clock controllers.
@@ -61,8 +58,8 @@ See [component notices](NOTICE.md) for distribution terms.
 
 Build the usual iOS and macOS Xcode schemes after installing dependencies.
 Their build phases run the bundler and stage the interface, firmware and
-notices in the app. Native MIDI, UDP, timing, recovery, file sharing, optional
-ISPCS requests and lifecycle handling live in `Apple`. Leaving the tab or
+notices in the app. Native MIDI, UDP, timing, recovery, file sharing, firmware
+downloads and lifecycle handling live in `Apple`. Leaving the tab or
 backgrounding the mobile app requests shutdown. The simulator is suitable
 for UI and simulation, not for physical USB validation.
 
@@ -104,12 +101,13 @@ approved timing host. No service or kernel module is needed for simulation.
   fixtures. The optional C updater peer tests require `TIMESTICK_UPDATER_PEER`
   pointing at the in-memory test executable, never a physical device.
 - Run `node build.mjs --ios` and `npm run build` to build both variants.
-  `node tests/workspace.mjs` runs five UI profiles with mocked
-  native replies and blocked external HTTPS. Install Chrome or set `CHROME_PATH`.
+  `node tests/workspace.mjs` checks the bundled interfaces for removed account
+  features and tests offline simulation on five UI profiles with mocked native
+  replies and blocked external HTTPS. Install Chrome or set `CHROME_PATH`.
 - `node tests/receiver.mjs` on macOS runs the Swift MIDI/role, GNSS, servo,
   signed RAM, shutdown and archive fixtures with isolated temporary app storage.
 - Before release, check a signed build on each host: enumeration, matching
   device identity, two-stick role negotiation, actual GNSS/PPS, capture and
-  export, disconnect and recovery, and optional sign-in using a test account.
+  export, disconnect and recovery, and offline simulation.
   Validate firmware installation separately on designated test hardware.
   Review store privacy declarations and signing for the new components.

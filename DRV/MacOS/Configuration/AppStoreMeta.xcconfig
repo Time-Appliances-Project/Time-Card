@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "AppStore.xcconfig"
+INFOPLIST_KEY_ITSAppUsesNonExemptEncryption[sdk=macosx*] = NO
+CURRENT_PROJECT_VERSION[sdk=macosx*] = 101
+CURRENT_PROJECT_VERSION[sdk=driverkit*] = 32
+INFOPLIST_FILE[sdk=driverkit*] = Driver/Info-Meta.plist
+CODE_SIGN_ENTITLEMENTS[sdk=driverkit*] = Driver/TimeCardAppStoreMetaDriver.entitlements
+GCC_PREPROCESSOR_DEFINITIONS[sdk=driverkit*] = $(inherited) TIMECARD_META_ONLY=1
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=macosx*] = $(inherited) APP_STORE TIMECARD_META_ONLY

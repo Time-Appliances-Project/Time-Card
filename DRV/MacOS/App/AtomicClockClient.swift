@@ -13,7 +13,7 @@ final class SA53Client {
         let snapshot = try TimeCardClient.readSnapshot(for: descriptor)
         guard [1, 2, 6].contains(snapshot.boardProfile), snapshot.abiVersion >= 9,
               snapshot.capabilityNames.contains("UART") else {
-            throw AtomicClockError.invalid("SA53 requires a Meta, Celestica or WiWi MAC UART and ABI v9 or newer. ART mRO-50 and other unvalidated routes are not probed.")
+            throw AtomicClockError.invalid("SA53 requires a validated MAC UART and ABI v9 or newer.")
         }
         try TimeCardClient.configureUART(for: descriptor, port: .mac, baudRate: 57_600)
         // Bounded stale-data drain. Never retry a clock-changing command.

@@ -23,7 +23,7 @@ struct MotionWorkspaceView: View {
                     Button("Motion JSON") { exportMessage = DeviceLabExport.json(lab.motionSamples, name: "TimeCard-motion.json") }
                 }.disabled(lab.motionSamples.isEmpty)
             }
-            Text(lab.supportsMotion ? lab.motionMessage : "Fused motion requires active driver 26 (ABI v11) and a supported Meta, Celestica or WiWi sensor route.")
+            Text(lab.supportsMotion ? lab.motionMessage : "Fused motion requires active driver 26 (ABI v11) and a supported sensor route.")
                 .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             Text("Enabled by default on connection, even on other pages. Readings pause during GNSS reception and other card operations, then resume automatically. Turn off to stop sampling and disable automatic startup.")
                 .font(.caption).foregroundStyle(.secondary)

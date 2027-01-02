@@ -60,7 +60,14 @@ def read_entitlements(path):
     return plistlib.loads(run("codesign", "-d", "--entitlements", "-", "--xml", path))
 
 
-def check_package(pkg):
+def require_meta_grant(signed, profile):
+    # Store processing compares the literal entitlement. The personality above
+    # and the device check in TimeCardRegisters.h restrict binding to 1D9B:0400.
+    require(signed == profile == [{KEY: "0x00001d9b&0x0000FFFF"}],
+            "expected the exact Apple-issued Meta transport entitlement")
+
+
+def check_package(pkg, cards=CARDS):
     print("Package SHA-256", hashlib.sha256(pkg.read_bytes()).hexdigest())
     with tempfile.TemporaryDirectory() as directory:
         target = Path(directory) / "expanded"
@@ -94,28 +101,34 @@ def check_package(pkg):
                     "missing DriverKit, wrong driver ID or debug permission")
         personalities = list(info["IOKitPersonalities"].values())
         require(len(personalities) == 1, "unexpected number of matching personalities")
-        for entries in (signed.get(PCI), [{KEY: personalities[0][KEY]}]):
-            values = parse_entries(entries, False)
-            require(len(values) == len(CARDS) and set(v for v, _ in values) == set(CARDS),
-                    "driver must list all six exact IDs, including WiWi")
-        print("PASS package signatures, host access, driver identity and six exact signed matches")
+        values = parse_entries([{KEY: personalities[0][KEY]}], False)
+        require(len(values) == len(cards) and set(v for v, _ in values) == set(cards),
+                f"driver must match all {len(cards)} exact PCI IDs for this release")
+        if set(cards) == {0x04001D9B}:
+            require_meta_grant(signed.get(PCI), grant.get(PCI))
+            print("PASS signature exactly matches the approved Meta vendor entitlement")
+        else:
+            values = parse_entries(signed.get(PCI), False)
+            require(len(values) == len(cards) and set(v for v, _ in values) == set(cards),
+                    f"driver must list all {len(cards)} exact PCI IDs for this release")
+        print(f"PASS package signatures, host access, driver identity and {len(cards)} exact device matches")
         grants = parse_entries(grant.get(PCI), True)
         print("Profile IOPCIPrimaryMatch", " ".join(entry[KEY] for entry in grant[PCI]))
         missing = []
-        for value, name in CARDS.items():
+        for value, name in cards.items():
             ok = covered(value, grants)
             print(f"{'COVERED' if ok else 'MISSING':7} {value & 0xffff:04x}:{value >> 16:04x}  0x{value:08x}  {name}")
             if not ok:
                 missing.append(name)
         require(not missing, "profile does not cover " + ", ".join(missing))
-        print("PASS Apple PCI coverage for all six signed hardware matches")
+        print(f"PASS Apple PCI coverage for all {len(cards)} signed hardware matches")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Usage: python3 Tests/StorePCIPermissions.py package.pkg")
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--meta-only"):
+        sys.exit("Usage: python3 Tests/StorePCIPermissions.py package.pkg [--meta-only]")
     try:
-        check_package(Path(sys.argv[1]).resolve())
+        check_package(Path(sys.argv[1]).resolve(), {0x04001D9B: "Meta"} if len(sys.argv) == 3 else CARDS)
     except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError) as exc:
         print("BLOCKED", exc)
         sys.exit(1)

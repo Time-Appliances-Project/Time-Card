@@ -8,7 +8,9 @@ Short description
 A timing workbench for Time Cards and TGPIO, with hardware timestamps, TDC, output control and diagnostics. Includes a Time Card demo.
 
 Description
-Local hardware access requires the separate Time Card Hardware Setup service and signed drivers. An administrator runs setup once per PC.
+Local PCIe and TGPIO hardware access requires the separate Time Card Hardware Setup service and signed drivers. An administrator runs setup once per PC.
+
+Use the Time Stick workspace to run a simulation offline or connect a supported USB Time Stick. Inspect timing measurements, work with GNSS and PPS, export saved sessions and check for compatible firmware. No account is required.
 
 Monitor and manage Time Card PCIe timing hardware from one Windows workbench, locally or through a trusted SSH connection to Windows, macOS or Linux. The separate local TGPIO workspace captures and compares signals on supported motherboard timing pins.
 
@@ -42,6 +44,4 @@ Hardware information is processed on your client and the hardware host you selec
 Developed by Ahmad Byagowi. Hardware setup and support: clk@wiwistamp.com.
 
 Release notes
-Time Card Studio 1.57.1 restores the flying Time Card in the sidebar, including over Remote Desktop.
-
-On WiWi cards with a BNO08x sensor, the 3D model in Sensors & IMU now accounts for how the sensor is mounted. Drag to orbit the card. Double-click to bring the SMA connectors back into view while preserving the card's tilt.
+Time Card Studio 1.58.0 adds a local Time Stick workspace. Practice offline or connect a supported USB device to monitor timing, inspect GNSS and PPS signals, save sessions and check for firmware updates. No account is needed.

@@ -25,6 +25,11 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.7.0" date="2027-01-02">
+      <description>
+        <p>Add local Time Stick tools for USB timing, offline simulation, GNSS, PPS, saved sessions and firmware updates.</p>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-27">
       <description>
         <p>Add GNSS configuration, atomic clock controls, IMU playback, session recording, profile review and firmware verification.</p>

@@ -21,8 +21,9 @@ await build({
   }
 });
 const html = await readFile('apps/studio/index.html', 'utf8');
-// iOS firmware downloads use the native, firmware-only transport.
-await writeFile(out + '/index.html', ios ? html.replace(/connect-src [^;]+;/, "connect-src 'none';") : html);
+// All firmware downloads use the native transport. Only Tauri needs local IPC.
+const appleHTML = html.replace(/connect-src [^;]+;/, "connect-src 'none';");
+await writeFile(out + '/index.html', ios ? appleHTML : html);
 await copyFile('Assets.xcassets/TimeStickMark.imageset/TimeStickMark.svg', out + '/TimeStickMark.svg');
 await copyFile('NOTICE.md', out + '/NOTICE.md');
 const licenses = [await readFile('apps/mobile/LICENSE','utf8')];
@@ -38,5 +39,6 @@ const appleDir = ios ? out : '.build/TimeStick';
 if (!ios) {
   await mkdir(appleDir, {recursive:true});
   await cp(out, appleDir, { recursive: true });
+  await writeFile(appleDir + '/index.html', appleHTML);
 }
 await cp(native, appleDir + '/FactoryFirmware', { recursive: true });

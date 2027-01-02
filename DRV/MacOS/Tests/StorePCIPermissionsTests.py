@@ -1,9 +1,18 @@
 # SPDX-License-Identifier: BSD-3-Clause
-from StorePCIPermissions import CARDS, KEY, covered, parse_entries
+from StorePCIPermissions import CARDS, KEY, covered, parse_entries, require_meta_grant
 import unittest
 
 
 class MatchTests(unittest.TestCase):
+    def test_store_meta_grant(self):
+        profile = [{KEY: "0x00001d9b&0x0000FFFF"}]
+        require_meta_grant(profile, profile)
+        for invalid in ([{KEY: "0x04001d9b"}], [{KEY: "0xFFFFFFFF&0x00000000"}], []):
+            with self.assertRaises(ValueError):
+                require_meta_grant(invalid, profile)
+            with self.assertRaises(ValueError):
+                require_meta_grant(invalid, invalid)
+
     def test_vendor_filter(self):
         grant = parse_entries([{KEY: "0x00001d9b&0x0000FFFF"}], True)
         self.assertEqual([v for v in CARDS if covered(v, grant)], [0x04001D9B])

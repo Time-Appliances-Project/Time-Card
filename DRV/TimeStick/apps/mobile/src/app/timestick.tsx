@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -29,8 +29,7 @@ import { PTPProgressPanel } from '@/features/timestick/ptp-progress-panel';
 
 type Tab = 'Device' | 'Dashboard' | 'Runs';
 const tabs: Tab[] = ['Device', 'Dashboard', 'Runs'];
-type CommunityTools = { title: string; subtitle: string; render: (disabled: boolean) => ReactNode };
-export default function TimeStickScreen({ community }: { community?: CommunityTools }) {
+export default function TimeStickScreen() {
   const wide = useWindowDimensions().width >= 1000;
   const lab = useTimeStick('simulation');
   const midi = useMIDITiming(), session = midiSession(midi.status);
@@ -106,9 +105,7 @@ export default function TimeStickScreen({ community }: { community?: CommunityTo
         })} /> : null}
       </Panel><SavedPPSCaptures capture={ppsCapture} /></> : null}
     </>}
-    {mode === 'hardware' && <Disclosure title={community?.title ?? 'Simulation'}
-      subtitle={community?.subtitle ?? 'Try a timing session without hardware'}>
-      {community?.render(session.unsettled || midi.busy)}
+    {mode === 'hardware' && <Disclosure title="Simulation" subtitle="Try a timing session without hardware">
       <ActionButton label="Practice in simulation" kind="secondary" disabled={midi.busy || session.unsettled || midi.status?.gnss?.mayOwnIO || midi.status?.gnss?.mayOwnRX}
         onPress={() => { void midi.disconnect(); setMode('simulation'); }} />
     </Disclosure>}

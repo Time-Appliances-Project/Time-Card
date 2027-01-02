@@ -14,7 +14,9 @@ sudo snap install time-card-studio --channel=latest/beta
 snap list time-card-studio
 ```
 
-Check the version before testing. The new instruments below require 0.6.0.
+The device console requires 0.6.0 or later. Version 0.7.0 adds the
+[Time Stick workspace](../../../../TimeStick/README.md#linux) with offline
+simulation, local USB timing tools and firmware support.
 See [Windows feature coverage](COVERAGE.md) for the test scope.
 
 For a locally built, unsigned Snap, verify its checksum and install the supplied
@@ -23,7 +25,7 @@ Strict Snap confinement still applies.
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo snap install --dangerous ./time-card-studio_0.6.0_amd64.snap
+sudo snap install --dangerous ./time-card-studio_0.7.0_amd64.snap
 time-card-studio --mock
 time-card-studio.tui --mock --plain --page timing-io
 time-card-studio.timing --offline
@@ -187,4 +189,4 @@ the standalone dashboard and terminal UI.
 
 Run `python3 -B -m unittest discover -s tests` and
 `cargo test --locked --all-features`. Check the final package with
-`review-tools.snap-review ./time-card-studio_0.6.0_amd64.snap` before upload.
+`review-tools.snap-review ./time-card-studio_0.7.0_amd64.snap` before upload.

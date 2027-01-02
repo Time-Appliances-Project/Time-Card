@@ -236,7 +236,7 @@ struct AtomicClockView: View {
                 }
             }
             if !lab.supportsAtomic {
-                Text("Requires the Meta, Celestica or WiWi MAC UART and ABI v9 or newer. ART uses a different oscillator protocol and is not sent SA53 commands.")
+                Text("Requires a verified SA53 MAC UART and ABI v9 or newer.")
                     .font(.caption).foregroundStyle(.orange)
             }
             if !exportMessage.isEmpty { Text(exportMessage).font(.caption) }

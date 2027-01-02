@@ -7424,7 +7424,7 @@ private struct TimeCardFPGACoreReadiness: Identifiable {
                 snapshot?.supportsPPS == true ? "Ready" : (connected ? "ABI needed" : "Waiting"),
                 snapshot?.supportsPPS == true
                     ? "ABI v12 queries PPS core versions and exposes only supported width, polarity, delay and status fields."
-                    : "Requires ABI v12 and the verified Meta, Celestica or WiWi register map.",
+                    : "Requires ABI v12 and a verified hardware register map.",
                 "Configure in Generators. PPS edge timestamps and phase measurement remain separate work.",
                 "waveform.path.ecg"
             ),
@@ -7508,7 +7508,7 @@ private struct TimeCardFPGACoreReadiness: Identifiable {
                 snapshot?.supportsFrequency == true
                     ? "ABI v10 provides four counters, integration control, error and overrun reporting."
                     : "Counter presence is not verified for this image; optional addresses are not probed.",
-                "Open Generators for validated LitePCIe counters. Classic/ART/ADVA need exact-image contracts.",
+                "Open Generators for validated LitePCIe counters. Other layouts require a verified FPGA image.",
                 "number"
             ),
             row(
@@ -7622,12 +7622,18 @@ private struct BoardVariantCompatibilityView: View {
                 }
             }
 
-            Text(
-                "The driver matches each supported PCI identity before MMIO "
-                    + "access and selects a profile-specific register map. "
-                    + "Only the active card is marked Active; the others remain "
-                    + "Supported until hardware is installed for live validation."
-            )
+            Group {
+                #if TIMECARD_META_ONLY
+                Text("This version supports the Meta Time Card (PCI ID 1D9B:0400). You can analyze saved data without a card.")
+                #else
+                Text(
+                    "The driver matches each supported PCI identity before MMIO "
+                        + "access and selects a profile-specific register map. "
+                        + "Only the active card is marked Active; the others remain "
+                        + "Supported until hardware is installed for live validation."
+                )
+                #endif
+            }
             .font(.caption)
             .foregroundStyle(.secondary)
             .textSelection(.enabled)
@@ -7706,15 +7712,19 @@ private struct TimeCardBoardVariantCompatibility: Identifiable {
             )
         }
 
-        return [
-            row(
+        let meta = row(
                 id: 1,
                 name: "Meta/Facebook Time Card",
                 pciIdentity: "1d9b:0400",
                 registerMap: "Classic or shifted LitePCIe",
                 liveCoverage: "PHC, ToD, SMA, I2C, LEDs, sensors, UART",
                 note: "Hardware-validated on the Mac Pro with the classic map."
-            ),
+            )
+        #if TIMECARD_META_ONLY
+        return [meta]
+        #else
+        return [
+            meta,
             row(
                 id: 2,
                 name: "Celestica R4006",
@@ -7764,6 +7774,7 @@ private struct TimeCardBoardVariantCompatibility: Identifiable {
                 note: "Uses the R4006 map. Native Mac hardware validation is pending."
             ),
         ]
+        #endif
     }
 
     static func reportText(for snapshot: TimeCardDeviceSnapshot?) -> String {
@@ -7865,12 +7876,14 @@ private struct HardwareView: View {
                         subtitle: "Exact primary PCI identities"
                     ) {
                         InfoRow(label: "Meta/Facebook", value: "1d9b:0400")
+                        #if !TIMECARD_META_ONLY
                         InfoRow(label: "Celestica R4006", value: "18d4:1008")
                         InfoRow(label: "Orolia/Safran ART", value: "1ad7:a000")
                         InfoRow(label: "ADVA Time Card", value: "ad5a:0400")
                         InfoRow(label: "ADVA Time Card X1", value: "ad5a:0410")
                         InfoRow(label: "ADVA Time Card X2", value: "ad5a:0420")
                         InfoRow(label: "WiWi Time Card (Rev 02)", value: "2163:1008")
+                        #endif
                     }
 
                     ControlCenterPanel(

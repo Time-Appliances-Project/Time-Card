@@ -1797,7 +1797,7 @@ final class TimeCardMonitor: ObservableObject {
                             } catch { timingChecks.append(.init("PPS engine \(core)", severity: .fail, detail: error.localizedDescription)) }
                         }
                     } else {
-                        timingChecks.append(.init("PPS engines", severity: .gated, detail: "Requires ABI v12 and a supported Meta, Celestica, WiWi or ADVA X1/X2 register map."))
+                        timingChecks.append(.init("PPS engines", severity: .gated, detail: "Requires ABI v12 and a supported PPS register map."))
                     }
                     let report = TimeCardSelfTestReport(runAt: baseReport.runAt, items: baseReport.items + timingChecks)
                     return .success(
