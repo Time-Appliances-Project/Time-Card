@@ -29,6 +29,36 @@ class GatewayTests(unittest.TestCase):
                 gateway.run(host, 'true', '')
         with self.assertRaises(ValueError):
             gateway.windows('host','bridge --control')
+        with self.assertRaises(ValueError):
+            gateway.windows('host', gateway.WINDOWS_STUDIO_BRIDGE + ' --control')
+        with self.assertRaises(ValueError):
+            gateway.windows('host', 'bridge', service='pci-8')
+
+    def test_windows_pinned_card_and_studio_bridge(self):
+        other = dict(id='7', accessible=True)
+        target = dict(id='8', accessible=True)
+        data = dict(service='8', cards=[other, target], connected=True,
+                    phc_seconds='1800000000', phc_nanoseconds=24,
+                    system_before_ns='1800000000000000000', system_after_ns='1800000000000000020',
+                    board='WiWi', board_profile=4, platform='windows',
+                    capabilities=['Fused IMU'], features=['imu-read-v1'])
+        selected = dict(protocol=1, ok=True, data=data)
+        report = dict(protocol=1, ok=True, data=dict(service='8', chip='BNO08x', quaternion=[0, 0, 0, 1]))
+        def read():
+            return gateway.windows('host', gateway.WINDOWS_STUDIO_BRIDGE, imu=True, service='8')
+        with patch.object(gateway, 'run', side_effect=[selected, [selected, report]]) as run:
+            row, = read()
+            self.assertEqual(row['id'], 'pci-8')
+            self.assertTrue(row['imu']['wiwi'])
+            for call in run.call_args_list:
+                self.assertEqual(call.args[1], '"' + gateway.WINDOWS_STUDIO_BRIDGE + '"')
+                for line in call.args[2].splitlines():
+                    self.assertEqual(gateway.json.loads(line)['service'], '8')
+        for change in (dict(service='7'), dict(cards=[other]), dict(connected=False),
+                       dict(cards=[other, dict(id='8', accessible=False)])):
+            with patch.object(gateway, 'run', return_value={**selected, 'data': {**data, **change}}) as run:
+                self.assertEqual(read(), [])
+                self.assertEqual(run.call_count, 1)
 
     def test_explicit_card(self):
         card = dict(id='7', accessible=True)
