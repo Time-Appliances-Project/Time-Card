@@ -2,6 +2,14 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
+
+const mobile = '.build/ios/TimeStick';
+const forbidden = /contest|leaderboard|scoreboard|servo sprint|request a time stick|sign[- ]in|\/v1\/(auth|events)\//i;
+const mobileCode = await readFile(mobile + '/stick.js', 'utf8');
+assert.ok(!forbidden.test(mobileCode), 'iOS must not contain conference screens or services');
+assert.ok(mobileCode.includes('firmwareFetch'));
+assert.ok((await readFile(mobile + '/index.html', 'utf8')).includes("connect-src 'none'"));
 
 const browser = await chromium.launch(process.env.CHROME_PATH
   ? {executablePath:process.env.CHROME_PATH} : {channel:'chrome'});
@@ -33,7 +41,8 @@ try {
         }}}};
       }
     },platform);
-    await page.goto(pathToFileURL(resolve('dist/index.html')).href);
+    const ios = platform === 'iphone' || platform === 'ipad';
+    await page.goto(pathToFileURL(resolve(ios ? mobile : 'dist', 'index.html')).href);
     const mark = page.locator('img[src="./TimeStickMark.svg"]');
     await mark.waitFor();
     assert.equal(await mark.getAttribute('alt'), '');
@@ -48,16 +57,22 @@ try {
       await click('‹ Back');
     }
     for(const name of ['Dashboard','Runs','Device','Firmware','GNSS serial','PPS settings',
-      'Precision clock and pulses','Contest and more','Servo contest','Run local challenge']) await click(name);
-    await label('Steady-state RMS').waitFor();
-    await click('‹ Back');
-    await click('Contest and more');
-    await click('Request a Time Stick');
-    await click('Sign in to request a Time Stick');
-    await label('Email').waitFor();
-    await click('‹ Back');
-    await click('‹ Back');
-    await click('Contest and more');
+      'Precision clock and pulses']) await click(name);
+    if (ios) {
+      await click('Simulation');
+      assert.equal(await page.getByText(forbidden).count(), 0);
+    } else {
+      for(const name of ['Contest and more','Servo contest','Run local challenge']) await click(name);
+      await label('Steady-state RMS').waitFor();
+      await click('‹ Back');
+      await click('Contest and more');
+      await click('Request a Time Stick');
+      await click('Sign in to request a Time Stick');
+      await label('Email').waitFor();
+      await click('‹ Back');
+      await click('‹ Back');
+      await click('Contest and more');
+    }
     await click('Practice in simulation');
     await click('Start simulation');
     await label('Visual Rep. running').waitFor();

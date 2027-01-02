@@ -43,6 +43,7 @@ extension TimeStickWorkspace.Coordinator {
     }
 }
 
+#if os(macOS)
 // WKWebView file origins are not web clients of the conference API. Only allow
 // the community workflow, without cookies, credential persistence or redirects.
 final class StickCommunity: NSObject, URLSessionTaskDelegate {
@@ -75,3 +76,4 @@ final class StickCommunity: NSObject, URLSessionTaskDelegate {
         return text
     }
 }
+#endif

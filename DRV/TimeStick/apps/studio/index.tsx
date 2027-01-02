@@ -9,6 +9,15 @@ import Device from '@/app/timestick';
 import Contest from '@/app/timestick-contest';
 import Request from '@/app/timestick-request';
 import TimeNIC from '@/app/time-nic';
+import { labStyles } from '@/features/timestick/components';
+
+function communityTools(disabled: boolean) {
+  return <View style={labStyles.wrap}>
+    <ActionButton label="Servo contest" kind="secondary" icon="trophy-outline" disabled={disabled} onPress={() => router.push('/timestick-contest')} />
+    <ActionButton label="Scoreboard" kind="secondary" icon="podium-outline" disabled={disabled} onPress={() => router.push({ pathname: '/timestick-contest', params: { view: 'scoreboard' } })} />
+    <ActionButton label="Request a Time Stick" kind="secondary" icon="cube-outline" disabled={disabled} onPress={() => router.push('/timestick-request')} />
+  </View>;
+}
 
 function Workspace() {
   const {pathname}=useRoute();
@@ -25,7 +34,9 @@ function Workspace() {
     {notice?<Text>{notice}</Text>:null}
     {pathname==='/sign-in'?<SignIn done={(profile,event)=>{setViewer(profile);setId(event);setNotice('');}}/>:
      pathname==='/timestick-contest'?<Contest/>:pathname==='/timestick-request'?<Request/>:
-     pathname==='/time-nic'?<TimeNIC/>:<Device/>}
+     pathname==='/time-nic'?<TimeNIC/>:<Device community={{
+       title: 'Contest and more', subtitle: 'Scoreboard, practice and Time Stick requests', render: communityTools
+     }}/>}
   </Account.Provider>;
 }
 createRoot(document.getElementById('root')!).render(<Workspace/>);

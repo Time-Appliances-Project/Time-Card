@@ -1,7 +1,5 @@
 # Time Card Studio privacy policy
 
-Development version, including the Time Stick workspace.
-
 This policy covers Time Card Studio on iPhone, iPad and Mac, including
 the Mac driver. No account is required. The app has no advertising,
 cross-app tracking, usage analytics or custom crash upload service.
@@ -16,8 +14,12 @@ locally. Review exported files before sharing. The optional flashlight
 output uses the torch, not photos or video.
 
 Firmware requests go to api.ispcs.app and can include model, chip, hardware
-revision, compatibility and release information. Sign-in is separate and
-optional. ISPCS receives your sign-in details when you sign in. Studio keeps
+revision, compatibility and release information. The iPhone and iPad App Store
+version has no ISPCS account sign-in, leaderboard or hardware request forms.
+Local simulation does not require an account or an internet connection.
+
+In desktop and earlier test builds that include ISPCS community features,
+sign-in is optional. ISPCS receives your sign-in details when you sign in. Studio keeps
 the account session in memory. Submitting an entry shares the chosen name,
 settings and results with conference attendees. Device requests share the
 submitted contact and delivery details with organizers and authorized ASIX

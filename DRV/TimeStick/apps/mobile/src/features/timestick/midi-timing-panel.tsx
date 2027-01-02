@@ -64,7 +64,7 @@ export function MIDITimingControls({ controller: c }: { controller: MIDITimingCo
 export function MIDITimingPanel({ controller: c, onOpenDashboard }: { controller: MIDITimingController; onOpenDashboard?: () => void }) {
   const { status } = c, model = midiDashboard(status), session = midiSession(status);
   return <Panel title={status?.control?.profile === 'HostClock' && session.active ? 'Clock bridge' : session.label} detail={status?.control?.profile === 'HostClock' && session.active ? 'Device reference · USB clock control' : `Hardware PTP · IPv4 · Domain ${status?.control?.domain ?? 42}`}>
-    {!c.available ? <Text style={s.body}>Use an installed Time Card Studio app with USB timing support to connect hardware. Simulation and the contest are available here.</Text> : null}
+    {!c.available ? <Text style={s.body}>Use an installed Time Card Studio app with USB timing support to connect hardware. Simulation is available without hardware.</Text> : null}
 
     <MIDITimingControls controller={c} />
     <Text accessibilityLiveRegion="polite" style={s.body}>{status?.control?.profile === 'HostClock' && session.active
