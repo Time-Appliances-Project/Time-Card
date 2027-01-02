@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"os/exec"
+	"slices"
+	"time"
+)
+
+const bridge = `C:\Program Files\Time Card Studio\Remote Bridge\TimeCardRemoteBridge.exe`
+
+type frame[T any] struct {
+	Protocol int
+	OK       bool
+	Data     T
+}
+
+type selection struct {
+	Platform, Service, Board, Driver string
+	Connected                        bool
+	Features, Capabilities           []string
+	BoardProfile                     int `json:"board_profile"`
+	Cards                            []struct {
+		ID         string
+		Accessible bool
+	}
+	Seconds     int64  `json:"phc_seconds,string"`
+	Nanoseconds *int64 `json:"phc_nanoseconds"`
+	Before      int64  `json:"system_before_ns,string"`
+	After       int64  `json:"system_after_ns,string"`
+	Locked      *bool  `json:"clock_sync"`
+}
+type reading struct {
+	Service, Chip                                             string
+	Quaternion, Acceleration, Linear, Gravity, Gyro, Magnetic []*float64
+	Calibration                                               *int
+	Temperature                                               *float64
+}
+
+func (s selection) valid(id string) bool {
+	if !s.Connected || s.Platform != "windows" || s.Service != id || s.Board == "" {
+		return false
+	}
+	count := 0
+	for _, c := range s.Cards {
+		if c.ID == id {
+			if !c.Accessible {
+				return false
+			}
+			count++
+		}
+	}
+	return count == 1 && s.Before > 0 && s.After >= s.Before && s.After-s.Before < 10_000_000 &&
+		s.Nanoseconds != nil && *s.Nanoseconds >= 0 && *s.Nanoseconds < 1e9 &&
+		s.Seconds > 0 && s.Seconds < math.MaxInt64/1_000_000_000
+}
+
+func axes(values []*float64, names string) map[string]float64 {
+	if len(values) != len(names) {
+		return nil
+	}
+	result := map[string]float64{}
+	for i, v := range values {
+		if v == nil || math.Abs(*v) >= 1e7 {
+			return nil
+		}
+		result[names[i:i+1]] = *v
+	}
+	return result
+}
+
+func (m reading) motion(card selection) map[string]any {
+	if m.Service != card.Service || (m.Chip != "BNO08x" && m.Chip != "BNO055") ||
+		!slices.Contains(card.Features, "imu-read-v1") || !slices.Contains(card.Capabilities, "Fused IMU") {
+		return nil
+	}
+	q := axes(m.Quaternion, "xyzw")
+	var norm float64
+	for _, v := range q {
+		norm += v * v
+	}
+	if norm < 0.64 || norm > 1.44 {
+		return nil
+	}
+	imu := map[string]any{"chip": m.Chip, "wiwi": m.Chip == "BNO08x" && card.BoardProfile == 4, "quaternion": q}
+	for name, raw := range map[string][]*float64{"acceleration": m.Acceleration, "linear": m.Linear,
+		"gravity": m.Gravity, "gyro": m.Gyro, "magnetic": m.Magnetic} {
+		if vector := axes(raw, "xyz"); vector != nil {
+			imu[name] = vector
+		}
+	}
+	if m.Calibration != nil && *m.Calibration >= 0 && *m.Calibration <= 3 {
+		imu["calibration"] = *m.Calibration
+	}
+	if m.Temperature != nil {
+		imu["temperature"] = *m.Temperature
+	}
+	return imu
+}
+
+func decodeReport(data []byte, service string) (map[string]any, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	var first frame[selection]
+	if dec.Decode(&first) != nil || !first.OK || first.Protocol != 1 || !first.Data.valid(service) {
+		return nil, errors.New("selected Time Card unavailable")
+	}
+	s := first.Data
+	epoch := s.Seconds*1_000_000_000 + *s.Nanoseconds
+	width := s.After - s.Before
+	row := map[string]any{"id": "pci-" + service, "name": s.Board, "source": "Windows PHC", "driver": s.Driver,
+		"phase": epoch - (s.Before + width/2), "width": width, "epoch": epoch, "locked": s.Locked,
+		"pins": []string{}, "routes": []any{}, "frequencies": []any{}}
+	// Optional motion failures leave the PHC available, never the previous pose.
+	var second frame[reading]
+	if dec.Decode(&second) == nil && second.OK && second.Protocol == 1 {
+		if imu := second.Data.motion(s); imu != nil {
+			row["imu"] = imu
+		}
+	}
+	return row, nil
+}
+
+// Select and read in one local, read-only bridge process. No network input
+// can select a service, supply a path or change the two operations.
+func readCard(ctx context.Context, service string) (map[string]any, error) {
+	var requests bytes.Buffer
+	for _, op := range []string{"snapshot", "imu-read"} {
+		if err := json.NewEncoder(&requests).Encode(map[string]string{"op": op, "service": service}); err != nil {
+			return nil, err
+		}
+	}
+	cmd := exec.CommandContext(ctx, bridge)
+	cmd.Stdin = &requests
+	data, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return decodeReport(data, service)
+}
+
+func snapshot(ctx context.Context, service string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	row, err := readCard(ctx, service)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(map[string]any{"version": 1, "sampled": float64(time.Now().UnixMilli()) / 1000,
+		"clocks": []any{row}, "satellites": []any{}, "warnings": []string{}})
+}
