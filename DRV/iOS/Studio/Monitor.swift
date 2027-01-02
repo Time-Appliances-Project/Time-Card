@@ -5,8 +5,27 @@ import Observation
 @MainActor @Observable
 final class Monitor {
     var snapshot = Snapshot.demo(at:Date().timeIntervalSince1970)
+    private(set) var sources: [CardSource] = []
+    var source: CardSource? { sources.first { $0.id == selection } }
+    var oscillator: Oscillator? { source?.oscillator }
+    var clockOnly: Bool { source?.role == .oscillatorOnly }
+    var artStatus: ARTReading? {
+        guard oscillator == .mro50, snapshot.artCard == selection,
+              source?.matches(snapshot) == true else { return nil }
+        return snapshot.mro50
+    }
     var selection = "card" {
-        didSet { if selection != oldValue { clearInstruments() } }
+        didSet {
+            guard selection != oldValue else { return }
+            clearInstruments()
+            if connected && snapshot.direct && !oldValue.isEmpty {
+                snapshot = Snapshot(version:1, sampled:0, clocks:[], satellites:[], warnings:[],
+                    transport:"direct", telemetry:snapshot.telemetry)
+                status = "Connecting"
+                warning = nil
+                receipt = nil
+            }
+        }
     }
     var sky = SkyCapture()
     private var skyRetry = false
@@ -23,7 +42,7 @@ final class Monitor {
     private var instrumentGeneration = 0
     func requestAtomic() {
         guard !paused, !readingAtomic, connected, snapshot.direct, snapshot.sa53Enabled == true,
-              status == "Live", snapshot.oscillators(for: device).contains(.sa53) else { return }
+              status == "Live", oscillator == .sa53, device != nil else { return }
         atomicProblem = nil
         atomicRequested = true
         readingAtomic = true
@@ -92,6 +111,7 @@ final class Monitor {
 
     private func reset() {
         clearInstruments()
+        sources = []
         revision += 1
         history.removeAll()
         alarms.removeAll()
@@ -139,14 +159,18 @@ final class Monitor {
             history.removeAll()
             alarms.insert("Gateway clock changed. History restarted.", at:0)
         }
+        if source?.role != .secondary {
+            sources = CardSource.inventory(data, demo: !connected)
+        }
         snapshot = data
         if selection.isEmpty { selection = (data.clocks.first { $0.imu != nil } ?? data.clocks.first)?.id ?? "" }
         let now = Date()
         receipt = now
-        sky.ingest(data, now: now)
-        sensors.ingest((connected ? device : data.clocks.first)?.sensors, sampled: data.sampled, now: now)
+        if !clockOnly && (connected || selection == "card") { sky.ingest(data, now: now) }
+        sensors.ingest(device?.sensors, sampled: data.sampled, now: now)
         let time = Date.now.formatted(date:.omitted,time:.standard)
         for item in data.clocks {
+            if clockOnly { continue }
             guard item.epochPlausible else {
                 history[item.id] = []
                 priorLocks.removeValue(forKey:item.id)
@@ -201,15 +225,27 @@ final class Monitor {
                     }
                     continue
                 }
+                let card = selection
+                let target = source
+                if clockOnly && view != .mro50 {
+                    status = "Atomic only"
+                    return
+                }
                 do {
-                    let supported = snapshot.direct && snapshot.telemetry == true && (view != .mro50 || snapshot.artAvailable)
-                    let value = try await connection.fetch(view: supported ? view : .standard)
-                    guard !Task.isCancelled,run == sequence,session === connection,!paused else { return }
+                    let supported = snapshot.direct && snapshot.telemetry == true
+                    let route = target?.request(supported ? view : .standard) ?? .standard
+                    let value = try await connection.fetch(view: route)
+                    guard !Task.isCancelled,run == sequence,session === connection,!paused,card == selection else { return }
+                    if let target, !target.matches(value) {
+                        status = "Unavailable"
+                        warning = "The host did not return the selected card. Reconnect to refresh the card list."
+                        return
+                    }
                     accept(value)
                     status = value.clocks.isEmpty && value.satellites.isEmpty ? "No data" : "Live"
                     warning = value.warnings.isEmpty ? nil : value.warnings.joined(separator:" ")
                 } catch {
-                    guard !Task.isCancelled,run == sequence,session === connection else { return }
+                    guard !Task.isCancelled,run == sequence,session === connection, card == selection else { return }
                     status = "Offline"
                     warning = "No live updates. Check the gateway, local network access and pairing. Previous values may be stale."
                 }

@@ -26,9 +26,13 @@ Drag to rotate the view, pinch to zoom or tap **Flip** to inspect the other side
 
 Try all three views offline in Demo. For live hardware, update the [Windows mobile host](Gateway/WindowsHost/README.md) and keep the same pairing files. The PC needs a compatible Studio bridge and the corresponding hardware.
 
+**Choose the card, not the oscillator.** The address in **Direct** identifies the PC. Use **Switch** on the card below it to select the board for Clocks and GNSS. The label shows the oscillator and last six digits of the service ID. **Connect** shows the full ID. Switching clears sky positions, oscillator snapshots and board readings. The app starts on the primary card when reconnecting.
+
+With a second ART configured, the helper needs `-art-instruments` for ART timing, GNSS and sensors. Otherwise the ART choice is labeled **Atomic only**. An ART without a NAV-SAT stream or board sensors will not borrow the primary card's data. In Demo choose WiWi for GNSS, sensors and SA53, or Orolia/Safran ART for mRO-50.
+
 - **GNSS**: inspect receiver status, filter the sky map by constellation and tap a satellite or signal bar for azimuth, elevation and signal strength. The direct host consumes UBX NAV-SAT on UART 0 while this tab is open. Pause other readers. The app checks advancing reports and briefly polls at one-second intervals during acquisition. A prior verified map can remain visible as **History**. If no new positions appear, confirm **Direct** and the PC address, check receiver output and the card UART rate (115200 on the tested WiWi setup), then tap **Retry sky map**. No receiver settings change.
 - **Clocks > Sensors**: tap a measurement to chart recent values. The app keeps the last valid reading per channel, with its receipt time and a clock icon when no longer current. A gap does not insert a zero or duplicate a sample. Card or connection changes clear this history.
-- **Clocks > Atomic**: tap the internal diagram to enlarge it. Demo offers both clock types. On a supported direct host, the selector appears when both clocks are configured.
+- **Clocks > Atomic**: only the selected card's oscillator and internal diagram appear. Tap the diagram to enlarge it.
   - **MAC · SA53** requires the host's optional `-sa53` flag. Pause other UART 2 readers, then select **Read SA53 > Read once**. This sets the local UART to 57600 baud, clears pending serial bytes and queries status once. Internal lock, discipline lock and PPS detection are distinct. Phase requires PPS, inactive jam sync and either disciplining or phase metering. A snapshot becomes history after 15 seconds.
   - **ART · mRO-50** reads the FPGA bridge while visible. Fine, coarse and temperature are raw codes, not physical units. Paired PPS phase requires an enabled meter and a valid measurement. No SA53 commands are sent to ART.
 
@@ -36,7 +40,7 @@ Try all three views offline in Demo. For live hardware, update the [Windows mobi
 
 ## Connect a real host
 
-For a direct connection to one card on Windows, run the [Windows mobile host](Gateway/WindowsHost/README.md) on the PC that contains the card. The phone connects to that PC over HTTPS. No Mac or SSH relay is needed.
+For a direct connection on Windows, run the [Windows mobile host](Gateway/WindowsHost/README.md) on the PC that contains the cards. The phone connects to that PC over HTTPS. No Mac or SSH relay is needed.
 
 Open **Connect** on Wi-Fi. The Windows helper announces its private address to configured phones only. Select the PC if several appear. Copy its private pairing code using a trusted transfer, then tap **Paste** under **Paste & Connect**. Allow Local Network access if asked. A successful pairing opens **3D & IMU** and reconnects on launch. Discovery is optional: if no PC appears you can still use Paste. Use **Enter pairing code manually** for a different host. The app verifies the pinned certificate and a snapshot before replacing the saved pairing.
 
@@ -78,7 +82,7 @@ Treat the code as a credential. Anyone with that code and network access to the 
 
 - A clock reading is the PHC minus the midpoint of its own host’s system-time bracket. Different hosts may use different epochs. Apply a whole-second correction only when the timescale is known. A clock reading before 2000 is marked **Epoch unset** and excluded from statistics.
 - A narrow bracket does not guarantee clock accuracy. Mobile packet delivery and display updates are independent of the measurement instant. Drift is a least-squares slope in ns/s, numerically equal to ppb. The phase alarm uses absolute corrected phase. Alerts are in-app only.
-- With the Python gateway, **GNSS** uses reported receiver totals when available. For satellite positions, provide `--nmea /path/to/current.log` with a live, checksummed GSV feed. The sky plot describes that feed. Signal strength does not establish that a satellite was used for a fix.
+- With the Python gateway, **GNSS** shows the gateway's NMEA feed independently of the PHC selection. For satellite positions, provide `--nmea /path/to/current.log` with a live, checksummed GSV feed. Signal strength does not establish that a satellite was used for a fix.
 - Logbook accepts 2 to 10,000 increasing phase samples in a CSV up to 2 MB. For at least five samples spaced within 2% of their mean interval, it displays maximum time interval error and overlapping Allan deviation at powers of two. These are exploratory statistics.
 - Classic Ethernet captures up to 8 MB support PTP v2 over Ethernet or UDP/IPv4, including VLAN tags. The analyzer chooses the busiest Sync stream by domain and source port identity. It counts matching Follow_Up messages by sequence and shows domain-wide delay message totals. The chart uses the last 10,000 Sync gaps relative to the stream median. Packet spacing cannot establish end-to-end PPS accuracy.
 

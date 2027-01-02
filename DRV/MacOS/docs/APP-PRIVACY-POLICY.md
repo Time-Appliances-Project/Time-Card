@@ -35,7 +35,11 @@ directions and signal strengths in GNSS, board measurements in Sensors,
 read-only ART oscillator status from the primary or a configured second card,
 and an optional SA53 status snapshot after confirmation. These views do not use
 the phone's location. The helper does not send the oscillator serial number
-or raw serial traffic to the app.
+or raw serial traffic to the app. If enabled on the host, a second ART
+card can supply its own timing, sky and board readings. The selected
+card's service ID is visible in Connect. For troubleshooting the host
+operator can temporarily enable local response counts, last reply times,
+peak satellite counts and ART status availability.
 These requests and readings do not go to the app developer. Use a gateway
 you trust. Its operator controls access and any logging on that host.
 

@@ -1,6 +1,6 @@
 # Direct Time Card monitoring on Windows
 
-Run this helper on the Windows PC containing the Time Card. It serves a primary card's clock, IMU, sky map, board sensors and supported atomic diagnostics to iPhone or iPad over HTTPS. An optional secondary ART card can supply read-only mRO-50 status. No other computer needs to stay awake.
+Run this helper on the Windows PC containing the Time Card. It serves a primary card's clock, IMU, sky map, board sensors and supported atomic diagnostics to iPhone or iPad over HTTPS. An optional secondary ART card can supply read-only mRO-50 status and, with a separate opt-in, timing, GNSS and board measurements. No other computer needs to stay awake.
 
 ## Build and check
 
@@ -60,6 +60,15 @@ $art = '67890'
 
 Omit `-sa53` unless you intend to allow a confirmed read on the non-ART primary. The phone cannot choose an arbitrary card ID. Opening the ART instrument reads only the fixed ART service's oscillator status and paired phase through a separate read-only bridge. No adjustment, serial command or automatic fallback to another card is performed.
 
+For a complete second card, also add `-art-instruments`. This grants every paired client access to timing and available measurements on that ART, including **passive UART 0 consumption** when GNSS is requested. It never enables SA53 on ART. The old `-art-service` option alone still exposes only mRO-50. Stop other serial readers before a sky check.
+
+```powershell
+.\TimeCardMobileHost.exe -service $card -art-service $art -art-instruments -check -check-view art-sky
+.\TimeCardMobileHost.exe -bind $pc -service $card -client $phone -art-service $art -art-instruments -sa53
+```
+
+Choose **Switch** under the PC address in the app. The service suffix identifies the selected card. An empty ART sky report means there are no qualifying NAV-SAT positions yet. An I²C controller report alone is not a board temperature or power reading.
+
 ## Pair and operate
 
 1. Use a trusted network where the phone can reach the PC. If required, allow inbound TCP 9462 for this executable on the PC's specific interface and address, only from the phone's Wi-Fi IPv4 address. Do not forward the port to the internet.
@@ -70,7 +79,9 @@ Omit `-sa53` unless you intend to allow a confirmed read on the non-ART primary.
 
 Every three seconds the helper sends a UDP notice on port 9463 to each configured phone IP. It contains only `TimeCardStudio/1` and the PC's private IPv4 address. No broadcast, inbound UDP rule on the PC, credentials or sensor readings are involved. The notice is not proof of identity. The app only connects using a trusted code. If routing blocks discovery, Paste still works without a notice as long as HTTPS is reachable.
 
-The server binds to one private IPv4 address. Configured clients must authenticate. `GET /v1/snapshot` uses a one-second cache scoped to the requested view. The optional `X-TimeCard-View` header selects only `sky`, `sensors` or `mro50`. A missing or mismatched card does not fall back to another card. A missing motion report leaves the clock visible without an old pose.
+The server binds to one private IPv4 address. Configured clients must authenticate. `GET /v1/snapshot` uses a one-second cache scoped to the requested view. The optional `X-TimeCard-View` header accepts `sky`, `sensors` or `mro50`. Only with the extra opt-in does it accept `art`, `art-sky`, `art-sensors` or `art-mro50`. A missing or mismatched card does not fall back to another card. A missing motion report leaves the clock visible without an old pose.
+
+For temporary troubleshooting only, `-observe-until` accepts a Unix timestamp up to 20 minutes ahead. The helper tries to create a new local `check-views.json` in the private working directory. Per view it records successful response counts, last response time, peak satellite count and whether an ART status was returned. It does not record addresses, tokens, service IDs or raw measurements. It removes this file at expiry while running. After a forced stop remove any leftover report manually. A server response does not prove the phone rendered it.
 
 When enabled, the only other endpoint is an empty `POST /v1/sa53`, limited to one attempt per ten seconds. The local bridge runs with `--control` for this fixed query only. The helper checks the selected card, hardware type, lease and reviewed operation before applying it. The phone cannot supply a command, port, service ID or review token. Only selected numeric results and an issue count are returned. No SSH access, arbitrary serial commands or clock tuning controls are exposed.
 

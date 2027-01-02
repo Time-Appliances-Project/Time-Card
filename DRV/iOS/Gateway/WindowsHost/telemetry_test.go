@@ -132,4 +132,19 @@ func TestTelemetryEndpoint(t *testing.T) {
 	if calls != 6 {
 		t.Fatal("cross-view cache")
 	}
+	for v := range artViews {
+		if req("GET", snap, v, a) != 404 {
+			t.Fatal("secondary role requires local opt-in")
+		}
+	}
+	e.artInstruments = true
+	for _, v := range []string{"art", "art-sky", "sky", "art-sky", "art-sensors", "art-mro50"} {
+		if req("GET", snap, v, a) != 200 {
+			t.Fatal(v)
+		}
+	}
+	if calls != 12 || req("GET", snap, "art-sa53", a) != 404 || req("POST", sa, "art", a) != 404 ||
+		req("GET", snap, "art-sky", "") != 401 || req("GET", snap, "art-123", a) != 404 {
+		t.Fatal("secondary routing, authentication or cache separation")
+	}
 }

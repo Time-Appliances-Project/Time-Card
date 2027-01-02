@@ -33,7 +33,7 @@ struct AtomicDashboard: View {
     private var canQuery: Bool {
         model.snapshot.direct && model.snapshot.sa53Enabled == true &&
         model.status == "Live" && !model.paused && !model.readingAtomic &&
-        model.snapshot.oscillators(for: model.device).contains(.sa53)
+        model.oscillator == .sa53 && model.device != nil
     }
 
     var body: some View {
@@ -46,7 +46,7 @@ struct AtomicDashboard: View {
 
     private var artPanel: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            let art = demo ? ARTReading.demo : model.snapshot.artAvailable ? model.snapshot.mro50 : nil
+            let art = demo ? ARTReading.demo : model.artStatus
             let fresh = !model.paused && model.status == "Live" &&
                 IMUReading.isRecent(received: model.receipt, now: .now, interval: model.interval)
             VStack(alignment: .leading, spacing: 14) {
@@ -68,7 +68,7 @@ struct AtomicDashboard: View {
                                 .font(.caption.monospacedDigit()).foregroundStyle(Color.quiet)
                         }
                     } else {
-                        Text(model.snapshot.artAvailable ? "Waiting for the ART FPGA to report oscillator status." :
+                        Text(model.snapshot.artAvailable || model.source?.role == .secondary || model.clockOnly ? "Waiting for the ART FPGA to report oscillator status." :
                             "Update the Windows mobile helper to read the ART FPGA bridge.")
                             .font(.subheadline).foregroundStyle(Color.quiet)
                     }
@@ -209,7 +209,11 @@ struct AtomicDashboard: View {
                                    value: "\(seconds/86400) d \(seconds/3600%24) h \(seconds/60%60) min")
                 }
             }
-            if issues > 0 { Text("\(issues) replies could not be verified. Affected fields are omitted.").font(.caption).foregroundStyle(Color.amber) }
+            if issues > 0 {
+                Text(issues == 1 ? "One reply could not be verified. Affected fields are omitted." :
+                    "\(issues) replies could not be verified. Affected fields are omitted.")
+                    .font(.caption).foregroundStyle(Color.amber)
+            }
         }.font(.subheadline).panel()
     }
 

@@ -235,6 +235,13 @@ struct Connections:View {
         VStack(alignment:.leading,spacing:14) {
             Label(model.snapshot.direct ? "Direct connection" : "Timing gateway",systemImage:"lock.shield").font(.headline)
             Text(model.address ?? "Demo • simulated instruments").font(.title3.monospacedDigit())
+            if model.snapshot.direct, let selected = model.source {
+                LabeledContent("Selected card", value: selected.name)
+                LabeledContent("Service", value: selected.id).font(.caption.monospacedDigit()).textSelection(.enabled)
+                if let receipt = model.receipt {
+                    LabeledContent("Last reply", value: receipt.formatted(date:.omitted, time:.standard))
+                }
+            }
             Button { pairing=true } label: { Label("Enter pairing code manually",systemImage:"keyboard").frame(maxWidth:.infinity) }
                 .buttonStyle(.bordered)
             if model.connected { Button("Switch to demo") { model.demo() } }

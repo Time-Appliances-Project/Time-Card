@@ -58,23 +58,13 @@ struct Snapshot: Codable {
     var skyEpoch: Int?
     var artCard: String?
     var mro50: ARTReading?
+    var artInstruments: Bool?
     var direct: Bool { transport == "direct" }
 
     var artAvailable: Bool {
         guard direct, let artCard, let primary = clocks.first else { return false }
         return artCard.hasPrefix("pci-") && (5...24).contains(artCard.count) &&
             UInt64(artCard.dropFirst(4)) != nil && (primary.profile == 2) == (primary.id == artCard)
-    }
-
-    func oscillators(for card: DeviceClock?) -> [Oscillator] {
-        guard direct, let card else { return [] }
-        if card.profile == 2 { return [.mro50] }
-        var choices: [Oscillator] = []
-        if [1,3,4].contains(card.profile ?? 0) || (card.profile == nil && sa53Enabled == true) {
-            choices.append(.sa53)
-        }
-        if artAvailable { choices.append(.mro50) }
-        return choices
     }
 
     func checked() throws -> Self {
@@ -101,17 +91,65 @@ struct Snapshot: Codable {
                                 routes:[Route(id:"1",direction:"output",function:"PPS"),
                                         Route(id:"2",direction:"input",function:"10 MHz")],
                                 frequencies:[Frequency(id:"1",hz:10000000.003,state:"measuring")],
-                                reference:"External PPS", sensors: SensorChannel.demo(time))
+                                reference:"External PPS", sensors: SensorChannel.demo(time), profile:4)
         var clocks = [first]
         for i in 1...3 {
             let x = time + Double(i) * 3.1
             let phase = 49*sin(x/6) + 15*cos(x*1.4) + 7*sin(x*2.8)
-            clocks.append(DeviceClock(id:"ptp\(i)",name:["Port 1","Port 2","Intel TGPIO"][i-1],
-                       source:i == 3 ? "ART output" : "Ethernet PHC",
+            clocks.append(DeviceClock(id:"ptp\(i)",name:["Port 1","Port 2","Orolia/Safran ART"][i-1],
+                       source:i == 3 ? "ART PHC" : "Ethernet PHC",
                        phase:Int64(phase * Double(i) + Double(i*42)), width:Int64(i*215),
-                       epoch:tick,locked:i == 2 ? nil : true,inputs:2,outputs:2))
+                       epoch:tick,locked:i == 2 ? nil : true,inputs:2,outputs:2,profile:i == 3 ? 2 : nil))
         }
         return Snapshot(version:1,sampled:time,clocks:clocks,satellites:satellites,warnings:[])
+    }
+}
+
+// Keep identity separate from measurements. Only the selected service is
+// sampled, and switching back must never replay a prior card's instruments.
+struct CardSource: Identifiable, Equatable {
+    enum Role { case primary, secondary, oscillatorOnly, gateway, demo }
+    let id: String
+    let name: String
+    let role: Role
+    let oscillator: Oscillator?
+
+    static func inventory(_ snapshot: Snapshot, demo: Bool = false) -> [Self] {
+        var result = snapshot.clocks.map { card in
+            let sa53 = [1,3,4].contains(card.profile ?? 0) ||
+                (card.profile == nil && snapshot.sa53Enabled == true)
+            let clock: Oscillator? = card.profile == 2 ? .mro50 : sa53 ? .sa53 : nil
+            return Self(id: card.id, name: card.name,
+                role: demo ? .demo : snapshot.direct ? .primary : .gateway,
+                oscillator: snapshot.direct || demo ? clock : nil)
+        }
+        if snapshot.artAvailable, let id = snapshot.artCard, !result.contains(where: { $0.id == id }) {
+            result.append(Self(id: id, name: "Orolia/Safran ART",
+                role: snapshot.artInstruments == true ? .secondary : .oscillatorOnly, oscillator: .mro50))
+        }
+        return result
+    }
+
+    func request(_ view: CardViewRequest) -> CardViewRequest {
+        if role == .oscillatorOnly { return view == .mro50 ? .mro50 : .standard }
+        guard role == .secondary else { return view }
+        switch view {
+        case .sky: return .artSky
+        case .sensors: return .artSensors
+        case .mro50: return .artClock
+        default: return .art
+        }
+    }
+
+    func matches(_ data: Snapshot) -> Bool {
+        switch role {
+        case .primary: return data.direct && data.clocks.count == 1 && data.clocks.first?.id == id
+        case .secondary:
+            return data.artInstruments == true && data.artAvailable && data.artCard == id &&
+                data.clocks.count == 1 && data.clocks.first?.id == id && data.clocks.first?.profile == 2
+        case .oscillatorOnly: return data.artAvailable && data.artCard == id && data.clocks.first?.id != id
+        case .gateway, .demo: return !data.direct
+        }
     }
 }
 

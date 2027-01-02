@@ -121,13 +121,29 @@ import simd
                             transport: "direct", telemetry: true, sa53Enabled: true, artCard: "pci-9", mro50: .demo)
         let dualData = try JSONEncoder().encode(dual)
         let decodedPair = try JSONDecoder().decode(Snapshot.self, from: dualData).checked()
-        precondition(decodedPair.oscillators(for: card) == [.sa53, .mro50] && decodedPair.mro50?.fine == 2450)
+        let legacy = CardSource.inventory(decodedPair)
+        precondition(legacy.map(\.oscillator) == [.sa53, .mro50] && legacy[1].role == .oscillatorOnly)
+        precondition(legacy[1].request(.mro50) == .mro50 && legacy[1].request(.sky) == .standard)
+        precondition(decodedPair.mro50?.fine == 2450)
+        dual.artInstruments = true
+        let sources = CardSource.inventory(dual)
+        let secondary = sources[1]
+        precondition(secondary.id == "pci-9" && secondary.role == .secondary && secondary.oscillator == .mro50)
+        precondition(sources[0].oscillator == .sa53 && sources[0].request(.sky) == .sky)
+        precondition(secondary.request(.sky) == .artSky && secondary.request(.standard) == .art)
+        precondition(secondary.request(.sensors) == .artSensors && secondary.request(.mro50) == .artClock)
+        precondition(!secondary.matches(dual) && !secondary.matches(decodedPair))
+        var art = card
+        art.profile = 2
+        art.id = secondary.id
+        let other = Snapshot(version: 1, sampled: data.sampled, clocks: [art], satellites: [], warnings: [],
+                             transport: "direct", telemetry: true, artCard: art.id, artInstruments: true)
+        precondition(secondary.matches(other) && !sources[0].matches(other))
+        precondition(CardSource.inventory(other).count == 1 && CardSource.inventory(other)[0].oscillator == .mro50)
         dual.artCard = "pci-8"
-        precondition(!dual.artAvailable && dual.oscillators(for: card) == [.sa53])
-        card.profile = 2
-        precondition(dual.oscillators(for: card) == [.mro50])
+        precondition(!dual.artAvailable && CardSource.inventory(dual).map(\.oscillator) == [.sa53])
         dual.transport = nil
-        precondition(dual.oscillators(for: card).isEmpty)
+        precondition(CardSource.inventory(dual).first?.oscillator == nil)
         print("PASS GNSS reacquisition, last-valid sensor history, ART and dual-clock selection")
         card.sensors = ["humidity": 101, "v12": 12.1, "board1": 0, "bogus": 1]
         let packet = Snapshot(version: 1, sampled: data.sampled, clocks: [card], satellites: [], warnings: [])
