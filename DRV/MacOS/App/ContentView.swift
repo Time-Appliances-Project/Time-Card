@@ -49,30 +49,30 @@ enum ControlCenterPage: String, CaseIterable, Identifiable {
         } ?? .overview
     }
 
-    var systemImage: String {
+    var icon: Image {
         switch self {
-        case .overview: "gauge.with.dots.needle.67percent"
-        case .workspace: "point.3.filled.connected.trianglepath.dotted"
-        case .stick: "cable.connector"
-        case .timeFlow: "arrow.triangle.branch"
-        case .dynamics: "point.3.connected.trianglepath.dotted"
-        case .clock: "clock.badge.checkmark"
-        case .timeSync: "clock.arrow.2.circlepath"
-        case .atomic: "atom"
-        case .observatory: "waveform.path.ecg.rectangle"
-        case .gnss: "location.north.line"
-        case .uart: "terminal"
-        case .sma: "cable.connector"
-        case .timing: "waveform.path.ecg"
-        case .fpga: "cpu"
-        case .sensors: "gyroscope"
-        case .i2c: "lightbulb.led"
-        case .telemetry: "chart.xyaxis.line"
-        case .operations: "checklist"
-        case .subsystems: "point.3.connected.trianglepath.dotted"
-        case .flash: "externaldrive.badge.timemachine"
-        case .hardware: "memorychip"
-        case .driver: "puzzlepiece.extension"
+        case .overview: Image(systemName: "gauge.with.dots.needle.67percent")
+        case .workspace: Image(systemName: "point.3.filled.connected.trianglepath.dotted")
+        case .stick: Image("TimeStickMark")
+        case .timeFlow: Image(systemName: "arrow.triangle.branch")
+        case .dynamics: Image(systemName: "point.3.connected.trianglepath.dotted")
+        case .clock: Image(systemName: "clock.badge.checkmark")
+        case .timeSync: Image(systemName: "clock.arrow.2.circlepath")
+        case .atomic: Image(systemName: "atom")
+        case .observatory: Image(systemName: "waveform.path.ecg.rectangle")
+        case .gnss: Image(systemName: "location.north.line")
+        case .uart: Image(systemName: "terminal")
+        case .sma: Image(systemName: "cable.connector")
+        case .timing: Image(systemName: "waveform.path.ecg")
+        case .fpga: Image(systemName: "cpu")
+        case .sensors: Image(systemName: "gyroscope")
+        case .i2c: Image(systemName: "lightbulb.led")
+        case .telemetry: Image(systemName: "chart.xyaxis.line")
+        case .operations: Image(systemName: "checklist")
+        case .subsystems: Image(systemName: "point.3.connected.trianglepath.dotted")
+        case .flash: Image(systemName: "externaldrive.badge.timemachine")
+        case .hardware: Image(systemName: "memorychip")
+        case .driver: Image(systemName: "puzzlepiece.extension")
         }
     }
 }
@@ -158,8 +158,16 @@ struct ContentView: View {
             }
         NavigationSplitView {
             List(visiblePages, selection: $selectedPage) { page in
-                Label(page.rawValue, systemImage: page.systemImage)
-                    .tag(page)
+                Label {
+                    Text(page.rawValue)
+                } icon: {
+                    if page == .stick {
+                        page.icon.resizable().scaledToFit().frame(width: 21, height: 18)
+                    } else {
+                        page.icon
+                    }
+                }
+                .tag(page)
             }
             .listStyle(.sidebar)
             .safeAreaInset(edge: .top, spacing: 0) { FlyingTimeCard() }
@@ -454,7 +462,7 @@ private extension OverviewView {
     }
     func workspace(_ page: ControlCenterPage, _ state: String, _ detail: String, _ color: Color) -> some View {
         Button { navigate(page) } label: {
-            WorkspaceTile(page.rawValue, state, detail, page.systemImage, color)
+            WorkspaceTile(page.rawValue, state, detail, page.icon, color)
                 .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
@@ -8456,27 +8464,27 @@ private struct WorkspaceTile: View {
     let title: String
     let state: String
     let detail: String
-    let systemImage: String
+    let icon: Image
     let accent: Color
 
     init(
         _ title: String,
         _ state: String,
         _ detail: String,
-        _ systemImage: String,
+        _ icon: Image,
         _ accent: Color
     ) {
         self.title = title
         self.state = state
         self.detail = detail
-        self.systemImage = systemImage
+        self.icon = icon
         self.accent = accent
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Image(systemName: systemImage)
+                icon
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(accent)
                     .frame(width: 36, height: 36)

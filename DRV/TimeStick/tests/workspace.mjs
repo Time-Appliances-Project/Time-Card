@@ -34,6 +34,12 @@ try {
       }
     },platform);
     await page.goto(pathToFileURL(resolve('dist/index.html')).href);
+    const mark = page.locator('img[src="./TimeStickMark.svg"]');
+    await mark.waitFor();
+    assert.equal(await mark.getAttribute('alt'), '');
+    await mark.evaluate(image => image.decode());
+    const bounds = await mark.boundingBox();
+    assert.ok(bounds && bounds.width <= 36 && bounds.x > width / 2);
     const label=name=>page.getByText(name,{exact:true}).first();
     const click=name=>label(name).click();
     if(platform==='windows'||platform==='linux') {

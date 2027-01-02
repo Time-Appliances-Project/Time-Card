@@ -27,15 +27,18 @@ extension View {
 enum Page: String, CaseIterable, Identifiable {
     case clocks = "Clocks", sky = "GNSS", stick = "Time Stick", lab = "Servo lab", logs = "Logbook", settings = "Connect"
     var id: String { rawValue }
-    var icon:String {
+    var icon: Image {
         switch self {
-        case .clocks: "waveform.path.ecg"
-        case .sky: "antenna.radiowaves.left.and.right"
-        case .stick: "cable.connector"
-        case .lab: "slider.horizontal.3"
-        case .logs: "tray.full.fill"
-        case .settings: "point.3.connected.trianglepath.dotted"
+        case .clocks: Image(systemName:"waveform.path.ecg")
+        case .sky: Image(systemName:"antenna.radiowaves.left.and.right")
+        case .stick: Image("TimeStickMark")
+        case .lab: Image(systemName:"slider.horizontal.3")
+        case .logs: Image(systemName:"tray.full.fill")
+        case .settings: Image(systemName:"point.3.connected.trianglepath.dotted")
         }
+    }
+    var label: some View {
+        Label { Text(rawValue) } icon: { icon }
     }
 }
 
@@ -76,7 +79,7 @@ struct StudioView: View {
                         Section("Workspace") {
                             ForEach(Page.allCases) { p in
                                 Button { page=p } label: {
-                                    Label(p.rawValue,systemImage:p.icon).foregroundStyle(page == p ? Color.aqua : Color.white)
+                                    p.label.foregroundStyle(page == p ? Color.aqua : Color.white)
                                 }.listRowBackground(page == p ? Color.aqua.opacity(0.14) : Color.clear)
                             }
                         }
@@ -96,7 +99,7 @@ struct StudioView: View {
             } else {
                 TabView(selection:$page) {
                     ForEach(Page.allCases.filter { $0 != .lab }) { p in
-                        NavigationStack { screen(p) }.tabItem { Label(p.rawValue,systemImage:p.icon) }.tag(p)
+                        NavigationStack { screen(p) }.tabItem { p.label }.tag(p)
                     }
                 }
             }
@@ -206,7 +209,7 @@ struct StudioView: View {
                 case .logs:
                     if size != .regular {
                         NavigationLink { ScrollView { ServoLab().padding() }.navigationTitle(Page.lab.rawValue) } label: {
-                            Label(Page.lab.rawValue, systemImage: Page.lab.icon)
+                            Page.lab.label
                         }
                     }
                     Logbook()
